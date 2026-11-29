@@ -41,6 +41,12 @@ jobs:
       # reads are a side effect of `make check` rather than a second pass.
       - name: make check
         run: make check
+      # The shipping gate: the acceptance numbers in docs/REWRITE.md and the
+      # dependency advisories fail the build here, not in a review comment.
+      - name: make budgets
+        run: make budgets
+      - name: make audit
+        run: make audit
       - name: Cache SonarQube packages
         if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

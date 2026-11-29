@@ -29,6 +29,8 @@ updates:
     groups:
       web-dependencies:
         patterns: ["*"]
+  # Base images are pinned by digest in the Dockerfile; this keeps the pins
+  # fresh.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
