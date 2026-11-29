@@ -93,6 +93,16 @@ describe('router auth gate', () => {
     expect(router.currentRoute.value.name).toBe('items');
   });
 
+  it('loads the migration screen on the setup import route', async () => {
+    session.setupRequired = true;
+    const router = createAppRouter(createMemoryHistory());
+
+    await router.push('/setup/import');
+    await router.isReady();
+
+    expect(router.currentRoute.value.name).toBe('setup-import');
+  });
+
   it('keeps the profile reachable while a password change is required', async () => {
     session.user = user({ must_reset: true });
     const router = createAppRouter(createMemoryHistory());

@@ -414,4 +414,8 @@ func writePart(body io.Reader, path string) error {
 	return nil
 }
 
-func noCleanup() {}
+// noCleanup is the cleanup a request that opened nothing hands back, so the
+// handler can always defer one.
+func noCleanup() {
+	// Nothing was extracted: the JSON path names a database and writes no file.
+}
