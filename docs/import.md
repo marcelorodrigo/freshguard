@@ -158,7 +158,7 @@ Run in this order. Nothing here is reversible except by restoring the Laravel da
 7. **Smoke-test on :8081.** Log in via the CLI reset link, walk `PARITY.md`'s screens, open one item with several batches, consume one unit, delete a location that holds batches and confirm the refusal.
 8. **Switch the proxy.** Point Coolify/nginx at the Go listener on `:8081`; confirm the health check and a smoke request through the proxy, then stop the Laravel container. Keep its volume and image.
 9. **Watch for a week.** Logs at `info`, the SQLite file size, and a daily check that `GET /api/v1/health` answers.
-10. **Delete.** Follow `REWRITE.md` step 10 in one PR: Laravel tree, DDEV config, PHP workflows, PHP Dockerfile, and the Go `import` subcommand. Tag `v1.0.0` on the merge commit and `v1.0.0-laravel` on the last Laravel release for the record.
+10. **Delete.** Follow `REWRITE.md` step 10 in one PR: Laravel tree, DDEV config, PHP workflows, and the Go `import` subcommand. Tag `v1.0.0` on the merge commit and `v1.0.0-laravel` on the last Laravel release for the record.
 
 ### Rollback
 

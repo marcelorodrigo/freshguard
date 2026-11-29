@@ -83,6 +83,18 @@ Every write path is one transaction. There is no cross-request state, no cache t
 
 Compression is left to the reverse proxy; if a deployment has none, add gzip in a later change (not v1).
 
+## Packaging
+
+`Dockerfile` is three stages and no more: `node:26-alpine` builds the SPA, `golang:1.27-alpine` builds the binary with the SPA copied in, and `gcr.io/distroless/static-debian12:nonroot` runs it. The result has no shell, no package manager and no OS packages — only the binary, `ca-certificates` from the base, and a `/data` directory created at build time and owned by `65532:65532` so a fresh named volume is writable without a start-up `chown`.
+
+- Base images are pinned by tag **and** digest: the tag stays readable and bot-bumpable, the digest is what runs.
+- `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label.
+- The probe is `/freshguard healthcheck`, not `curl`: there is no curl in a distroless image.
+- `docker-compose.yml` is one service with the named volume `freshguard-data` at `/data`. It carries `build:` so a checkout starts without a registry, and takes `FRESHGUARD_IMAGE` to run the published image instead.
+- `make image-size` measures the image against the same 30 MB budget as the binary; `govulncheck` and `pnpm audit --prod` run beside it, so an advisory fails CI.
+
+The operator-facing version of all this — install, first run, backup, upgrade, proxy — is `docs/DEPLOYMENT.md`.
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -102,7 +114,7 @@ Nothing is required: `./freshguard` in an empty directory starts a working serve
 | Command | Purpose |
 | --- | --- |
 | `freshguard` / `freshguard serve` | Run the server. |
-| `freshguard healthcheck` | Exit 0 when `GET /health` answers; the container probe. |
+| `freshguard healthcheck` | Exit 0 when `GET /api/v1/health` answers; the container probe. |
 | `freshguard version` | Print the build version from `-ldflags`. |
 | `freshguard user create --name --email [--admin]` | Create an account when the setup page is not an option; the first account is always an administrator. |
 | `freshguard user password <email>` | Print a single-use reset link (uses `FRESHGUARD_BASE_URL`). |
@@ -116,14 +128,17 @@ Prerequisites: Go 1.26+, Node 26+, pnpm 12+.
 | --- | --- |
 | `make dev` | `vite` on :5174 proxying `/api` to `go run ./cmd/freshguard` on :8080 (`FRESHGUARD_DATA_DIR=./data-dev`). |
 | `make web` | `cd web && pnpm install --frozen-lockfile && pnpm run build` → `internal/web/dist`. |
-| `make server` | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe …)" -o bin/freshguard ./cmd/freshguard`. |
+| `make server` | `make web`, then `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe …)" -o bin/freshguard ./cmd/freshguard`. The SPA is embedded, so the binary is only built after the frontend is. |
 | `make test` | `go test ./...` and `cd web && pnpm run test`. |
-| `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, `vite build`, then one `go test`/Vitest pass with coverage. The gate CI runs, and the coverage reports Sonar reads fall out of it. |
+| `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, `vite build`, then one `go test`/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
 | `make cover` | The test pass inside `make check`: `go test -count=1 -covermode=atomic -coverprofile=coverage.out` and `pnpm run test:coverage`. |
 | `make size` | Strip and report binary size; fails above 30 MB. |
-| `make rss` | Start the binary on a temp data dir, `curl /health`, report `ps -o rss=`. Fails above 50 MB. |
+| `make rss` | Start the binary on a temp data dir, `curl /api/v1/health`, report `ps -o rss=`. Fails above 50 MB. |
 | `make cold` | Time the first response on a fresh data dir. Fails above 200 ms. |
-| `make docker` | Multi-stage build to a distroless non-root image. |
+| `make budgets` | `size`, `rss` and `cold`: the numbers CI enforces. |
+| `make audit` | `govulncheck` over the Go module graph and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
+| `make image` | `docker build` the multi-stage, distroless, non-root image tagged `freshguard:$(git describe)`. |
+| `make image-size` | Build the image and fail above 30 MB — the acceptance artefact is the image, not the bare binary. |
 
 No DDEV, no dev container, no PHP, no Composer. Docker is packaging only.
 
@@ -143,9 +158,10 @@ No browser E2E in v1. The manual walkthrough is the `PARITY.md` checklist, execu
 ## Measuring the acceptance numbers
 
 ```sh
-make size   # ls -l bin/freshguard after strip
-make rss    # ps -o rss= after GET /health on a fresh data dir
-make cold   # curl -w '%{time_starttransfer}' on a fresh data dir
+make size       # wc -c on bin/freshguard after strip
+make rss        # ps -o rss= after GET /api/v1/health on a fresh data dir
+make cold       # time to the first health response on a fresh data dir
+make image-size # docker image inspect --format '{{.Size}}' on the built image
 ```
 
-All three fail the build when they exceed their budget, so the numbers cannot rot silently.
+All four fail the build when they exceed their budget, so the numbers cannot rot silently. CI runs them beside `make check`.
