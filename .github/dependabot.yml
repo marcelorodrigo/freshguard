@@ -12,6 +12,23 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # The Go module ships. It was the one ecosystem with no updater at all.
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-dependencies:
+        patterns: ["*"]
+  # The `npm` entry above reads the Laravel tree at `/`; the SPA's pnpm
+  # lockfile lives here and needs its own entry.
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    groups:
+      web-dependencies:
+        patterns: ["*"]
   - package-ecosystem: "docker"
     directory: "/"
     schedule:
