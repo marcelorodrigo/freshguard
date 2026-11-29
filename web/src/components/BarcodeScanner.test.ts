@@ -120,4 +120,13 @@ describe('BarcodeScanner', () => {
 
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
+
+  it('closes on Escape', async () => {
+    const wrapper = mountScanner();
+    await flushPromises();
+
+    await wrapper.find('[data-test="barcode-scanner"]').trigger('keydown', { key: 'Escape' });
+
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
 });

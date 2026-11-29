@@ -138,6 +138,7 @@ watch(() => props.open, (open) => {
     @close="handleNativeClose"
     @cancel.prevent="close"
     @click.self="close"
+    @keydown.esc.prevent="close"
   >
     <div class="p-5">
       <div class="flex items-start justify-between gap-3">

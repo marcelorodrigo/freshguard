@@ -9,9 +9,9 @@ import (
 // resultCache is a bounded TTL map. Each Client owns one, so there is no
 // package-level state to reset between tests.
 type resultCache struct {
-	mu      sync.Mutex
-	entries map[string]cacheEntry
-	max     int
+	mu       sync.Mutex
+	entries  map[string]cacheEntry
+	capacity int
 }
 
 type cacheEntry struct {
@@ -19,10 +19,10 @@ type cacheEntry struct {
 	expires time.Time
 }
 
-func newResultCache(max int) *resultCache {
+func newResultCache(capacity int) *resultCache {
 	return &resultCache{
-		entries: make(map[string]cacheEntry),
-		max:     max,
+		entries:  make(map[string]cacheEntry),
+		capacity: capacity,
 	}
 }
 
@@ -46,9 +46,9 @@ func (c *resultCache) put(key string, result Result, expires, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.max {
+	if _, exists := c.entries[key]; !exists && len(c.entries) >= c.capacity {
 		c.sweep(now)
-		if len(c.entries) >= c.max {
+		if len(c.entries) >= c.capacity {
 			c.evictOne()
 		}
 	}
