@@ -22,7 +22,7 @@ RUN npm run build
 ############################################
 # Stage 2: PHP base with extensions
 ############################################
-FROM serversideup/php:8.5-fpm-nginx-alpine AS base
+FROM serversideup/php:8.6-fpm-nginx-alpine AS base
 
 # Switch to root to install extensions
 USER root
