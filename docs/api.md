@@ -42,6 +42,7 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | --- | --- | --- | --- |
 | GET | `/api/v1/health` | none | Liveness, version, `setup_required`. |
 | POST | `/api/v1/setup` | none, only while zero users | Create the first admin. |
+| POST | `/api/v1/migration` | none, only while zero users | One-shot import of the Laravel data. Deleted after cutover (step 10 of `REWRITE.md`). |
 | POST | `/api/v1/session` | none | Log in. |
 | DELETE | `/api/v1/session` | session | Log out. |
 | GET | `/api/v1/me` | session | Current user. |
@@ -129,6 +130,35 @@ Only while `users` is empty; otherwise `409 conflict`.
 ```
 
 `201` `{"user": {…}}` plus a `fg_session` cookie (the admin is logged in). Validation tokens: `name: required|max`, `email: required|email|max|unique`, `password: min|max`; the password is 8–255 characters.
+
+### `POST /api/v1/migration`
+
+The one-shot cutover import. It exists because the production image is distroless and the host offers no shell, so the CLI's `freshguard import` cannot be reached; it is deleted with that subcommand after cutover. Only while `users` is empty; otherwise `409 conflict`. No session and no `force`: a database with accounts is one you wipe, not one you merge into.
+
+Two sources, one shape.
+
+**Laravel database** (`application/json`) — a read-only transaction, never a write:
+
+```json
+{"dry_run": true, "source": {"kind": "mysql", "host": "mysql-abc123", "port": 3306,
+ "database": "freshguard", "username": "freshguard", "password": "…"}}
+```
+
+**Exported files** (`multipart/form-data`) — either `archive`, a zip holding the five files at its root, or the five parts `manifest`, `users`, `locations`, `items`, `batches`. `dry_run` is a form field. The body is capped at 32 MB.
+
+A run that read its source answers `200` with the report, whether or not every check passed; `ok` says which, and a failed check has already rolled the transaction back:
+
+```json
+{"dry_run": true, "ok": true,
+ "tables": [{"table": "items", "exported": 41, "imported": 41, "dropped": 0, "status": "ok"}],
+ "quantity": {"checked": 41, "mismatched": 0},
+ "orphans": [{"kind": "batches without item", "count": 0, "status": "ok"}],
+ "locations": [{"name": "Fridge", "exported": 12, "imported": 12, "status": "ok"}],
+ "repairs": [{"kind": "location parents cleared", "count": 3}],
+ "accounts": null}
+```
+
+`status` is `ok`, `fail` or `inform`, the same three the CLI prints. `repairs` lists only non-zero counts. `accounts` is `null` on a dry run, and on a committed run it holds one single-use reset link per imported account: the importer drops the old password hashes, so a link is the only way in, and `FRESHGUARD_BASE_URL` (or the request's origin) supplies the host. The report is also logged once at `info`.
 
 ### `POST /api/v1/session`
 
@@ -315,7 +345,7 @@ The mapping to UI toasts is in `PARITY.md`. `name`/`description`/`tags` are the 
 | 403 | `bad_origin` | Cookie-authenticated non-GET without a matching `Origin`. |
 | 403 | `must_reset` | Password change required. |
 | 404 | `not_found` | Unknown id or route, including a known API path with the wrong method (the API catch-all answers JSON). |
-| 409 | `conflict` | Setup already complete. |
+| 409 | `conflict` | Setup already complete, or the migration database already has accounts. |
 | 409 | `location_has_batches` | Delete blocked; `fields.ids` names the offenders. |
 | 409 | `batch_unavailable` | Consume lost the race. |
 | 409 | `last_admin` | Deleting the only admin. |
@@ -323,6 +353,9 @@ The mapping to UI toasts is in `PARITY.md`. `name`/`description`/`tags` are the 
 | 409 | `cannot_demote_self` | An admin removing their own administrator rights. |
 | 422 | `invalid_input` | Validation; `fields` holds rule tokens. |
 | 422 | `invalid_barcode` | Barcode is not 8–14 digits. |
+| 422 | `invalid_export` | The migration source holds no readable format 1 export. |
+| 422 | `database_unreachable` | The Laravel database refused the connection or lacks a table; the message names the reason, never the credentials. |
+| 413 | `too_large` | The migration upload is above 32 MB. |
 | 429 | `rate_limited` | A bucket is empty. |
 | 502 | `upstream_unavailable` | Open Food Facts failed after retries. |
 | 500 | `internal` | Anything unexpected; logged with a request id, never detailed to the client. |

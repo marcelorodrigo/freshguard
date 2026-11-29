@@ -202,7 +202,80 @@ export const ptBR: MessageSchema = {
     password: 'Senha',
     passwordConfirmation: 'Confirmar senha',
     createAdmin: 'Criar conta de administrador',
-    creating: 'Criando conta…',
+    importLink: 'Já tem uma exportação do FreshGuard? Importe-a.',
+  },
+  migration: {
+    title: 'Importar um FreshGuard existente',
+    intro:
+      'Traga a casa do aplicativo antigo. Uma simulação prova os dados antes de qualquer gravação.',
+    source: 'Origem',
+    sourceDatabase: 'Banco do Laravel',
+    sourceFiles: 'Arquivos exportados',
+    host: 'Host',
+    hostHelp: 'O contêiner do banco, como alcançável a partir deste servidor.',
+    port: 'Porta',
+    databaseName: 'Banco',
+    username: 'Usuário',
+    password: 'Senha',
+    credentialsHelp:
+      'Somente leitura: a execução abre uma transação de leitura e nunca grava no banco do Laravel.',
+    fileLabel: 'Arquivos da exportação',
+    fileHelp:
+      'Escolha o zip, ou os cinco arquivos JSON gerados por php artisan freshguard:export.',
+    filesChosen: '{count} arquivo(s) selecionado(s)',
+    dryRun: 'Simular',
+    import: 'Importar',
+    running: 'Lendo…',
+    dryRunFirst: 'Faça uma simulação limpa primeiro.',
+    confirmTitle: 'Importar para este banco?',
+    confirmBody:
+      'Os dados da casa são gravados e as contas criadas. Não há como desfazer.',
+    confirmLabel: 'Importar',
+    cancel: 'Cancelar',
+    report: 'Relatório',
+    dryRunBadge: 'Simulação — nada foi gravado',
+    okBadge: 'Todas as verificações passaram',
+    failBadge: 'Uma verificação falhou — nada foi gravado',
+    tables: {
+      name: 'Tabela',
+      exported: 'Exportado',
+      imported: 'Importado',
+      dropped: 'Descartado',
+      status: 'Situação',
+    },
+    quantity: {
+      title: 'Quantidade',
+      checked: 'Itens comparados',
+      mismatched: 'Divergentes',
+      exported: 'Exportado',
+      computed: 'Calculado',
+    },
+    orphans: {
+      title: 'Órfãos',
+
+    },
+    repairs: {
+      title: 'Correções',
+
+    },
+    locations: {
+      title: 'Por local',
+
+    },
+    accounts: {
+      title: 'Links de redefinição',
+      warning:
+        'Cada link funciona uma vez e aparece só agora. Copie-os antes de sair desta página.',
+      copy: 'Copiar',
+      copied: 'Copiado',
+    },
+    imported: 'Importação concluída',
+    continue: 'Continuar para entrar',
+    status: {
+      ok: 'ok',
+      fail: 'falha',
+      inform: 'aviso',
+    },
   },
   users: {
     title: 'Usuários',
@@ -276,6 +349,9 @@ export const ptBR: MessageSchema = {
     date: 'Informe uma data válida.',
     exists: 'Este valor não existe.',
     cycle: 'Esse pai criaria um ciclo.',
+    invalid_export: 'Essa não é uma exportação do FreshGuard que este servidor entenda.',
+    database_unreachable: 'Não foi possível ler o banco do Laravel. Confira host, porta e senha.',
+    too_large: 'O envio é grande demais. O limite é 32 MB.',
     invalid_input: 'Verifique os campos destacados.',
   },
 };

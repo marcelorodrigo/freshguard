@@ -212,7 +212,7 @@ func TestImportWritesEverything(t *testing.T) {
 
 	db := openStore(t)
 
-	report, err := Import(context.Background(), db, Options{Dir: "testdata/valid"})
+	report, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{})
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	t.Parallel()
 
 	dry := openStore(t)
-	dryReport, err := Import(context.Background(), dry, Options{Dir: "testdata/valid", DryRun: true})
+	dryReport, err := Import(context.Background(), dry, Files{Dir: "testdata/valid"}, Options{DryRun: true})
 	if err != nil {
 		t.Fatalf("dry-run import: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	}
 
 	live := openStore(t)
-	liveReport, err := Import(context.Background(), live, Options{Dir: "testdata/valid"})
+	liveReport, err := Import(context.Background(), live, Files{Dir: "testdata/valid"}, Options{})
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
@@ -287,11 +287,11 @@ func TestImportRefusesDatabaseWithUsers(t *testing.T) {
 	t.Parallel()
 
 	db := openStore(t)
-	if _, err := Import(context.Background(), db, Options{Dir: "testdata/valid"}); err != nil {
+	if _, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{}); err != nil {
 		t.Fatalf("first import: %v", err)
 	}
 
-	_, err := Import(context.Background(), db, Options{Dir: "testdata/valid"})
+	_, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{})
 	if !errors.Is(err, ErrUsersPresent) {
 		t.Fatalf("second import = %v, want ErrUsersPresent", err)
 	}
@@ -308,7 +308,7 @@ func TestImportIsIdempotent(t *testing.T) {
 
 	db := openStore(t)
 	for run := 1; run <= 2; run++ {
-		if _, err := Import(context.Background(), db, Options{Dir: "testdata/valid", Force: true}); err != nil {
+		if _, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{Force: true}); err != nil {
 			t.Fatalf("import run %d: %v", run, err)
 		}
 	}
@@ -327,7 +327,7 @@ func TestImportRepairsDirtyExport(t *testing.T) {
 
 	db := openStore(t)
 
-	report, err := Import(context.Background(), db, Options{Dir: "testdata/dirty"})
+	report, err := Import(context.Background(), db, Files{Dir: "testdata/dirty"}, Options{})
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
@@ -395,7 +395,7 @@ func TestImportRollsBackWhenChecksFail(t *testing.T) {
 	rewriteJSON(t, dir, "batches.json", batches[:len(batches)-1])
 
 	db := openStore(t)
-	report, err := Import(context.Background(), db, Options{Dir: dir})
+	report, err := Import(context.Background(), db, Files{Dir: dir}, Options{})
 	if !errors.Is(err, ErrChecksFailed) {
 		t.Fatalf("Import = %v, want ErrChecksFailed", err)
 	}
@@ -418,7 +418,7 @@ func TestReportText(t *testing.T) {
 	t.Parallel()
 
 	db := openStore(t)
-	report, err := Import(context.Background(), db, Options{Dir: "testdata/dirty"})
+	report, err := Import(context.Background(), db, Files{Dir: "testdata/dirty"}, Options{})
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
@@ -445,7 +445,7 @@ func TestReportOmitsRepairsWhenNothingWasRepaired(t *testing.T) {
 	t.Parallel()
 
 	db := openStore(t)
-	report, err := Import(context.Background(), db, Options{Dir: "testdata/valid"})
+	report, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{})
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}

@@ -170,25 +170,15 @@ func (r Report) writeOrphans(out io.Writer) {
 
 // writeRepairs names each repair that happened, and is silent when none did.
 func (r Report) writeRepairs(out io.Writer) {
-	if r.Repairs.Total() == 0 {
+	repairs := r.Repairs.List()
+	if len(repairs) == 0 {
 		return
 	}
 
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "repairs\tcount")
-	for _, repair := range []struct {
-		name  string
-		count int
-	}{
-		{"location parents cleared", r.Repairs.ParentsCleared},
-		{"batches quantity non-positive", r.Repairs.NonPositive},
-		{"batches missing item", r.Repairs.MissingItem},
-		{"batches missing location", r.Repairs.MissingLocation},
-		{"batches unusable date", r.Repairs.UnusableDate},
-	} {
-		if repair.count > 0 {
-			fmt.Fprintf(out, "%s\t%d\n", repair.name, repair.count)
-		}
+	for _, repair := range repairs {
+		fmt.Fprintf(out, "%s\t%d\n", repair.Name, repair.Count)
 	}
 }
 

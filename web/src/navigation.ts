@@ -29,7 +29,7 @@ export function safeRedirect(value: unknown): string {
   if (!value.startsWith('/') || value.startsWith('//')) {
     return DEFAULT_DESTINATION;
   }
-  if (value === '/login' || value === '/setup' || value.startsWith('/login?')) {
+  if (value === '/login' || value.startsWith('/setup') || value.startsWith('/login?')) {
     return DEFAULT_DESTINATION;
   }
   return value;
@@ -44,10 +44,10 @@ export function resolveNavigation(
   state: NavigationState,
 ): NavigationDecision {
   if (state.setupRequired) {
-    return to.name === 'setup' ? true : { name: 'setup', replace: true };
+    return isSetupScreen(to.name) ? true : { name: 'setup', replace: true };
   }
 
-  if (to.name === 'setup') {
+  if (isSetupScreen(to.name)) {
     return state.user
       ? { name: 'items', replace: true }
       : { name: 'login', replace: true };
@@ -62,6 +62,11 @@ export function resolveNavigation(
   }
 
   return signedInDecision(to, state.user);
+}
+
+/** The two screens that exist only while the database has no accounts. */
+function isSetupScreen(name: string | null | undefined): boolean {
+  return name === 'setup' || name === 'setup-import';
 }
 
 function signedOutDecision(to: NavigationTarget): NavigationDecision {

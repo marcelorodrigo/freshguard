@@ -75,6 +75,17 @@ Writes five files and prints a summary. Run it on the production host with the a
 
 ## Import (Go side)
 
+### From the browser
+
+The production install is Coolify Cloud: no host root, no `ssh`, and no shell inside a distroless image, so nothing can drive a command. With the database empty, `/setup` offers **Already have a FreshGuard export? Import it**, which runs the same importer with the same report:
+
+- **Laravel database** — host, port, database, user and password. The run opens one read-only transaction and reads the four tables with the same column mapping the export command uses, so a database read and a file upload of the same household produce identical reports. This is the primary path: it needs no second deployment and no file transport.
+- **Exported files** — the zip, or the five JSON files, from a run of the command below.
+
+A dry run must come back clean before **Import** enables, and the button disables again the moment the source changes. A real run finishes by listing one single-use reset link per imported account, because the hashes were not imported and the CLI's `freshguard user password` cannot run on that host. The screen refuses once an account exists, and it is deleted with the subcommand after cutover.
+
+### From a shell
+
 A real subcommand in v1, removed in the final PR:
 
 ```sh
@@ -170,8 +181,8 @@ Run in this order. Nothing here is reversible except by restoring the Laravel da
 2. **Freeze the old app.** `php artisan down` on the Laravel install; confirm the page is the maintenance screen.
 3. **Export.** `php artisan freshguard:export --dir=storage/export`; copy the four JSON files and `manifest.json` off the host.
 4. **Start the new server on an unused port.** `FRESHGUARD_DATA_DIR=/srv/freshguard/data FRESHGUARD_ADDR=:8081 bin/freshguard serve`.
-5. **Import with `--dry-run`.** Review every line of the report; investigate any `dropped` row before continuing.
-6. **Import for real.** Same command without `--dry-run`.
+5. **Dry run.** Review every line of the report; investigate any `dropped` row before continuing. On a host with a shell that is `--dry-run`; on Coolify Cloud it is the migration screen's **Dry run**.
+6. **Import for real.** Same command without `--dry-run`, or the screen's **Import**, which then lists the reset links.
 7. **Smoke-test on :8081.** Log in via the CLI reset link, walk `PARITY.md`'s screens, open one item with several batches, consume one unit, delete a location that holds batches and confirm the refusal.
 8. **Switch the proxy.** Point Coolify/nginx at the Go listener on `:8081`; confirm the health check and a smoke request through the proxy, then stop the Laravel container. Keep its volume and image.
 9. **Watch for a week.** Logs at `info`, the SQLite file size, and a daily check that `GET /api/v1/health` answers.
@@ -183,4 +194,4 @@ Within the week: stop the Go container, start the stopped Laravel container, run
 
 ## After cutover
 
-`freshguard import` is deleted along with the export command. The evidence that the migration happened stays in the repository as this document and as the `v1.0.0-laravel` tag.
+`freshguard import`, the migration endpoint and its screen are deleted along with the export command. The evidence that the migration happened stays in the repository as this document and as the `v1.0.0-laravel` tag.

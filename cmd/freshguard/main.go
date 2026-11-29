@@ -167,6 +167,8 @@ func runServer(ctx context.Context, cfg config.Config, logger *slog.Logger, list
 			Auth:      accounts,
 			Inventory: stock,
 			Barcode:   products,
+			Store:     db,
+			BaseURL:   cfg.BaseURL,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -323,8 +325,7 @@ func importCommand(ctx context.Context, cfg config.Config, args []string, stdout
 	}
 	defer closeDatabase(ctx, db)
 
-	report, importErr := importer.Import(ctx, db, importer.Options{
-		Dir:    *dir,
+	report, importErr := importer.Import(ctx, db, importer.Files{Dir: *dir}, importer.Options{
 		DryRun: *dryRun,
 		Force:  *force,
 	})

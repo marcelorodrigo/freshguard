@@ -44,8 +44,6 @@ var ErrChecksFailed = errors.New("importer: verification failed")
 
 // Options configures one run.
 type Options struct {
-	// Dir is the export directory holding manifest.json and the four tables.
-	Dir string
 	// DryRun writes nothing: the transaction is rolled back and the report is
 	// the same one the real run prints.
 	DryRun bool
@@ -56,10 +54,10 @@ type Options struct {
 
 // Manifest is manifest.json: what produced the export and how much it holds.
 
-// Import loads the export in opts.Dir and writes it into db in one transaction.
+// Import loads the export from src and writes it into db in one transaction.
 // It returns the verification report whether or not every check passed.
-func Import(ctx context.Context, db *store.Store, opts Options) (Report, error) {
-	export, err := Load(opts.Dir)
+func Import(ctx context.Context, db *store.Store, src Source, opts Options) (Report, error) {
+	export, err := src.Export(ctx)
 	if err != nil {
 		return Report{}, err
 	}

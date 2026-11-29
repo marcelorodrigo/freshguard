@@ -208,7 +208,80 @@ export const en = {
     password: 'Password',
     passwordConfirmation: 'Confirm password',
     createAdmin: 'Create administrator account',
-    creating: 'Creating account…',
+    importLink: 'Already have a FreshGuard export? Import it.',
+  },
+  migration: {
+    title: 'Import an existing FreshGuard',
+    intro:
+      'Bring the household across from the old app. A dry run proves the data before anything is written.',
+    source: 'Source',
+    sourceDatabase: 'Laravel database',
+    sourceFiles: 'Exported files',
+    host: 'Host',
+    hostHelp: 'The database container, as reachable from this server.',
+    port: 'Port',
+    databaseName: 'Database',
+    username: 'User',
+    password: 'Password',
+    credentialsHelp:
+      'Read only: the run opens a read-only transaction and never writes to the Laravel database.',
+    fileLabel: 'Export files',
+    fileHelp:
+      'Pick the zip, or the five JSON files written by php artisan freshguard:export.',
+    filesChosen: '{count} file(s) selected',
+    dryRun: 'Dry run',
+    import: 'Import',
+    running: 'Reading…',
+    dryRunFirst: 'Run a clean dry run first.',
+    confirmTitle: 'Import into this database?',
+    confirmBody:
+      'The household data is written and accounts are created. This cannot be undone.',
+    confirmLabel: 'Import',
+    cancel: 'Cancel',
+    report: 'Report',
+    dryRunBadge: 'Dry run — nothing was written',
+    okBadge: 'Every check passed',
+    failBadge: 'A check failed — nothing was written',
+    tables: {
+      name: 'Table',
+      exported: 'Exported',
+      imported: 'Imported',
+      dropped: 'Dropped',
+      status: 'Status',
+    },
+    quantity: {
+      title: 'Quantity',
+      checked: 'Items compared',
+      mismatched: 'Mismatched',
+      exported: 'Exported',
+      computed: 'Computed',
+    },
+    orphans: {
+      title: 'Orphans',
+
+    },
+    repairs: {
+      title: 'Repairs',
+
+    },
+    locations: {
+      title: 'Per location',
+
+    },
+    accounts: {
+      title: 'Reset links',
+      warning:
+        'Each link works once and is shown only now. Copy them before leaving this page.',
+      copy: 'Copy',
+      copied: 'Copied',
+    },
+    imported: 'Import finished',
+    continue: 'Continue to sign in',
+    status: {
+      ok: 'ok',
+      fail: 'fail',
+      inform: 'inform',
+    },
   },
   users: {
     title: 'Users',
@@ -282,6 +355,9 @@ export const en = {
     date: 'Enter a valid date.',
     exists: 'This value does not exist.',
     cycle: 'That parent would create a loop.',
+    invalid_export: 'That is not a FreshGuard export this server understands.',
+    database_unreachable: 'The Laravel database could not be read. Check the host, port and password.',
+    too_large: 'The upload is too large. The limit is 32 MB.',
     invalid_input: 'Check the highlighted fields.',
   },
 } as const;

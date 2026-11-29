@@ -561,3 +561,125 @@ export async function getRecentlyExpired(): Promise<ExpiredBatch[]> {
   );
   return body.data;
 }
+
+/** One table's line of the migration report. */
+export interface MigrationTable {
+  table: string;
+  exported: number;
+  imported: number;
+  dropped: number;
+  status: string;
+}
+
+/** One item whose stored quantity had drifted from the sum of its batches. */
+export interface MigrationMismatch {
+  item_id: string;
+  item_name: string;
+  exported: number;
+  computed: number;
+}
+
+/** The quantity check of the migration report. */
+export interface MigrationQuantity {
+  checked: number;
+  mismatched: number;
+  mismatches?: MigrationMismatch[];
+}
+
+/** One referential check of the migration report. */
+export interface MigrationOrphan {
+  kind: string;
+  count: number;
+  status: string;
+}
+
+/** The batch count of one location on both sides. */
+export interface MigrationLocation {
+  name: string;
+  exported: number;
+  imported: number;
+  status: string;
+}
+
+/** One repair the run had to make, listed only when it happened. */
+export interface MigrationRepair {
+  kind: string;
+  count: number;
+}
+
+/** One imported account and its single-use way back in. */
+export interface MigrationAccount {
+  name: string;
+  email: string;
+  is_admin: boolean;
+  reset_url: string;
+}
+
+/** The proof a migration run returns, and the only progress the screen shows. */
+export interface MigrationReport {
+  dry_run: boolean;
+  ok: boolean;
+  tables: MigrationTable[];
+  quantity: MigrationQuantity;
+  orphans: MigrationOrphan[];
+  locations: MigrationLocation[];
+  repairs: MigrationRepair[];
+  accounts: MigrationAccount[] | null;
+}
+
+/** The Laravel database the migration screen reads. */
+export interface MigrationDatabase {
+  kind: 'mysql';
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password: string;
+}
+
+/** Either the database to read or the export files to upload. */
+export type MigrationSource =
+  | { database: MigrationDatabase }
+  | { files: File[] };
+
+const MIGRATION_EXPORT_FILES = [
+  'manifest.json',
+  'users.json',
+  'locations.json',
+  'items.json',
+  'batches.json',
+] as const;
+
+/**
+ * Runs the one-shot import, or its dry run. The report is returned whether or
+ * not every check passed; a refused request throws an `ApiError`.
+ */
+export function runMigration(
+  dryRun: boolean,
+  source: MigrationSource,
+): Promise<MigrationReport> {
+  if ('database' in source) {
+    return request<MigrationReport>(
+      '/api/v1/migration',
+      jsonInit('POST', { dry_run: dryRun, source: source.database }),
+    );
+  }
+
+  const form = new FormData();
+  form.set('dry_run', dryRun ? 'true' : 'false');
+
+  const archive = source.files.length === 1 && source.files[0]?.name.endsWith('.zip');
+  if (archive) {
+    form.set('archive', source.files[0] as File);
+  } else {
+    for (const name of MIGRATION_EXPORT_FILES) {
+      const file = source.files.find((candidate) => candidate.name === name);
+      if (file !== undefined) {
+        form.set(name.replace('.json', ''), file);
+      }
+    }
+  }
+
+  // No Content-Type: the browser writes the multipart boundary.
+  return request<MigrationReport>('/api/v1/migration', { method: 'POST', body: form });
+}
