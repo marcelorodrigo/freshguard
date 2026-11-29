@@ -40,6 +40,44 @@ Forward `Host` and `X-Forwarded-*` as usual. The `fg_session` cookie is `HttpOnl
 
 Any platform that can run a single container with a persistent volume works. Per application: image `marcelorodrigo/freshguard`, port `8080`, one volume mounted at `/data`, and the environment variables below. Nothing else — no build step on the platform, no database add-on, no scheduler.
 
+## The volume
+
+One directory, `/data`, holding one file, `freshguard.db`. Accounts, sessions, items, batches, locations and tags are all rows in that SQLite database; the server writes nothing else to disk. `freshguard.db-wal` and `freshguard.db-shm` appear beside it while the server runs and are transient.
+
+`docker-compose.yml` already mounts the named volume `freshguard-data` there. A plain `docker run` has to say so explicitly, because the image declares `VOLUME ["/data"]`: without `-v`, Docker silently attaches an *anonymous* volume, and the next container gets a new one instead of your data.
+
+```sh
+docker run -d --name freshguard -p 8080:8080 \
+  -v freshguard-data:/data \
+  marcelorodrigo/freshguard:latest
+```
+
+Keep `FRESHGUARD_DATA_DIR` at `/data`. It is the path *inside* the container, and pointing it at a directory the volume does not cover — the binary's own default is `./data` — puts the database in the container's writable layer, which the next `up -d` discards.
+
+Prefer the named volume. Docker creates it owned by `65532:65532`, the non-root user the server runs as, so the first start needs no `chown`. A host directory bind-mounted instead keeps the ownership it already has:
+
+```sh
+sudo mkdir -p /srv/freshguard && sudo chown 65532:65532 /srv/freshguard
+docker run -d --name freshguard -p 8080:8080 -v /srv/freshguard:/data \
+  marcelorodrigo/freshguard:latest
+```
+
+Without that `chown` the server starts as 65532, cannot create the database, and exits with a permission error naming `/data/freshguard.db`.
+
+`docker compose down -v` deletes the volume and with it everything; plain `docker compose down` keeps it, and the next `up -d` finds the same database.
+
+### Checking it
+
+The image has no shell, so there is no `exec` into `/data`. From the host:
+
+```sh
+docker compose config --volumes          # freshguard-data
+docker volume inspect freshguard-data    # Mountpoint, Driver, created-at
+docker compose cp freshguard:/data/freshguard.db - | wc -c
+```
+
+The last one reads the database out of the running container: a non-zero byte count means the volume is mounted and the server has written to it.
+
 ## First run
 
 The server treats an empty `/data` directory as a fresh install. Open the site: while there are zero accounts, `/setup` asks for the first administrator. Afterwards setup is closed for good, and administrators create the rest of the household under **Members**.
@@ -60,7 +98,7 @@ Every setting is optional; an unset variable falls back to the default and an em
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `FRESHGUARD_ADDR` | `:8080` | Listen address inside the container. |
-| `FRESHGUARD_DATA_DIR` | `/data` in the image, `./data` in the binary | Directory holding `freshguard.db`. |
+| `FRESHGUARD_DATA_DIR` | `/data` in the image, `./data` in the binary | Directory holding `freshguard.db`. Leave it at `/data` so it stays inside the volume. |
 | `FRESHGUARD_BASE_URL` | unset | Absolute URL used in links printed by the CLI. Set it in production. |
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `FRESHGUARD_SESSION_TTL` | `720h` | Sliding session lifetime. |
@@ -83,7 +121,21 @@ Stopping is the checkpoint. FreshGuard checkpoints and truncates the write-ahead
 
 If the process was killed rather than stopped, start it once and stop it again before copying; that folds the log in.
 
-Restore is the inverse: stop the container, replace `/data/freshguard.db` with the copy, start it.
+The volume is an unencrypted copy of the household's data and of the password hashes; treat a backup file like the server it came from.
+
+### Restore
+
+The inverse, with two steps the copy does not cover. The file lands in the volume owned by the host file's owner, not by `65532`, so the server can read the database but cannot write to it; and a `-wal` left behind by a killed container must go rather than be replayed over the fresh database:
+
+```sh
+docker compose stop freshguard
+docker compose cp ./freshguard-2026-01-01.db freshguard:/data/freshguard.db
+docker run --rm -v freshguard-data:/data alpine:3 sh -c \
+  'rm -f /data/freshguard.db-wal /data/freshguard.db-shm && chown 65532:65532 /data/freshguard.db'
+docker compose start freshguard
+```
+
+The one-off `alpine:3` exists only for the `rm` and `chown`: the FreshGuard image has no shell, and the named volume is the same `freshguard-data` compose uses.
 
 ## Upgrade
 

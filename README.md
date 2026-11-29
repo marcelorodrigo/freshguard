@@ -20,7 +20,7 @@ docker compose up -d
 
 Then open <http://localhost:8080>. The first launch asks for the administrator account; after that, setup is closed and administrators create the rest of the household under **Members**.
 
-Data lives in the named volume `freshguard-data`, mounted at `/data` as the non-root user, so `docker compose down` and `up` keep it.
+Data lives in the named volume `freshguard-data`, mounted at `/data` as the non-root user, so `docker compose down` and `up` keep it. `docker compose down -v` deletes it. The volume, a plain `docker run`, and bind mounts are covered in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#the-volume).
 
 To run the published image instead of a local build:
 
@@ -65,7 +65,7 @@ docker compose cp freshguard:/data/freshguard.db ./freshguard-$(date +%F).db
 docker compose start freshguard
 ```
 
-Stopping is what makes the copy complete: the server checkpoints and truncates the write-ahead log on shutdown, so a stopped volume holds exactly one file. Upgrade with `docker compose pull && docker compose up -d`; migrations are embedded in the binary and applied in one transaction on start. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#backup) has the details, including the restore path.
+Stopping is what makes the copy complete: the server checkpoints and truncates the write-ahead log on shutdown, so a stopped volume holds exactly one file. Upgrade with `docker compose pull && docker compose up -d`; migrations are embedded in the binary and applied in one transaction on start. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#backup) has the details, including the restore recipe and the `chown` it needs.
 
 ## Command line
 
