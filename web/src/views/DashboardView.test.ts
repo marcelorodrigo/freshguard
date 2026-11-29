@@ -98,6 +98,21 @@ describe('DashboardView', () => {
     expect(router.currentRoute.value.params.id).toBe('item-2');
   });
 
+  it('exposes the item name as a link to the item', async () => {
+    await mountView();
+
+    const link = row(0)?.find('[data-test="dashboard-item"] a');
+
+    expect(link?.exists()).toBe(true);
+    expect(link?.attributes('href')).toBe('/items/item-1');
+
+    await link?.trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe('item-edit');
+    expect(router.currentRoute.value.params.id).toBe('item-1');
+  });
+
   it('opens the item from the keyboard', async () => {
     await mountView();
 
