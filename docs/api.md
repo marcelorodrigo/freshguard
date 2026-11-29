@@ -34,7 +34,7 @@ Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec
 
 `must_reset = 1` blocks everything except `GET /api/v1/me`, `PATCH /api/v1/me` and `DELETE /api/v1/session` with `403 must_reset`. Signing out stays reachable: a flagged account must not be trapped in the session it cannot use.
 
-Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket when it lands (#490). Exceeding one is `429 rate_limited`.
+Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket. Exceeding one is `429 rate_limited`.
 
 ## Routes
 
@@ -304,7 +304,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 | Not 8–14 digits | `422 {"error":{"code":"invalid_barcode","message":"…"}}` |
 | OFF unreachable or 5xx | `502 {"error":{"code":"upstream_unavailable","message":"…"}}` |
 
-The mapping to UI toasts is in `PARITY.md`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty.
+The mapping to UI toasts is in `PARITY.md`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour; the upstream gets at most three attempts on connection or server errors, with a 5 s budget per attempt.
 
 ## Error codes
 

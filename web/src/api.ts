@@ -372,6 +372,19 @@ export function completePasswordReset(token: string, password: string): Promise<
   );
 }
 
+/** The payload of `GET /api/v1/barcode/{code}`. */
+export interface BarcodeLookup {
+  status: 'success' | 'not_found';
+  name?: string;
+  description?: string;
+  tags?: string[];
+}
+
+/** Looks a barcode up in Open Food Facts for the item form prefill. */
+export function lookupBarcode(code: string): Promise<BarcodeLookup> {
+  return request<BarcodeLookup>(`/api/v1/barcode/${encodeURIComponent(code)}`);
+}
+
 /** Lists items with search, sorting and pagination. */
 export function listItems(filters: ItemFilters = {}): Promise<Page<Item>> {
   const params = new URLSearchParams();

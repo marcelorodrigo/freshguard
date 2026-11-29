@@ -25,6 +25,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/marcelorodrigo/freshguard/internal/auth"
+	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/config"
 	"github.com/marcelorodrigo/freshguard/internal/httpapi"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
@@ -143,6 +144,11 @@ func runServer(ctx context.Context, cfg config.Config, logger *slog.Logger, list
 
 	accounts := auth.New(auth.Options{Store: db, SessionTTL: cfg.SessionTTL})
 	stock := inventory.New(inventory.Options{Store: db})
+	products := barcode.New(barcode.Options{
+		BaseURL:   cfg.OFFBaseURL,
+		UserAgent: "FreshGuard/" + version,
+		Logger:    logger,
+	})
 
 	setupRequired, err := accounts.SetupRequired(ctx)
 	if err != nil {
@@ -155,6 +161,7 @@ func runServer(ctx context.Context, cfg config.Config, logger *slog.Logger, list
 			Logger:    logger,
 			Auth:      accounts,
 			Inventory: stock,
+			Barcode:   products,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

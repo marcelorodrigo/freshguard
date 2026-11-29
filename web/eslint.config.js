@@ -24,6 +24,7 @@ export default [
         clearTimeout: 'readonly',
         HTMLDialogElement: 'readonly',
         KeyboardEvent: 'readonly',
+        MediaTrackCapabilities: 'readonly',
       },
     },
   },

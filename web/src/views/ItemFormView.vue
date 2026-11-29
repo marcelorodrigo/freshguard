@@ -11,6 +11,7 @@ import {
   getItem,
   listLocations,
   listTags,
+  lookupBarcode,
   updateBatch,
   updateItem,
   type Batch,
@@ -20,6 +21,8 @@ import {
   type Location,
   type Tag,
 } from '../api';
+import { isValidBarcode, prefillFields, type Prefill } from '../barcode';
+import BarcodeScanner from '../components/BarcodeScanner.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import TagInput from '../components/TagInput.vue';
 import { errorMessageKey, fieldErrorKey } from '../errorMessages';
@@ -52,6 +55,11 @@ const errors = reactive({
 });
 
 const quantity = computed(() => item.value?.quantity ?? 0);
+
+const scannerOpen = ref(false);
+const lookupPending = ref(false);
+const lastLookup = ref('');
+let lookupSequence = 0;
 
 const locations = ref<Location[]>([]);
 const locationsLoading = ref(false);
@@ -135,6 +143,10 @@ async function load(): Promise<void> {
   batchFormOpen.value = false;
   editingBatchID.value = null;
   pendingBatchDelete.value = null;
+  scannerOpen.value = false;
+  lookupPending.value = false;
+  lastLookup.value = '';
+  lookupSequence += 1;
 
   try {
     if (isCreate.value) {
@@ -150,6 +162,7 @@ async function load(): Promise<void> {
       form.barcode = detail.barcode;
       form.description = detail.description;
       form.tags = [...detail.tags];
+      lastLookup.value = detail.barcode.trim();
       void loadLocations();
     }
     void loadSuggestions();
@@ -163,6 +176,137 @@ async function load(): Promise<void> {
 watch(() => route.fullPath, () => {
   void load();
 }, { immediate: true });
+
+function notifyInvalidBarcode(): void {
+  pushToast({
+    level: 'warning',
+    title: t('barcode.invalidTitle'),
+    body: t('barcode.invalidBody'),
+  });
+}
+
+function notifyUpstreamUnavailable(): void {
+  pushToast({
+    level: 'error',
+    title: t('barcode.upstreamTitle'),
+    body: t('barcode.upstreamBody'),
+  });
+}
+
+function markBarcodeChanged(): void {
+  errors.barcode = '';
+  lastLookup.value = '';
+  lookupSequence += 1;
+  lookupPending.value = false;
+}
+
+function lookupFromInput(): void {
+  void runLookup(form.barcode);
+}
+
+function openScanner(): void {
+  scannerOpen.value = true;
+}
+
+function onBarcodeDetected(code: string): void {
+  scannerOpen.value = false;
+  form.barcode = code;
+  errors.barcode = '';
+  lookupSequence += 1;
+  lookupPending.value = false;
+  void runLookup(code);
+}
+
+/** Applies only the empty fields the product can fill and names them for the toast. */
+function applyPrefill(prefill: Prefill): string[] {
+  const populated: string[] = [];
+
+  if (prefill.name !== undefined) {
+    form.name = prefill.name;
+    errors.name = '';
+    populated.push(t('barcode.fields.name'));
+  }
+  if (prefill.description !== undefined) {
+    form.description = prefill.description;
+    errors.description = '';
+    populated.push(t('barcode.fields.description'));
+  }
+  if (prefill.tags !== undefined) {
+    form.tags = prefill.tags;
+    populated.push(t('barcode.fields.tags'));
+  }
+
+  return populated;
+}
+
+/**
+ * Runs one lookup. Empty and unchanged codes are skipped; a stale response is
+ * dropped so it cannot fill a form the user has already edited.
+ */
+async function runLookup(raw: string): Promise<void> {
+  const code = raw.trim();
+  if (code === '' || code === lastLookup.value) {
+    return;
+  }
+
+  lastLookup.value = code;
+  errors.barcode = '';
+
+  if (!isValidBarcode(code)) {
+    notifyInvalidBarcode();
+    return;
+  }
+
+  const sequence = ++lookupSequence;
+  lookupPending.value = true;
+
+  try {
+    const product = await lookupBarcode(code);
+    if (sequence !== lookupSequence) {
+      return;
+    }
+
+    if (product.status === 'not_found') {
+      pushToast({
+        level: 'warning',
+        title: t('barcode.notFoundTitle'),
+        body: t('barcode.notFoundBody'),
+      });
+      return;
+    }
+
+    const populated = applyPrefill(prefillFields(form, product));
+    if (populated.length === 0) {
+      pushToast({
+        level: 'info',
+        title: t('barcode.foundTitle'),
+        body: t('barcode.foundBody'),
+      });
+      return;
+    }
+
+    pushToast({
+      level: 'success',
+      title: t('barcode.loadedTitle'),
+      body: t('barcode.loadedBody', { fields: populated.join(', ') }),
+    });
+  } catch (error) {
+    if (sequence !== lookupSequence) {
+      return;
+    }
+
+    if (error instanceof ApiError && error.code === 'invalid_barcode') {
+      notifyInvalidBarcode();
+      return;
+    }
+
+    notifyUpstreamUnavailable();
+  } finally {
+    if (sequence === lookupSequence) {
+      lookupPending.value = false;
+    }
+  }
+}
 
 function validate(): boolean {
   const name = form.name.trim();
@@ -210,6 +354,9 @@ async function submit(): Promise<void> {
     form.barcode = updated.barcode;
     form.description = updated.description;
     form.tags = [...updated.tags];
+    lastLookup.value = updated.barcode.trim();
+    lookupSequence += 1;
+    lookupPending.value = false;
     pushToast({ level: 'success', title: t('items.updated') });
   } catch (error) {
     if (error instanceof ApiError) {
@@ -472,15 +619,42 @@ async function confirmDeleteBatch(): Promise<void> {
             >
               {{ t('common.barcode') }}
             </label>
-            <input
-              id="item-barcode"
-              v-model="form.barcode"
-              type="text"
-              maxlength="255"
-              inputmode="numeric"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              @input="errors.barcode = ''"
+            <div class="mt-1 flex gap-2">
+              <input
+                id="item-barcode"
+                v-model="form.barcode"
+                type="text"
+                maxlength="255"
+                inputmode="numeric"
+                class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                data-test="item-barcode"
+                @input="markBarcodeChanged"
+                @blur="lookupFromInput"
+              >
+              <button
+                type="button"
+                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50"
+                :aria-label="t('barcode.scan')"
+                data-test="barcode-scan"
+                @click="openScanner"
+              >
+                <svg
+                  class="size-5"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M1.5 4.5h1.5v11H1.5v-11Zm3 0h2v11h-2v-11Zm3.5 0h1v11h-1v-11Zm2.5 0h2.5v11H10.5v-11Zm4 0h1v11h-1v-11Zm2.5 0h2v11h-2v-11Z" />
+                </svg>
+              </button>
+            </div>
+            <p
+              v-if="lookupPending"
+              class="mt-1 text-xs text-slate-500"
+              data-test="barcode-looking-up"
             >
+              {{ t('barcode.lookingUp') }}
+            </p>
             <p
               v-if="errors.barcode"
               class="mt-1 text-sm text-red-600"
@@ -502,6 +676,7 @@ async function confirmDeleteBatch(): Promise<void> {
               rows="4"
               maxlength="1000"
               class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              data-test="item-description"
               @input="errors.description = ''"
             />
             <p
@@ -918,6 +1093,12 @@ async function confirmDeleteBatch(): Promise<void> {
       :cancel-label="t('common.cancel')"
       @confirm="confirmDeleteBatch"
       @cancel="pendingBatchDelete = null"
+    />
+
+    <BarcodeScanner
+      :open="scannerOpen"
+      @detected="onBarcodeDetected"
+      @close="scannerOpen = false"
     />
   </section>
 </template>

@@ -79,11 +79,11 @@ Routes `/items/new`, `/items/{id}`. API `GET|POST /api/v1/items`, `PATCH /api/v1
 **Basic Information**
 
 - [ ] **Name**: required, ≤ 255.
-- [ ] **Barcode**: ≤ 255, optional, with the camera scan button.
-- [ ] Scanning or blurring a changed barcode calls the lookup.
-- [ ] Lookup pre-fills **only empty fields**: name from `product_name`, description from `generic_name`, tags from `categories_hierarchy` with the `en:` prefix stripped.
-- [ ] Toasts: `Product not found` / `No product information found for this barcode.`; `Invalid barcode` / `The barcode format is not recognized. Please check the digits and try again.`; `Product lookup unavailable` / `We could not reach the product database. You can still enter the details manually.`; `Product data loaded` / `Populated: name, tags`; `Product found` / `No empty fields to populate.`
-- [ ] No lookup when the barcode is unchanged or empty.
+- [x] **Barcode**: ≤ 255, optional, with the camera scan button.
+- [x] Scanning or blurring a changed barcode calls the lookup.
+- [x] Lookup pre-fills **only empty fields**: name from `product_name`, description from `generic_name`, tags from `categories_hierarchy` with the `en:` prefix stripped.
+- [x] Toasts: `Product not found` / `No product information found for this barcode.`; `Invalid barcode` / `The barcode format is not recognized. Please check the digits and try again.`; `Product lookup unavailable` / `We could not reach the product database. You can still enter the details manually.`; `Product data loaded` / `Populated: name, tags`; `Product found` / `No empty fields to populate.`
+- [x] No lookup when the barcode is unchanged or empty.
 - [ ] **Description**: textarea, ≤ 1000, optional, full width.
 
 **Inventory Details**
@@ -265,9 +265,22 @@ The English source for `web/src/i18n/en.ts`. `pt-BR.ts` mirrors it key for key.
 | `barcode.upstreamTitle` | Product lookup unavailable |
 | `barcode.upstreamBody` | We could not reach the product database. You can still enter the details manually. |
 | `barcode.loadedTitle` | Product data loaded |
-| `barcode.loadedBody` | Populated: :fields |
+| `barcode.loadedBody` | Populated: {fields} |
 | `barcode.foundTitle` | Product found |
 | `barcode.foundBody` | No empty fields to populate. |
+| `barcode.scan` | Scan barcode |
+| `barcode.scannerTitle` | Scan barcode |
+| `barcode.scannerHelp` | Point the camera at the barcode. If the camera cannot start, type the digits instead. |
+| `barcode.permissionDenied` | Camera access was denied. Enter the barcode manually. |
+| `barcode.cameraUnavailable` | The camera is not available. Enter the barcode manually. |
+| `barcode.unsupported` | This browser cannot scan barcodes. Enter the barcode manually. |
+| `barcode.insecureContext` | The camera needs HTTPS or localhost. Enter the barcode manually. |
+| `barcode.torchOn` | Turn torch on |
+| `barcode.torchOff` | Turn torch off |
+| `barcode.lookingUp` | Looking up product… |
+| `barcode.fields.name` | name |
+| `barcode.fields.description` | description |
+| `barcode.fields.tags` | tags |
 | `users.new` | New User |
 | `users.profileInformation` | Profile Information |
 | `users.security` | Security |
