@@ -197,6 +197,7 @@ function markBarcodeChanged(): void {
   errors.barcode = '';
   lastLookup.value = '';
   lookupSequence += 1;
+  lookupPending.value = false;
 }
 
 function lookupFromInput(): void {
@@ -211,8 +212,8 @@ function onBarcodeDetected(code: string): void {
   scannerOpen.value = false;
   form.barcode = code;
   errors.barcode = '';
-  lastLookup.value = '';
   lookupSequence += 1;
+  lookupPending.value = false;
   void runLookup(code);
 }
 

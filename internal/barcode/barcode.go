@@ -16,7 +16,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -317,20 +316,21 @@ func categoryTags(categories []string) []string {
 	return tags
 }
 
-// retryableTransport reports a connection failure worth retrying. Timeouts are
-// terminal: the caller has already waited the request budget.
+// retryableTransport reports a transport failure worth retrying. Cancellation
+// and timeouts are terminal: the caller has already waited the request budget.
+// Everything else in the connect phase, including DNS and TLS failures, gets
+// the same brief retry as a refused or reset connection.
 func retryableTransport(err error) bool {
-	var opErr *net.OpError
-	if errors.As(err, &opErr) {
-		if opErr.Timeout() {
-			return false
-		}
-		if opErr.Op == "dial" {
-			return true
-		}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
 	}
 
-	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET)
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return false
+	}
+
+	return true
 }
 
 func defaultTransport() *http.Transport {

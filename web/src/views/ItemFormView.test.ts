@@ -603,6 +603,47 @@ describe('ItemFormView barcode lookup', () => {
     expect(lookupBarcode).not.toHaveBeenCalled();
   });
 
+  it('clears the pending indicator when the code changes mid-flight', async () => {
+    await mountView();
+
+    let resolveFirst: (value: BarcodeLookup) => void = () => {};
+    vi.mocked(lookupBarcode).mockImplementationOnce(
+      () =>
+        new Promise<BarcodeLookup>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('11111111');
+    await barcode.trigger('blur');
+    await flushPromises();
+    expect(wrapper.find('[data-test="barcode-looking-up"]').exists()).toBe(true);
+
+    await barcode.setValue('22222222');
+    resolveFirst({ status: 'success', description: 'First' });
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="barcode-looking-up"]').exists()).toBe(false);
+    expect(
+      (wrapper.find('[data-test="item-description"]').element as HTMLTextAreaElement).value,
+    ).toBe('');
+  });
+
+  it('skips a scanned barcode that is already in the field', async () => {
+    current = {
+      ...detail([]),
+      barcode: '3017620422003',
+    };
+    await mountView();
+
+    await wrapper.find('[data-test="barcode-scan"]').trigger('click');
+    wrapper.findComponent({ name: 'BarcodeScanner' }).vm.$emit('detected', '3017620422003');
+    await flushPromises();
+
+    expect(lookupBarcode).not.toHaveBeenCalled();
+  });
+
   it('ignores a response for a barcode the user has already replaced', async () => {
     await mountView();
 

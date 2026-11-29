@@ -295,6 +295,36 @@ func TestLookupRetriesConnectionFailures(t *testing.T) {
 	}
 }
 
+func TestLookupRetriesDNSErrors(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	transport := roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		if calls.Add(1) < 3 {
+			return nil, &net.DNSError{Err: "no such host", Name: "world.openfoodfacts.org"}
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(productBody())),
+		}, nil
+	})
+
+	client := New(Options{
+		HTTPClient: &http.Client{Transport: transport},
+		RetryDelay: time.Millisecond,
+	})
+	result := client.Lookup(t.Context(), "3017620422003")
+
+	if result.Status != StatusSuccess {
+		t.Fatalf("status = %q, want %q", result.Status, StatusSuccess)
+	}
+	if calls.Load() != 3 {
+		t.Errorf("attempts = %d, want 3: a DNS failure is a connection error", calls.Load())
+	}
+}
+
 func TestLookupConnectionFailureExhaustsAttempts(t *testing.T) {
 	t.Parallel()
 
