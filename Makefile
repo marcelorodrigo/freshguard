@@ -1,7 +1,8 @@
 # FreshGuard — one binary, one database file, one SPA.
 #
 # docs/REWRITE.md is the contract; docs/architecture.md explains the pieces.
-# `make check` is the only gate CI runs.
+# `make check` is the only gate CI runs, and it leaves the coverage reports
+# Sonar reads next to it, so no second test pass is needed anywhere.
 
 SHELL := /bin/sh
 
@@ -22,7 +23,7 @@ SIZE_BUDGET_BYTES := 30000000
 RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 
-.PHONY: dev web server test check gotest web-test web-check cover fmt fmt-check vet staticcheck complexity size rss cold clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity size rss cold clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -56,14 +57,18 @@ web-test: web/node_modules
 
 test: gotest web-test
 
+# The one full test execution in the gate. -count=1 stops a warm GOCACHE from
+# reporting a cached pass, which -coverprofile would otherwise hide.
 cover: web/node_modules
-	$(GO) test -covermode=atomic -coverprofile=coverage.out ./...
+	$(GO) test -count=1 -covermode=atomic -coverprofile=coverage.out ./...
 	cd web && $(PNPM) run test:coverage
 
-web-check: web/node_modules
-	cd web && $(PNPM) run type-check && $(PNPM) run lint && $(PNPM) run test
+web-static: web/node_modules
+	cd web && $(PNPM) run type-check && $(PNPM) run lint
 
-check: fmt-check vet staticcheck complexity gotest web-check
+# Static checks first so they fail fast, then the suites run once, with
+# coverage, because Sonar reads the reports this gate leaves behind.
+check: fmt-check vet staticcheck complexity web-static cover
 
 fmt:
 	gofmt -w cmd internal
