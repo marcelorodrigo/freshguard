@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 
 import { getRecentlyExpired, type ExpiredBatch } from '../api';
 import { errorMessageKey } from '../errorMessages';
@@ -128,7 +128,15 @@ async function openItem(itemID: string): Promise<void> {
               class="px-3 py-3 font-medium text-slate-900"
               data-test="dashboard-item"
             >
-              {{ batch.item.name }}
+              <!-- A real link for assistive technology; the row stays the tab stop. -->
+              <RouterLink
+                :to="{ name: 'item-edit', params: { id: batch.item.id } }"
+                class="text-emerald-700 hover:underline"
+                tabindex="-1"
+                @click.stop
+              >
+                {{ batch.item.name }}
+              </RouterLink>
             </td>
             <td
               class="hidden px-3 py-3 text-slate-600 lg:table-cell"
