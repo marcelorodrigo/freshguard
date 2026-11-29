@@ -75,6 +75,7 @@ class ServerAddressTest {
             "http://",
             "http:///freshguard",
             "http://10.0.0.5:abc",
+            "10.0.0.5:0",
             "10.0.0.5:70000",
         ).forEach { input ->
             assertEquals(

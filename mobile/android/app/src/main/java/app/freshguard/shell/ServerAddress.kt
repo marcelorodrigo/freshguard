@@ -90,7 +90,7 @@ sealed interface ServerAddress {
                 return Invalid(Reason.MALFORMED)
             }
             val host = bareHost(uri.host ?: return Invalid(Reason.MALFORMED))
-            if (uri.port > MAX_PORT) return Invalid(Reason.MALFORMED)
+            if (uri.port == 0 || uri.port > MAX_PORT) return Invalid(Reason.MALFORMED)
             val authority = if (host.contains(':')) "[$host]" else host
             val port = if (uri.port > 0) ":${uri.port}" else ""
             return Valid("$scheme://$authority$port${basePath(uri.rawPath)}")
