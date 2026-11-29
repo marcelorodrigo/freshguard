@@ -34,7 +34,7 @@ The container speaks plain HTTP on `:8080`; TLS terminates in front of it. Whate
 FRESHGUARD_BASE_URL=https://freshguard.example.com
 ```
 
-Forward `Host` and `X-Forwarded-*` as usual. The session cookie is `SameSite=Lax` without `Secure`, so terminate TLS at the proxy and serve the app over HTTPS end to end.
+Forward `Host` and `X-Forwarded-*` as usual. The `fg_session` cookie is `HttpOnly` and `SameSite=Lax`; `Secure` is set only when the request itself arrived over TLS, because the same binary may also be reached over plain HTTP on the LAN. Terminate TLS at the proxy and keep the plain listener on a trusted network.
 
 ### Coolify and other PaaS
 
