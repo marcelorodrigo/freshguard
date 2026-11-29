@@ -45,7 +45,7 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 | `internal/barcode` | Open Food Facts lookup: validation, cache, retries, timeouts, result classes. | stdlib |
 | `internal/httpapi` | Routes, middleware (auth, origin, rate limit), JSON envelope, pagination, SPA serving. | all of the above |
 | `internal/web` | `//go:embed all:dist`, static file handler, SPA fallback, cache headers. | stdlib |
-| `internal/import` | The one-shot JSON import and its verification report. Deleted after cutover (step 10). | `store`, `ids` |
+| `internal/importer` | The one-shot JSON import and its verification report. Deleted after cutover (step 10). `importer` rather than `import` because a Go package cannot be named after a keyword. | `store`, `ids`, `auth` |
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
 
@@ -166,6 +166,7 @@ No DDEV, no dev container, no PHP, no Composer. Docker is packaging only.
 | `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules. |
 | `internal/barcode` | `httptest` fake OFF | Success, not found, invalid, upstream failure, timeout, retry, cache TTLs. |
 | `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, error envelope, SPA fallback. |
+| `internal/importer` | `go test` with fixture exports | Manifest refusal, tag merge, parent cycles, dropped batches, dry-run equivalence, retry idempotency, report arithmetic. |
 | `web/` | Vitest + Vue Test Utils | API client, error-to-message mapping, locale detection, screen states. Locale key parity is a `vue-tsc` failure, not a test. |
 
 No browser E2E in v1. The manual walkthrough is the `PARITY.md` checklist, executed once per release.

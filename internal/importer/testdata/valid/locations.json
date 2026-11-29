@@ -1,0 +1,29 @@
+[
+    {
+        "id": "0197f1b2-0000-7000-8000-000000000001",
+        "name": "Kitchen",
+        "description": null,
+        "expiration_notify_days": 3,
+        "parent_id": null,
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197f1b2-0000-7000-8000-000000000002",
+        "name": "Pantry",
+        "description": "Dry goods",
+        "expiration_notify_days": 7,
+        "parent_id": "0197f1b2-0000-7000-8000-000000000001",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197f1b2-0000-7000-8000-000000000003",
+        "name": "Freezer",
+        "description": null,
+        "expiration_notify_days": 0,
+        "parent_id": null,
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    }
+]
