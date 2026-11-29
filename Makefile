@@ -10,8 +10,8 @@ SHELL := /bin/sh
 GO      ?= go
 PNPM    ?= pnpm
 
-# The Laravel vendor/ tree (deleted in step 10) looks like a Go vendor
-# directory. -mod=readonly ignores it and refuses to rewrite go.mod.
+# Nothing in the checkout is vendored, so the module is read from the cache and
+# a missing go.sum entry fails instead of being written behind a reviewer's back.
 export GOFLAGS ?= -mod=readonly
 
 BIN     := bin/freshguard

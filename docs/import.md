@@ -39,4 +39,4 @@ The run produced a report before committing: exported, imported and dropped coun
 
 ## Evidence
 
-The transfer was a one-off. The last Laravel release is tagged `v1.0.0-laravel` before the Laravel tree leaves the repository, the household's writes since the cutover live only in `freshguard.db`, and no step in the repository repeats the transfer.
+The transfer was a one-off. `0.0.1` tags the last commit of the old application and `v1.0.0` the first Go release, the household's writes live only in `freshguard.db`, and no step in the repository repeats the transfer.

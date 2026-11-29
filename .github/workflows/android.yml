@@ -13,7 +13,6 @@ on:
   push:
     branches:
       - master
-      - rewrite/go-sqlite
   workflow_dispatch:
 
 permissions:

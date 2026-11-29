@@ -1,6 +1,6 @@
 ---
 title: The Go/SQLite rewrite
-summary: "Goals, the full decision log, what v1 contains, what is deliberately frozen, and how the Laravel app is retired."
+summary: "Goals, the full decision log, what v1 contains, what is deliberately frozen, and the record of the port from Laravel to Go."
 audience: developer
 section: Rewrite
 specs: []
@@ -12,7 +12,7 @@ order: 10
 
 FreshGuard moves from Laravel 13 + Filament 5 + MariaDB + DDEV to one Go binary with SQLite and a Vue SPA embedded in it. The model is [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) — the same architecture at roughly one fortieth of the size.
 
-This document is the contract for the port: the goals, every decision with its rationale, what v1 ships, what is frozen, and how the Laravel app is deleted. `architecture.md`, `schema.md`, `api.md`, `PARITY.md` and `import.md` are its appendices.
+This document is the contract for the port: the goals, every decision with its rationale, what v1 ships, what is frozen, and the plan the work followed. `architecture.md`, `schema.md`, `api.md`, `PARITY.md` and `import.md` are its appendices.
 
 ## Why
 
@@ -129,14 +129,12 @@ Each step ends with `make check` green and a conventional commit.
 
 ## Cutover
 
-The transfer is recorded in `import.md`. The Laravel app went into maintenance mode, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the Laravel container stayed stopped but deployable for the rollback week. Step 10 deletes what is left.
+The transfer is recorded in `import.md`. The Laravel app went into maintenance mode on the host, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the old container stayed stopped but deployable while the new install ran untouched. `0.0.1` tags the last commit of the old application; `v1.0.0` is the first Go release.
 
 ## Risks
 
 | Risk | Mitigation |
 | --- | --- |
 | Camera scanning behaves differently inside Android WebView | `vue-qrcode-reader` behind one component; manual entry always available; native ML Kit bridge is a drop-in later. |
-| Filament behaviours are subtler than `PARITY.md` captures | Port the Pest tests first as Go tests, and walk both UIs side by side during step 5. |
 | Open Food Facts changes its API or rate limits | One client behind an interface, a fake server in tests, and 502 `upstream_unavailable` as the only failure the UI sees. |
-| Agents write Laravel/PHP out of habit | `AGENTS.md` is rewritten in step 0, before any code, and `make check` is the only gate. |
 | AGPL and a future hosted offering | Deliberate: if FreshGuard is ever offered as a service, its source must be available. |

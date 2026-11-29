@@ -1,24 +1,24 @@
 # Agents
 
-FreshGuard is one Go binary that serves a JSON API and an embedded Vue SPA, backed by one SQLite file. There is no PHP, no Laravel, no MariaDB, no Redis and no queue worker in the target system — that tree is legacy and is deleted in step 10 of the port. Work on the Go side only.
+FreshGuard is one Go binary that serves a JSON API and an embedded Vue SPA, backed by one SQLite file. The binary, the database file and one container are the whole system.
 
-`docs/REWRITE.md` is the contract: goals, the decision log, the freeze list, the step-by-step execution plan. Read the decision row before changing an area it covers.
+`docs/REWRITE.md` is the contract: goals, the decision log, the freeze list, and the record of the port. Read the decision row before changing an area it covers.
 
 ## Layout
 
 ```
 cmd/freshguard/      flag parsing, subcommands, signal handling, shutdown, version
 internal/config/     environment to Config; every field has a default
-internal/store/       Open, embedded migrations, writer/reader pools   (step 1)
-internal/ids/         UUIDv7 generation                                (step 1)
-internal/inventory/   items, batches, locations, tags; no net/http     (step 3)
-internal/auth/        users, argon2id, sessions; no net/http           (step 2)
-internal/barcode/     Open Food Facts client                           (step 4)
-internal/httpapi/     routes, middleware, JSON envelope, SPA serving
-internal/web/         go:embed all:dist + SPA fallback
-web/                  Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
-mobile/android/       minimal WebView shell                            (step 6)
-docs/                 the spec set: rewrite, architecture, schema, api, parity, import, deployment
+internal/store/      Open, embedded migrations, writer/reader pools
+internal/ids/        UUIDv7 generation
+internal/inventory/  items, batches, locations, tags; no net/http
+internal/auth/       users, argon2id, sessions; no net/http
+internal/barcode/    Open Food Facts client
+internal/httpapi/    routes, middleware, JSON envelope, SPA serving
+internal/web/        go:embed all:dist + SPA fallback
+web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
+mobile/android/      minimal WebView shell
+docs/                the spec set: rewrite, architecture, schema, api, parity, import, deployment
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. New packages need a row in `docs/architecture.md` first.
@@ -41,7 +41,7 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 
 Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/App.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
 
-The Laravel `vendor/` tree is still in the repository root, so Go reads the module as vendored and refuses to build. The Makefile exports `GOFLAGS=-mod=readonly`; export the same before running `go` commands outside make, until step 10 deletes the tree.
+Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make.
 
 Run `make check` before every commit, and the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
 

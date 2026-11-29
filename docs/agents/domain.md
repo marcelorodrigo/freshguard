@@ -19,13 +19,14 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 │   │   ├── 0001-….md
 │   │   └── 0002-….md
 │   ├── agents/          ← the files this setup produced
-│   └── *.md             ← the rewrite's design documents
-├── app/                 ← Laravel today
-├── internal/  web/  mobile/android/   ← after the Go/SQLite rewrite
-└── …
+│   └── *.md             ← the design documents
+├── cmd/freshguard/      ← the one binary
+├── internal/            ← config, store, ids, auth, inventory, barcode, httpapi, web
+├── web/                 ← the Vue 3 SPA, built into internal/web/dist
+└── mobile/android/      ← the WebView shell
 ```
 
-The layout of the code changes during the rewrite (`docs/REWRITE.md`); the glossary and ADRs do not depend on it.
+The layout is described in `docs/architecture.md`; the glossary and ADRs do not depend on it.
 
 ## Use the glossary's vocabulary
 
