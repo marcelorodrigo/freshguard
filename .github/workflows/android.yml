@@ -39,12 +39,14 @@ jobs:
             mobile/android/gradle/wrapper/gradle-wrapper.properties
             mobile/android/**/*.gradle.kts
             mobile/android/gradle/libs.versions.toml
-      # The runner image lags the newest platform, so install exactly what
-      # `app/build.gradle.kts` compiles against instead of hoping.
-      - name: Install Android SDK packages
+      # The runner image ships the SDK at $ANDROID_HOME but does not put
+      # `sdkmanager` on PATH, so resolve it explicitly and install whatever the
+      # image is missing (an installed package is a no-op).
+      - name: Ensure the Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+          sdkmanager="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
       - name: Lint, test and assemble
         working-directory: mobile/android
         run: ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebug
