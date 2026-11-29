@@ -44,6 +44,11 @@ yarn-error.log
 /web/coverage/
 /coverage.out
 
+# Agent skills: /.agents/skills is the committed source, these are per-agent
+# symlinks and copies that `npx skills add` regenerates on every install
+/.claude/
+/agent/
+
 # Android shell: Gradle caches, build output, machine-local SDK location
 /mobile/android/.gradle/
 /mobile/android/.kotlin/

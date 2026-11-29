@@ -97,3 +97,7 @@ The five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Go skill pack
+
+`.agents/skills/golang-*` is the `samber/cc-skills-golang` pack, pinned by `skills-lock.json`. Refresh it with `npx skills add https://github.com/samber/cc-skills-golang --all` in its own commit. The pack is reference material: this file still decides.
