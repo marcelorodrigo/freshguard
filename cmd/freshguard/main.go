@@ -28,7 +28,6 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/config"
 	"github.com/marcelorodrigo/freshguard/internal/httpapi"
-	"github.com/marcelorodrigo/freshguard/internal/importer"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
@@ -84,8 +83,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return healthcheck(ctx, cfg.Addr)
 	case "user":
 		return userCommand(ctx, cfg, args[1:], stdin, stdout, stderr)
-	case "import":
-		return importCommand(ctx, cfg, args[1:], stdout)
 	default:
 		usage(stdout)
 		return fmt.Errorf("unknown command %q", command)
@@ -102,8 +99,6 @@ usage:
                           create an account; the password is read from stdin
   freshguard user password <email>
                           print a single-use password reset link
-  freshguard import --dir <path> [--dry-run] [--force]
-                          load a Laravel JSON export into the database
   freshguard version      print the build version
   freshguard help         print this text
 
@@ -167,7 +162,6 @@ func runServer(ctx context.Context, cfg config.Config, logger *slog.Logger, list
 			Auth:      accounts,
 			Inventory: stock,
 			Barcode:   products,
-			Store:     db,
 			BaseURL:   cfg.BaseURL,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -297,52 +291,6 @@ func closeDatabase(ctx context.Context, db *store.Store) {
 	if err := db.Close(); err != nil {
 		slog.Default().LogAttrs(ctx, slog.LevelError, "close database", slog.String("error", err.Error()))
 	}
-}
-
-// importCommand loads the one-shot Laravel export. It is deleted with the
-// export command after cutover; docs/import.md is the runbook.
-func importCommand(ctx context.Context, cfg config.Config, args []string, stdout io.Writer) error {
-	flags := flag.NewFlagSet("import", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-
-	dir := flags.String("dir", "", "directory holding the export")
-	dryRun := flags.Bool("dry-run", false, "verify without writing")
-	force := flags.Bool("force", false, "import into a database that already has users")
-
-	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("import: %w", err)
-	}
-	if flags.NArg() > 0 {
-		return fmt.Errorf("import: unexpected argument %q", flags.Arg(0))
-	}
-	if *dir == "" {
-		return errors.New("import: --dir is required")
-	}
-
-	db, err := store.Open(cfg.DataDir)
-	if err != nil {
-		return err
-	}
-	defer closeDatabase(ctx, db)
-
-	report, importErr := importer.Import(ctx, db, importer.Files{Dir: *dir}, importer.Options{
-		DryRun: *dryRun,
-		Force:  *force,
-	})
-	// The report is the point of the command: print it before returning the
-	// error that made the run exit non-zero.
-	if len(report.Tables) > 0 {
-		if err := report.Write(stdout); err != nil {
-			return err
-		}
-		if *dryRun {
-			if _, err := fmt.Fprintln(stdout, "\ndry run: nothing was written"); err != nil {
-				return err
-			}
-		}
-	}
-
-	return importErr
 }
 
 // readPassword reads one line from stdin without echoing it when stdin is a

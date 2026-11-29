@@ -64,9 +64,9 @@ export function resolveNavigation(
   return signedInDecision(to, state.user);
 }
 
-/** The two screens that exist only while the database has no accounts. */
+/** The screen that exists only while the database has no accounts. */
 function isSetupScreen(name: string | null | undefined): boolean {
-  return name === 'setup' || name === 'setup-import';
+  return name === 'setup';
 }
 
 function signedOutDecision(to: NavigationTarget): NavigationDecision {

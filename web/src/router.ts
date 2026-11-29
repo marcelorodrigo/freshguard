@@ -29,12 +29,6 @@ const routes: RouteRecordRaw[] = [
     meta: { public: true },
   },
   {
-    path: '/setup/import',
-    name: 'setup-import',
-    component: () => import('./views/MigrationView.vue'),
-    meta: { public: true },
-  },
-  {
     path: '/login',
     name: 'login',
     component: LoginView,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { RouterLink, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 
 import { ApiError } from '../api';
 import AuthLayout from '../components/AuthLayout.vue';
@@ -89,14 +89,6 @@ async function submit(): Promise<void> {
     :title="t('setup.title')"
     :intro="t('setup.intro')"
   >
-    <RouterLink
-      to="/setup/import"
-      class="mb-5 block rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-emerald-700 hover:bg-emerald-50"
-      data-test="setup-import-link"
-    >
-      {{ t('setup.importLink') }}
-    </RouterLink>
-
     <form
       class="space-y-4"
       @submit.prevent="submit"

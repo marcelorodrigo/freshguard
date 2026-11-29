@@ -175,17 +175,3 @@ The prefix tiers use `items_name`, `items_barcode` and `items_description`; the 
 - `down` migrations do not exist. Rollback is restoring the file from backup, which is one file.
 - `PRAGMA foreign_keys=ON` during migrations; no v1 migration needs a table rebuild.
 
-## Import repairs
-
-The Laravel export can carry states the new schema forbids. `freshguard import` **drops and reports** rather than invents:
-
-| State in the export | Handling |
-| --- | --- |
-| `batches.quantity <= 0` | Dropped, counted in the report. |
-| `batches.location_id` pointing at a missing location | Dropped, counted. |
-| `batches.item_id` pointing at a missing item | Dropped, counted. |
-| `locations.parent_id` pointing at a missing location or forming a cycle | Set to `NULL` (becomes a root location), counted. |
-| Duplicate tag names differing only by case | Merged into the first seen, counted. |
-| `items` with no batches | Kept, quantity 0. |
-
-Details and verification queries are in `import.md`.

@@ -48,36 +48,6 @@ func (s *Service) CreateResetToken(ctx context.Context, email string) (ResetToke
 	return ResetToken{Secret: secret, ExpiresAt: expiresAt}, nil
 }
 
-// CreateResetTokenFor mints a token for a known user id inside the caller's
-// transaction. The migration import uses it before its commit, so a database
-// full of accounts is never committed without a way back into it.
-func (s *Service) CreateResetTokenFor(ctx context.Context, tx *sql.Tx, userID string) (ResetToken, error) {
-	if strings.TrimSpace(userID) == "" {
-		return ResetToken{}, ErrUserNotFound
-	}
-
-	secret, tokenID, err := newResetSecret()
-	if err != nil {
-		return ResetToken{}, err
-	}
-
-	now := s.now().UTC()
-	expiresAt := now.Add(PasswordResetTTL)
-
-	if _, err := tx.ExecContext(ctx,
-		"DELETE FROM password_resets WHERE user_id = ? AND used_at IS NULL", userID); err != nil {
-		return ResetToken{}, fmt.Errorf("clear reset tokens: %w", err)
-	}
-
-	if _, err := tx.ExecContext(ctx, `INSERT INTO password_resets
-		(id, user_id, created_at, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)`,
-		tokenID, userID, formatTime(now), formatTime(expiresAt)); err != nil {
-		return ResetToken{}, fmt.Errorf("insert reset token: %w", err)
-	}
-
-	return ResetToken{Secret: secret, ExpiresAt: expiresAt}, nil
-}
-
 // ResetTokenEmail returns the address a valid link belongs to, or
 // ErrResetTokenInvalid.
 func (s *Service) ResetTokenEmail(ctx context.Context, token string) (string, error) {
