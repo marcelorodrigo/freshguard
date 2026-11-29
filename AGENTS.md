@@ -31,8 +31,8 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | `make web` | Build the SPA into `internal/web/dist` for `go:embed`. |
 | `make server` | Build one stripped, static `bin/freshguard`. |
 | `make test` | `go test ./...` and the web tests. |
-| `make check` | gofmt, vet, staticcheck, Go tests, vue-tsc, ESLint, Vitest. The gate CI runs. |
-| `make cover` | Go and web coverage into `coverage.out` and `web/coverage/lcov.info`, the files Sonar reads. |
+| `make check` | gofmt, vet, staticcheck, gocognit, vue-tsc, ESLint, then one Go/Vitest pass with coverage. The gate CI runs; the reports Sonar reads fall out of it. |
+| `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
 | `make size` · `make rss` · `make cold` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
