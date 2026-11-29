@@ -82,7 +82,7 @@ There is no SMTP anywhere in the system: password recovery is a link printed to 
 
 ## Development
 
-Requirements: [Go](https://go.dev/dl/) 1.26+, [Node](https://nodejs.org/) 26+, [pnpm](https://pnpm.io/) 12+. Docker is packaging only.
+Requirements: [Go](https://go.dev/dl/) 1.27+, [Node](https://nodejs.org/) 26+, [pnpm](https://pnpm.io/) 12+. Docker is packaging only.
 
 ```sh
 make dev     # Go server on :8080, Vite on :5174 with /api proxied

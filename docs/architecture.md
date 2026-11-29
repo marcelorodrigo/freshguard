@@ -85,9 +85,10 @@ Compression is left to the reverse proxy; if a deployment has none, add gzip in 
 
 ## Packaging
 
-`Dockerfile` is three stages and no more: `node:26-alpine` builds the SPA, `golang:1.27-alpine` builds the binary with the SPA copied in, and `gcr.io/distroless/static-debian12:nonroot` runs it. The result has no shell, no package manager and no OS packages — only the binary, `ca-certificates` from the base, and a `/data` directory created at build time and owned by `65532:65532` so a fresh named volume is writable without a start-up `chown`.
+`Dockerfile` is three stages and no more: `node:26-alpine` builds the SPA, `golang:1.27-alpine` builds the binary with the SPA copied in, and `gcr.io/distroless/static-debian13:nonroot` runs it. The result has no shell, no package manager and no OS packages — only the binary, `ca-certificates` from the base, and a `/data` directory created at build time and owned by `65532:65532` so a fresh named volume is writable without a start-up `chown`.
 
 - Base images are pinned by tag **and** digest: the tag stays readable and bot-bumpable, the digest is what runs.
+- The build stage pins `GOTOOLCHAIN=local`, so an image digest older than `go.mod` fails the build loudly instead of downloading a second compiler and voiding the pin.
 - `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label.
 - The probe is `/freshguard healthcheck`, not `curl`: there is no curl in a distroless image.
 - `docker-compose.yml` is one service with the named volume `freshguard-data` at `/data`. It carries `build:` so a checkout starts without a registry, and takes `FRESHGUARD_IMAGE` to run the published image instead.
@@ -122,7 +123,7 @@ Nothing is required: `./freshguard` in an empty directory starts a working serve
 
 ## Dev loop
 
-Prerequisites: Go 1.26+, Node 26+, pnpm 12+.
+Prerequisites: Go 1.27+, Node 26+, pnpm 12+.
 
 | Target | What it does |
 | --- | --- |

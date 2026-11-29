@@ -46,7 +46,7 @@ Run `make check` before every commit, and the shipping gate (`make budgets`, `ma
 
 ## Go conventions
 
-- Go 1.26+, stdlib `net/http` with method-pattern `ServeMux`. No router, no ORM, no dependency added without approval.
+- Go 1.27+, stdlib `net/http` with method-pattern `ServeMux`. No router, no ORM, no dependency added without approval.
 - Declare no mutable package-level state. Constructors take their dependencies and return concrete types; accept an interface only at a seam that needs one.
 - Type everything: parameters, results, struct fields. No `any` in signatures unless the value is genuinely dynamic.
 - Wrap errors with context (`fmt.Errorf("load item: %w", err)`); never swallow one silently. Log at the boundary that owns the failure, with `slog` and structured attributes.

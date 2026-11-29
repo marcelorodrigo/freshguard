@@ -11,7 +11,7 @@
 
 ARG NODE_IMAGE=node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 ARG GO_IMAGE=golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
-ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 
 ############################################
 # Stage 1: the SPA
@@ -42,6 +42,10 @@ RUN pnpm run build
 ############################################
 FROM ${GO_IMAGE} AS build
 
+# The digest, not a background download, decides the compiler: an image older
+# than go.mod's directive fails here instead of silently fetching another Go.
+ENV GOTOOLCHAIN=local
+
 ARG VERSION=dev
 
 WORKDIR /src
@@ -50,7 +54,8 @@ WORKDIR /src
 # in the context, so -mod=readonly reads go.mod as written.
 COPY go.mod go.sum ./
 RUN --mount=type=cache,id=go-modules,target=/go/pkg/mod \
-  go mod download
+  go version \
+  && go mod download
 
 COPY cmd/ cmd/
 COPY internal/ internal/
