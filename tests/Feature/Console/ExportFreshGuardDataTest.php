@@ -7,8 +7,11 @@ use App\Models\Item;
 use App\Models\Location;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Testing\PendingCommand;
+use RuntimeException;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -21,13 +24,70 @@ afterEach(function (): void {
 });
 
 /**
- * Read one exported file back.
- *
- * @return array<int|string, mixed>
+ * Run the export and fail the test when it does not exit cleanly.
  */
-function exported(string $dir, string $name): array
+function exportTo(TestCase $test, string $dir): void
 {
-    return json_decode(File::get($dir.'/'.$name), true, flags: JSON_THROW_ON_ERROR);
+    /** @var PendingCommand $command */
+    $command = $test->artisan('freshguard:export', ['--dir' => $dir]);
+    $command->assertSuccessful();
+}
+
+/**
+ * Read one exported table back.
+ *
+ * @return list<array<array-key, mixed>>
+ */
+function exportedRows(string $dir, string $name): array
+{
+    $decoded = json_decode(File::get($dir.'/'.$name), true, 512, JSON_THROW_ON_ERROR);
+
+    if (! is_array($decoded)) {
+        throw new RuntimeException($name.' is not a JSON array');
+    }
+
+    $rows = [];
+    foreach ($decoded as $key => $row) {
+        if (! is_int($key) || ! is_array($row)) {
+            throw new RuntimeException($name.': row '.$key.' is not a JSON object');
+        }
+
+        $rows[] = $row;
+    }
+
+    return $rows;
+}
+
+/**
+ * Read the manifest back.
+ *
+ * @return array<array-key, mixed>
+ */
+function exportedManifest(string $dir): array
+{
+    $manifest = json_decode(File::get($dir.'/manifest.json'), true, 512, JSON_THROW_ON_ERROR);
+
+    if (! is_array($manifest)) {
+        throw new RuntimeException('manifest.json is not a JSON object');
+    }
+
+    return $manifest;
+}
+
+/**
+ * Read the table counts out of the manifest.
+ *
+ * @return array<array-key, mixed>
+ */
+function exportedTables(string $dir): array
+{
+    $tables = exportedManifest($dir)['tables'] ?? [];
+
+    if (! is_array($tables)) {
+        throw new RuntimeException('manifest.json has no tables object');
+    }
+
+    return $tables;
 }
 
 test('exports users, locations, items and batches', function (): void {
@@ -45,16 +105,16 @@ test('exports users, locations, items and batches', function (): void {
 
     $dir = storage_path('framework/testing/export');
 
-    $this->artisan('freshguard:export', ['--dir' => $dir])->assertSuccessful();
+    exportTo($this, $dir);
 
     foreach (['manifest.json', 'users.json', 'locations.json', 'items.json', 'batches.json'] as $file) {
         expect(File::exists($dir.'/'.$file))->toBeTrue();
     }
 
-    $manifest = exported($dir, 'manifest.json');
+    $manifest = exportedManifest($dir);
     expect($manifest['format'])->toBe(1)
         ->and($manifest['app'])->toBe('freshguard')
-        ->and($manifest['tables'])->toMatchArray([
+        ->and(exportedTables($dir))->toMatchArray([
             'users' => 1,
             'locations' => 1,
             'items' => 1,
@@ -63,10 +123,13 @@ test('exports users, locations, items and batches', function (): void {
         ]);
 
     // A timestamp the importer can read, in UTC rather than the app's zone.
-    $exportedAt = Carbon::parse($manifest['exported_at']);
-    expect($exportedAt->utc()->toIso8601String())->toBe($manifest['exported_at']);
+    $exportedAt = $manifest['exported_at'] ?? null;
+    if (! is_string($exportedAt)) {
+        $this->fail('manifest.json carries no exported_at string');
+    }
+    expect(Carbon::parse($exportedAt)->utc()->toIso8601String())->toBe($exportedAt);
 
-    $users = exported($dir, 'users.json');
+    $users = exportedRows($dir, 'users.json');
     expect($users)->toHaveCount(1)
         ->and($users[0]['id'])->toBe($user->id)
         ->and($users[0]['name'])->toBe('Marcelo')
@@ -74,13 +137,13 @@ test('exports users, locations, items and batches', function (): void {
         // The hash is written for the record; the importer ignores it.
         ->and($users[0]['password_hash'])->toBe($user->password);
 
-    $locations = exported($dir, 'locations.json');
+    $locations = exportedRows($dir, 'locations.json');
     expect($locations)->toHaveCount(1)
         ->and($locations[0]['id'])->toBe($location->id)
         ->and($locations[0]['expiration_notify_days'])->toBe(3)
         ->and($locations[0]['parent_id'])->toBeNull();
 
-    $items = exported($dir, 'items.json');
+    $items = exportedRows($dir, 'items.json');
     expect($items)->toHaveCount(1)
         ->and($items[0]['id'])->toBe($item->id)
         ->and($items[0]['barcode'])->toBe('7891000100103')
@@ -88,7 +151,7 @@ test('exports users, locations, items and batches', function (): void {
         // Exported for verification only: quantity is computed in Go.
         ->and($items[0]['quantity'])->toBe(2);
 
-    $batches = exported($dir, 'batches.json');
+    $batches = exportedRows($dir, 'batches.json');
     expect($batches)->toHaveCount(1)
         ->and($batches[0]['id'])->toBe($batch->id)
         ->and($batches[0]['item_id'])->toBe($item->id)
@@ -100,15 +163,14 @@ test('exports users, locations, items and batches', function (): void {
 test('exports an empty database without inventing rows', function (): void {
     $dir = storage_path('framework/testing/export');
 
-    $this->artisan('freshguard:export', ['--dir' => $dir])->assertSuccessful();
+    exportTo($this, $dir);
 
-    $manifest = exported($dir, 'manifest.json');
-    expect($manifest['tables'])->toMatchArray([
+    expect(exportedTables($dir))->toMatchArray([
         'users' => 0,
         'locations' => 0,
         'items' => 0,
         'batches' => 0,
         'tags' => 0,
     ]);
-    expect(exported($dir, 'items.json'))->toBe([]);
+    expect(exportedRows($dir, 'items.json'))->toBe([]);
 });

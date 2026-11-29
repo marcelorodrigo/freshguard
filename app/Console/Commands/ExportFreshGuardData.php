@@ -91,7 +91,7 @@ final class ExportFreshGuardData extends Command
             'id' => $batch->id,
             'item_id' => $batch->item_id,
             'location_id' => $batch->location_id,
-            'expires_at' => $batch->expires_at?->format('Y-m-d'),
+            'expires_at' => $batch->expires_at->format('Y-m-d'),
             'quantity' => $batch->quantity,
             'created_at' => $this->timestamp($batch->created_at),
             'updated_at' => $this->timestamp($batch->updated_at),
@@ -166,10 +166,6 @@ final class ExportFreshGuardData extends Command
 
         foreach ($items as $item) {
             foreach ($item->tags ?? [] as $tag) {
-                if (! is_string($tag)) {
-                    continue;
-                }
-
                 $name = mb_strtolower(trim($tag));
                 if ($name !== '') {
                     $names[$name] = true;
