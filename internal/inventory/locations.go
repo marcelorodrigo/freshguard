@@ -228,13 +228,13 @@ func (s *Service) BulkDeleteLocations(ctx context.Context, locationIDs []string)
 		return 0, &LocationHasBatchesError{IDs: inUse}
 	}
 
-	args := make([]any, len(unique))
-	for i, locationID := range unique {
-		args[i] = locationID
+	selected, err := jsonIDs(unique)
+	if err != nil {
+		return 0, err
 	}
 
 	result, err := tx.ExecContext(ctx,
-		"DELETE FROM locations WHERE id IN ("+placeholders(len(unique))+")", args...)
+		"DELETE FROM locations WHERE id IN (SELECT value FROM json_each(?))", selected)
 	if err != nil {
 		return 0, fmt.Errorf("bulk delete locations: %w", err)
 	}
