@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the launcher icon to change the server address once the shell is
+     connected; there is no native chrome inside the app to hang a menu on. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutId="change_server"
+        android:shortcutLongLabel="@string/shortcut_change_server_long"
+        android:shortcutShortLabel="@string/shortcut_change_server_short">
+        <intent
+            android:action="app.freshguard.shell.CHANGE_SERVER"
+            android:targetClass="app.freshguard.shell.MainActivity"
+            android:targetPackage="app.freshguard.shell" />
+    </shortcut>
+</shortcuts>

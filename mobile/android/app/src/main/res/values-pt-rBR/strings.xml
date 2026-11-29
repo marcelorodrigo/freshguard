@@ -15,4 +15,9 @@
     <string name="load_error_body">Verifique se o servidor está no ar e se este aparelho está na mesma rede.</string>
     <string name="load_retry">Tentar novamente</string>
     <string name="load_change_address">Alterar endereço</string>
+
+    <string name="shortcut_change_server_short">Alterar endereço</string>
+    <string name="shortcut_change_server_long">Alterar o endereço do servidor</string>
+
+    <string name="camera_denied">Permita o acesso à câmera para ler códigos ou digite o código.</string>
 </resources>

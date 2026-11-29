@@ -90,8 +90,10 @@ Compression is left to the reverse proxy; if a deployment has none, add gzip in 
 - **Address, once.** `ServerAddress.parse` is pure Kotlin and unit-tested: it trims, infers `http` for LAN hosts and `https` for everything else, keeps the path, drops the query and fragment, rejects any other scheme and out-of-range ports, and returns a base URL that always ends in `/`. `ServerAddressStore` remembers the result in `SharedPreferences`.
 - **Session.** Sign-in happens inside the `WebView`, so the `fg_session` cookie lives in the WebView's cookie jar. `onPause` flushes it, and `android:configChanges` keeps rotation from reloading the page into a signed-out state.
 - **Back** walks the WebView history and only then leaves the app.
+- **Changing the address later** is a launcher shortcut (long-press the icon), because the shell deliberately has no native chrome to hang a menu on; backing out of the address screen returns to the app instead of closing it.
 - **Failures** replace the page with a retry/change-address panel; a failed subresource is ignored, because a missing font is not a missing server.
-- **Cleartext is expected**: a household server is usually plain http on a LAN, so `usesCleartextTraffic` is on. `INTERNET` is the only permission.
+- **Camera**: the page's `getUserMedia` is answered in `WebChromeClient.onPermissionRequest` — a WebView denies every request without it — and the runtime `CAMERA` grant is requested on first use. `getUserMedia` also needs a secure context, so scanning works when the server is served over https (or through `localhost`); over plain http the SPA falls back to typing the barcode, which is why `CAMERA` is declared optional with no `<uses-feature required>`.
+- **Cleartext is expected**: a household server is usually plain http on a LAN, so `usesCleartextTraffic` is on. `INTERNET` and `CAMERA` are the only permissions.
 
 `make android` (lint, unit tests, debug APK) needs the Android SDK — platform 37 and build-tools 37 — reachable through `ANDROID_HOME` or `mobile/android/local.properties`, plus a JDK 17 or newer (CI pins 21). It is outside `make check` for that reason; `.github/workflows/android.yml` runs the same command and uploads `app-debug.apk` as an artifact. The Gradle wrapper is committed, so no Gradle install is required, and Dependabot keeps `gradle/libs.versions.toml` current.
 

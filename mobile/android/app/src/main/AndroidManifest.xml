@@ -4,6 +4,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Optional: the barcode camera is a convenience, not a requirement. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <!-- The shell talks to a household server, which is usually plain http on a
          LAN address. Cleartext is therefore expected here, not a mistake. -->
     <application
@@ -19,16 +25,23 @@
         tools:targetApi="33">
 
         <!-- Rotation must not recreate the activity: a recreated WebView reloads
-             the app and loses whatever the user was doing. -->
+             the app and loses whatever the user was doing. singleTop so the
+             launcher shortcut reaches onNewIntent instead of stacking a second
+             instance. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
     </application>
 

@@ -15,4 +15,9 @@
     <string name="load_error_body">Check that the server is running and that this device is on the same network.</string>
     <string name="load_retry">Try again</string>
     <string name="load_change_address">Change address</string>
+
+    <string name="shortcut_change_server_short">Change address</string>
+    <string name="shortcut_change_server_long">Change the server address</string>
+
+    <string name="camera_denied">Allow camera access to scan barcodes, or type the code in.</string>
 </resources>
