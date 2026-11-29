@@ -1,0 +1,185 @@
+package app.freshguard.shell
+
+import android.annotation.SuppressLint
+import android.os.Bundle
+import android.os.IBinder
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
+import app.freshguard.shell.databinding.ActivityMainBinding
+import app.freshguard.shell.databinding.ViewSetupBinding
+import app.freshguard.shell.databinding.ViewWebBinding
+
+/**
+ * The whole app: ask for a server address once, then stay out of the way while
+ * the SPA runs inside a [WebView].
+ *
+ * There is no JavaScript bridge, no notification channel and no bundled web
+ * assets (decision D12) — v2 adds the bridge, not this file.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var content: ActivityMainBinding
+    private lateinit var store: ServerAddressStore
+
+    private var setup: ViewSetupBinding? = null
+    private var web: ViewWebBinding? = null
+
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            when {
+                // Web history first, so an in-app link does not close the app.
+                web?.webView?.canGoBack() == true -> web?.webView?.goBack()
+                else -> finish()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        content = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(content.root)
+
+        store = ServerAddressStore(this)
+        CookieManager.getInstance().setAcceptCookie(true)
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        val saved = store.load()
+        if (saved == null) showSetup() else showWeb(saved)
+    }
+
+    // region setup
+
+    private fun showSetup(prefill: String? = null) {
+        teardownWeb()
+        content.content.removeAllViews()
+        val binding = ViewSetupBinding.inflate(layoutInflater, content.content, true)
+        setup = binding
+
+        binding.address.setText(prefill ?: store.load().orEmpty())
+        binding.address.setSelection(binding.address.text.length)
+        binding.error.isVisible = false
+
+        binding.connect.setOnClickListener { connect(binding) }
+        binding.address.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId != EditorInfo.IME_ACTION_GO) {
+                false
+            } else {
+                connect(binding)
+                true
+            }
+        }
+    }
+
+    private fun connect(binding: ViewSetupBinding) {
+        when (val parsed = ServerAddress.parse(binding.address.text.toString())) {
+            is ServerAddress.Invalid -> {
+                binding.error.setText(messageFor(parsed.reason))
+                binding.error.isVisible = true
+            }
+
+            is ServerAddress.Valid -> {
+                hideKeyboard(binding.address.windowToken)
+                store.save(parsed.url)
+                showWeb(parsed.url)
+            }
+        }
+    }
+
+    private fun messageFor(reason: ServerAddress.Reason): Int = when (reason) {
+        ServerAddress.Reason.EMPTY -> R.string.setup_error_empty
+        ServerAddress.Reason.MALFORMED -> R.string.setup_error_malformed
+        ServerAddress.Reason.UNSUPPORTED_SCHEME -> R.string.setup_error_unsupported_scheme
+    }
+
+    private fun hideKeyboard(token: IBinder) {
+        getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(token, 0)
+    }
+
+    // endregion
+
+    // region web
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showWeb(url: String) {
+        teardownWeb()
+        content.content.removeAllViews()
+        setup = null
+
+        val binding = ViewWebBinding.inflate(layoutInflater, content.content, true)
+        web = binding
+
+        with(binding.webView.settings) {
+            javaScriptEnabled = true
+            // The SPA keeps the locale preference in localStorage.
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = true
+        }
+
+        binding.webView.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: WebResourceError,
+            ) {
+                // A subresource failing (an avatar, a font) is not a reason to
+                // hide a working app; only the document itself matters.
+                if (request.isForMainFrame) showLoadError(binding)
+            }
+        }
+
+        binding.retry.setOnClickListener {
+            binding.errorPanel.isVisible = false
+            binding.webView.isVisible = true
+            binding.webView.loadUrl(url)
+        }
+
+        binding.changeAddress.setOnClickListener {
+            showSetup(prefill = url)
+        }
+
+        binding.webView.loadUrl(url)
+    }
+
+    private fun showLoadError(binding: ViewWebBinding) {
+        binding.errorPanel.isVisible = true
+        binding.webView.isVisible = false
+    }
+
+    private fun teardownWeb() {
+        web?.webView?.let { view ->
+            view.loadUrl("about:blank")
+            view.destroy()
+        }
+        web = null
+    }
+
+    // endregion
+
+    override fun onPause() {
+        super.onPause()
+        // WebView keeps cookies in a SQLite file it flushes lazily. Without this
+        // the session can be lost when Android kills the process in the
+        // background, which reads as "the app logged me out again".
+        CookieManager.getInstance().flush()
+        web?.webView?.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        web?.webView?.onResume()
+    }
+
+    override fun onDestroy() {
+        teardownWeb()
+        super.onDestroy()
+    }
+}

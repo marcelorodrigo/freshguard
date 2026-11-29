@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -178,6 +178,12 @@ image-size: image
 		echo "image: over budget"; \
 		exit 1; \
 	}
+
+# The shell is deliberately outside `make check`: it needs the Android SDK and
+# a JDK 17–25, which a Go/web checkout does not. CI builds it in
+# .github/workflows/android.yml; this target is the same command locally.
+android:
+	cd mobile/android && ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
 
 clean:
 	rm -rf bin internal/web/dist coverage.out

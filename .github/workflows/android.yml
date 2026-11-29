@@ -1,0 +1,56 @@
+name: Android
+
+# The shell is not part of `make check`: it needs the Android SDK and JDK 21,
+# which the Go/web gate does not. This job builds the debug APK the ticket
+# asks for and runs the unit tests and lint beside it.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - rewrite/go-sqlite
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Debug APK
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          show-progress: false
+          fetch-depth: 0
+      # AGP 9 needs a JDK in 17–25; 21 is the LTS CI and the repo agree on.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/android/**/*.gradle.kts
+            mobile/android/gradle/libs.versions.toml
+      # The runner image lags the newest platform, so install exactly what
+      # `app/build.gradle.kts` compiles against instead of hoping.
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Lint, test and assemble
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --stacktrace lintDebug testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: freshguard-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

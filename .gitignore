@@ -43,3 +43,11 @@ yarn-error.log
 /web/node_modules/
 /web/coverage/
 /coverage.out
+
+# Android shell: Gradle caches, build output, machine-local SDK location
+/mobile/android/.gradle/
+/mobile/android/.kotlin/
+/mobile/android/build/
+/mobile/android/app/build/
+/mobile/android/local.properties
+*.apk

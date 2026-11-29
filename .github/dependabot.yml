@@ -35,4 +35,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # The Android shell's version catalog: AGP, Kotlin and AndroidX.
+  - package-ecosystem: "gradle"
+    directory: "/mobile/android"
+    schedule:
+      interval: "weekly"
+    groups:
+      android-dependencies:
+        patterns: ["*"]
 

@@ -36,6 +36,7 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
 | `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
+| `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK on `ANDROID_HOME` and a JDK 17+; not part of `make check`. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
 Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/App.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
