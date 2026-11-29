@@ -70,6 +70,34 @@ class ServerAddressTest {
     }
 
     @Test
+    fun `an expanded IPv6 loopback address is still plain http`() {
+        assertEquals(
+            ServerAddress.Valid("http://[0:0:0:0:0:0:0:1]:8080/"),
+            ServerAddress.parse("[0:0:0:0:0:0:0:1]:8080"),
+        )
+    }
+
+    @Test
+    fun `a private IPv4 range is plain http`() {
+        listOf(
+            "10.0.0.5" to "http://10.0.0.5/",
+            "172.16.4.2" to "http://172.16.4.2/",
+            "169.254.1.1" to "http://169.254.1.1/",
+            "127.0.0.1" to "http://127.0.0.1/",
+        ).forEach { (input, expected) ->
+            assertEquals("input: $input", ServerAddress.Valid(expected), ServerAddress.parse(input))
+        }
+    }
+
+    @Test
+    fun `a public host whose name starts with private digits is served over https`() {
+        assertEquals(
+            ServerAddress.Valid("https://10.example.com/"),
+            ServerAddress.parse("10.example.com"),
+        )
+    }
+
+    @Test
     fun `an address without a usable host and port is malformed`() {
         listOf(
             "http://",

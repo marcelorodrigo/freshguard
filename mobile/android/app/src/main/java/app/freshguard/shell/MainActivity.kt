@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.IBinder
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -68,7 +69,13 @@ class MainActivity : AppCompatActivity() {
             val returnUrl = setupReturnUrl
             when {
                 // Web history first, so an in-app link does not close the app.
-                web?.webView?.canGoBack() == true -> web?.webView?.goBack()
+                // Going back from under the error panel would leave a working
+                // page hidden, so reveal the WebView again on the way.
+                web?.webView?.canGoBack() == true -> web?.let { binding ->
+                    binding.errorPanel.isVisible = false
+                    binding.webView.isVisible = true
+                    binding.webView.goBack()
+                }
                 // Changing the address is a detour, not a new destination.
                 setup != null && returnUrl != null -> {
                     setupReturnUrl = null
@@ -254,6 +261,9 @@ class MainActivity : AppCompatActivity() {
     private fun teardownWeb() {
         web?.webView?.let { view ->
             view.loadUrl("about:blank")
+            // Detach before destroying: a WebView still in the hierarchy is a
+            // leak, and onDestroy() runs without the caller clearing views.
+            (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
         }
         web = null

@@ -1,7 +1,9 @@
 package app.freshguard.shell
 
+import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
+import java.net.UnknownHostException
 
 /**
  * The address of the household's FreshGuard server.
@@ -63,9 +65,34 @@ sealed interface ServerAddress {
 
         private val PRIVATE_SUFFIXES = listOf(".lan", ".local", ".home", ".home.arpa", ".internal")
 
+        private val IPV6_LITERAL = Regex("^[0-9a-fA-F:.]+$")
+
+        private val IPV4_LITERAL = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
+
+        /**
+         * Loopback by value, so `::1`, `0:0:0:0:0:0:0:1` and `::ffff:127.0.0.1`
+         * all agree. The literal guard keeps a hostname off the resolver.
+         */
+        private fun isLoopback(candidate: String): Boolean {
+            if (candidate == "localhost") return true
+            if (!candidate.contains(':') || !IPV6_LITERAL.matches(candidate)) return false
+            return try {
+                InetAddress.getByName(candidate).isLoopbackAddress
+            } catch (e: UnknownHostException) {
+                false
+            }
+        }
+
+        /** The four octets of an IPv4 literal, or null when it is not one. */
+        private fun ipv4Octets(candidate: String): List<Int>? {
+            if (!IPV4_LITERAL.matches(candidate)) return null
+            val octets = candidate.split('.').map { it.toIntOrNull() ?: return null }
+            return if (octets.all { it in 0..255 }) octets else null
+        }
+
         private fun isPrivate(host: String): Boolean {
             val candidate = bareHost(host)
-            if (candidate == "localhost" || candidate == "::1") return true
+            if (isLoopback(candidate)) return true
             // A single label cannot resolve outside the local network.
             if (!candidate.contains('.') && !candidate.contains(':')) return true
             if (PRIVATE_SUFFIXES.any { candidate.endsWith(it) }) return true
@@ -76,11 +103,17 @@ sealed interface ServerAddress {
                 if (candidate.startsWith("fc") || candidate.startsWith("fd")) return true
                 if (candidate.startsWith("fe80:")) return true
             }
-            if (candidate.startsWith("127.") || candidate.startsWith("10.")) return true
-            if (candidate.startsWith("192.168.") || candidate.startsWith("169.254.")) return true
-            if (!candidate.startsWith("172.")) return false
-            val second = candidate.substringAfter('.').substringBefore('.').toIntOrNull()
-            return second != null && second in 16..31
+            // Only a real dotted-quad can be in a private range: 10.example.com
+            // is a public host that merely starts with the same digits.
+            val octets = ipv4Octets(candidate) ?: return false
+            return when {
+                octets[0] == 127 -> true
+                octets[0] == 10 -> true
+                octets[0] == 192 && octets[1] == 168 -> true
+                octets[0] == 169 && octets[1] == 254 -> true
+                octets[0] == 172 && octets[1] in 16..31 -> true
+                else -> false
+            }
         }
 
         private fun normalize(scheme: String, remainder: String): ServerAddress {
