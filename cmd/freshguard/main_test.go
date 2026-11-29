@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/marcelorodrigo/freshguard/internal/auth"
 	"github.com/marcelorodrigo/freshguard/internal/config"
-	"github.com/marcelorodrigo/freshguard/internal/importer"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
 
@@ -62,8 +60,18 @@ func TestRunHelp(t *testing.T) {
 	if !strings.Contains(stdout, "freshguard user create") {
 		t.Errorf("help text = %q, want the user subcommands", stdout)
 	}
-	if !strings.Contains(stdout, "freshguard import") {
-		t.Errorf("help text = %q, want the import subcommand", stdout)
+	if strings.Contains(stdout, "import") {
+		t.Errorf("help text = %q, want no trace of the deleted import subcommand", stdout)
+	}
+}
+
+func TestRunRejectsTheDeletedImportSubcommand(t *testing.T) {
+	t.Parallel()
+
+	_, _, err := runCommand(t, []string{"import", "--dir", "export"}, "",
+		envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()}))
+	if err == nil || !strings.Contains(err.Error(), `unknown command "import"`) {
+		t.Fatalf("run(import) = %v, want an unknown-command error", err)
 	}
 }
 
@@ -366,133 +374,5 @@ func TestHealthURL(t *testing.T) {
 		if got := healthURL(addr); got != want {
 			t.Errorf("healthURL(%q) = %q, want %q", addr, got, want)
 		}
-	}
-}
-
-// exportFixture is the valid export the importer's own tests use.
-const exportFixture = "../../internal/importer/testdata/valid"
-
-func TestRunImportRequiresDir(t *testing.T) {
-	t.Parallel()
-
-	_, _, err := runCommand(t, []string{"import"}, "",
-		envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()}))
-	if err == nil || !strings.Contains(err.Error(), "--dir") {
-		t.Fatalf("run(import) = %v, want a --dir requirement", err)
-	}
-}
-
-func TestRunImportDryRunThenReal(t *testing.T) {
-	t.Parallel()
-
-	dataDir := t.TempDir()
-	getenv := envMap(map[string]string{"FRESHGUARD_DATA_DIR": dataDir})
-
-	stdout, _, err := runCommand(t, []string{"import", "--dir", exportFixture, "--dry-run"}, "", getenv)
-	if err != nil {
-		t.Fatalf("run(import --dry-run): %v", err)
-	}
-	if !strings.Contains(stdout, "batches") || !strings.Contains(stdout, "dry run: nothing was written") {
-		t.Errorf("dry-run output = %q, want the report and the note", stdout)
-	}
-	if got := countUsers(t, dataDir); got != 0 {
-		t.Errorf("dry run wrote %d users", got)
-	}
-
-	stdout, _, err = runCommand(t, []string{"import", "--dir", exportFixture}, "", getenv)
-	if err != nil {
-		t.Fatalf("run(import): %v", err)
-	}
-	if strings.Contains(stdout, "dry run") {
-		t.Errorf("real run printed the dry-run note: %q", stdout)
-	}
-	if got := countUsers(t, dataDir); got != 2 {
-		t.Errorf("import wrote %d users, want 2", got)
-	}
-}
-
-func TestRunImportRefusesSecondRun(t *testing.T) {
-	t.Parallel()
-
-	dataDir := t.TempDir()
-	getenv := envMap(map[string]string{"FRESHGUARD_DATA_DIR": dataDir})
-
-	if _, _, err := runCommand(t, []string{"import", "--dir", exportFixture}, "", getenv); err != nil {
-		t.Fatalf("first import: %v", err)
-	}
-
-	_, _, err := runCommand(t, []string{"import", "--dir", exportFixture}, "", getenv)
-	if !errors.Is(err, importer.ErrUsersPresent) {
-		t.Fatalf("second import = %v, want ErrUsersPresent", err)
-	}
-
-	if _, _, err := runCommand(t, []string{"import", "--dir", exportFixture, "--force"}, "", getenv); err != nil {
-		t.Fatalf("forced import: %v", err)
-	}
-	if got := countUsers(t, dataDir); got != 2 {
-		t.Errorf("after three runs there are %d users, want 2", got)
-	}
-}
-
-func TestRunImportExitsNonZeroWhenChecksFail(t *testing.T) {
-	t.Parallel()
-
-	dir, err := os.MkdirTemp(t.TempDir(), "export")
-	if err != nil {
-		t.Fatalf("create export dir: %v", err)
-	}
-	if err := os.CopyFS(dir, os.DirFS(exportFixture)); err != nil {
-		t.Fatalf("copy export: %v", err)
-	}
-	dropLastBatch(t, dir)
-
-	stdout, _, err := runCommand(t, []string{"import", "--dir", dir}, "",
-		envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()}))
-	if !errors.Is(err, importer.ErrChecksFailed) {
-		t.Fatalf("run(import) = %v, want ErrChecksFailed", err)
-	}
-	if !strings.Contains(stdout, "fail") {
-		t.Errorf("report = %q, want the failing line", stdout)
-	}
-}
-
-// countUsers opens the data directory and counts the imported accounts.
-func countUsers(t *testing.T, dataDir string) int {
-	t.Helper()
-
-	db, err := store.Open(dataDir)
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	var users int
-	if err := db.Writer().QueryRow("SELECT COUNT(*) FROM users").Scan(&users); err != nil {
-		t.Fatalf("count users: %v", err)
-	}
-	return users
-}
-
-// dropLastBatch rewrites batches.json without its last row, so the manifest
-// count no longer matches the file.
-func dropLastBatch(t *testing.T, dir string) {
-	t.Helper()
-
-	path := filepath.Join(dir, "batches.json")
-	body, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read batches: %v", err)
-	}
-
-	var batches []importer.Batch
-	if err := json.Unmarshal(body, &batches); err != nil {
-		t.Fatalf("parse batches: %v", err)
-	}
-	body, err = json.Marshal(batches[:len(batches)-1])
-	if err != nil {
-		t.Fatalf("encode batches: %v", err)
-	}
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		t.Fatalf("write batches: %v", err)
 	}
 }

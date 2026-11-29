@@ -14,7 +14,7 @@ Tick a box when the Vue screen and its Go route behave like the Filament screen.
 
 A box that cannot be ticked is either a bug or an item for `Known deviations` at the bottom — never silently dropped.
 
-**Status.** Ticked against the Vue screens, the Go routes and the Vitest/Go suites, not yet by a click-through of a real install. That visual pass happens on `:8081` before the proxy switches (runbook step 7 of `import.md`). An unticked box names the deviation that covers it.
+**Status.** Ticked against the Vue screens, the Go routes and the Vitest/Go suites, not yet by a click-through of a real install. That visual pass happens against a real install before step 10 deletes the Laravel tree. An unticked box names the deviation that covers it.
 
 ## Navigation and chrome
 

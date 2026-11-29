@@ -38,7 +38,7 @@ This document is the contract for the port: the goals, every decision with its r
 Not in v1, and not in scope by accident:
 
 - Reports, statistics, charts, history of consumed items.
-- Import/export in the UI, with one exception: the one-shot cutover screen (`POST /api/v1/migration`, `/setup/import`) that reads the Laravel database or its export files. It exists because the production host offers no shell into a distroless image, and it is deleted together with `freshguard import`. (`freshguard import` is a CLI migration tool, deleted after cutover.)
+- Import/export in the UI.
 - Shopping lists, recipes, meal plans, photos of items, expiry prediction.
 - A batch search page; batches are only visible inside their item.
 - Notifications of any kind, including the expiry reminders the README promises (v2).
@@ -73,11 +73,11 @@ Deliberate differences a user can see. Each one exists because a decision remove
 | D3 | Server-authoritative REST; no op log, no LWW, no offline writes. | Conflicts are "did I already eat the yogurt"; row-level last write wins. | OpenTodo's full local-first sync. |
 | D4 | Vue 3.5 + Vite 8 + Tailwind 4 SPA built to `web/dist` and embedded with `go:embed`. | Matches the `canastra` recipe; Nuxt's server half is dead weight when Go serves the files; no React anywhere in the author's repos. | Nuxt SPA, React, Go templates + htmx, keeping Filament. |
 | D5 | Single household: setup-while-empty, admin-created members, `fg_session` cookie, argon2id, no SMTP. | Self-hosted by definition; email adds a config surface for zero value. | Open registration, OIDC, passkeys, TOTP. |
-| D6 | UUIDv7 text primary keys. | Sortable, stable through import, no sequence clashes, works as a URL id. | Auto-increment integers, UUIDv4. |
+| D6 | UUIDv7 text primary keys. | Sortable, no sequence clashes, works as a URL id. | Auto-increment integers, UUIDv4. |
 | D7 | Tags normalized into `tags` + `item_tags`. | Tag filters, counts and suggestions become SQL; the `Cache::forget('item_tag_suggestions')` observer disappears. | JSON column (today's shape). |
 | D8 | No `items.quantity` column; quantity is computed from batches. | Hundreds of rows make an aggregate free; deletes the observer, the double-write bug class and the item-then-batch lock ordering. | Stored column maintained in the same transaction; SQLite triggers. |
 | D9 | `batches.location_id` is `ON DELETE RESTRICT`; location parents are cycle-checked; `parent_id` is `ON DELETE SET NULL`. | Makes "location contains inventory" and "child locations become root locations" true in the database, not just in a handler. | Handler-only checks. |
-| D10 | One-shot JSON export from Laravel, `freshguard import` in Go, both deleted after cutover. `password_hash` is exported but not imported. The importer has two sources behind one seam — the files, and a direct read-only read of the same four tables — plus a temporary browser surface for a host with no shell (see the freeze-list exception). | The export runs where the model layer knows the quirks; hash formats would be a compatibility burden for one household. The database source exists because Coolify Cloud offers no root, no `ssh` and no shell in a distroless image, so no CLI can be driven there; the reset links the screen returns replace a recovery command that likewise cannot run. | `mysqldump` transforms, manual re-entry, keeping bcrypt, an unauthenticated command endpoint. |
+| D10 | The cutover moved the household with a one-shot JSON export from Laravel and a Go importer; both are deleted, and `password_hash` was exported but never imported. | The export ran where the model layer knew the quirks; carrying the old hash format forward would have been a compatibility burden for one household, so every account was reset instead. | `mysqldump` transforms, manual re-entry, keeping bcrypt, an unauthenticated command endpoint. |
 | D11 | Expiry reminders are v2. | The only background job in the system; shipping it out of order makes v1 larger than the port needs. | Shipping v1 with the job runner and notifications. |
 | D12 | v1 Android is a minimal shell: server address, WebView, back handling; debug APK in CI, no signing or releases. | ~400 lines that prove Gradle/WebView/CI while nothing depends on it; v2 becomes "add one capability". | Deferring the APK entirely; stubbing the bridge now. |
 | D13 | UI components are shadcn-vue-style, copied into `web/src/components/ui`, on `reka-ui` primitives. | Accessible dialog/combobox/popover behaviour is the hard part and the part agents get wrong; the markup stays ours and Tailwind-native. | All hand-rolled; PrimeVue; Vuetify. |
@@ -123,13 +123,13 @@ Each step ends with `make check` green and a conventional commit.
 | 5 | `web/`: shell, i18n, API client, seven screens, barcode component | Every `PARITY.md` box ticked; `pnpm run type-check && pnpm run lint && pnpm run test` green. |
 | 6 | `mobile/android`: setup screen, WebView, back handling, CI debug APK | APK installs, loads a LAN/HTTPS server, survives rotation and back. |
 | 7 | CI, multi-stage Dockerfile, compose, README, deployment docs | Image ≤ 30 MB; `make size`, `make rss`, `make cold` meet the targets. |
-| 8 | `docs/import.md` implemented end to end | `--dry-run` against the production export reports zero mismatches. |
+| 8 | The one-shot data move, recorded in `import.md` | The dry run against the production export reported zero mismatches. |
 | 9 | Cutover | Production runs the Go binary for seven days. |
-| 10 | Deletion PR | Laravel tree, DDEV config, PHP workflows, the Go `import` subcommand, the migration endpoint, its screen and its tests are gone. |
+| 10 | Deletion PR | Laravel tree, DDEV config and PHP workflows are gone. |
 
 ## Cutover
 
-The runbook lives in `import.md`. In short: put the Laravel app in maintenance mode, export JSON, import into a fresh SQLite file, verify the report, point the proxy at the Go binary, smoke-test the screens, keep the Laravel container stopped but deployable for a week.
+The transfer is recorded in `import.md`. The Laravel app went into maintenance mode, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the Laravel container stayed stopped but deployable for the rollback week. Step 10 deletes what is left.
 
 ## Risks
 
@@ -137,7 +137,6 @@ The runbook lives in `import.md`. In short: put the Laravel app in maintenance m
 | --- | --- |
 | Camera scanning behaves differently inside Android WebView | `vue-qrcode-reader` behind one component; manual entry always available; native ML Kit bridge is a drop-in later. |
 | Filament behaviours are subtler than `PARITY.md` captures | Port the Pest tests first as Go tests, and walk both UIs side by side during step 5. |
-| Import data is dirtier than the local empty database suggests | `--dry-run` reports drops (zero-quantity batches, orphan parents) before anything is written. |
 | Open Food Facts changes its API or rate limits | One client behind an interface, a fake server in tests, and 502 `upstream_unavailable` as the only failure the UI sees. |
 | Agents write Laravel/PHP out of habit | `AGENTS.md` is rewritten in step 0, before any code, and `make check` is the only gate. |
 | AGPL and a future hosted offering | Deliberate: if FreshGuard is ever offered as a service, its source must be available. |

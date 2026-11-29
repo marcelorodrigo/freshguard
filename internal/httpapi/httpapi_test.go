@@ -153,6 +153,39 @@ func TestUnknownAPIPathReturnsJSONEnvelope(t *testing.T) {
 	}
 }
 
+func TestDeletedMigrationEndpointIsGone(t *testing.T) {
+	t.Parallel()
+
+	for _, method := range []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions,
+	} {
+		rec := httptest.NewRecorder()
+		testHandler(t).ServeHTTP(rec, httptest.NewRequest(method, "/api/v1/migration", nil))
+
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", method, rec.Code)
+			continue
+		}
+		if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+			t.Errorf("%s: Content-Type = %q, want JSON", method, got)
+		}
+
+		var body struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Errorf("%s: decode: %v", method, err)
+			continue
+		}
+		if body.Error.Code != CodeNotFound {
+			t.Errorf("%s: code = %q, want %q", method, body.Error.Code, CodeNotFound)
+		}
+	}
+}
+
 func TestUnknownNonAPIPathReturnsSPA(t *testing.T) {
 	t.Parallel()
 

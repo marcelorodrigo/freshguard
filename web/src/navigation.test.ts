@@ -35,30 +35,6 @@ describe('resolveNavigation', () => {
     ).toBe(true);
   });
 
-  it('keeps the import screen reachable while setup is required', () => {
-    expect(
-      resolveNavigation(
-        { name: 'setup-import', fullPath: '/setup/import' },
-        { setupRequired: true, user: null },
-      ),
-    ).toBe(true);
-  });
-
-  it('sends the import screen away once an account exists', () => {
-    expect(
-      resolveNavigation(
-        { name: 'setup-import', fullPath: '/setup/import' },
-        { setupRequired: false, user: null },
-      ),
-    ).toEqual({ name: 'login', replace: true });
-    expect(
-      resolveNavigation(
-        { name: 'setup-import', fullPath: '/setup/import' },
-        { setupRequired: false, user: user() },
-      ),
-    ).toEqual({ name: 'items', replace: true });
-  });
-
   it('redirects setup to login once an account exists', () => {
     expect(
       resolveNavigation(

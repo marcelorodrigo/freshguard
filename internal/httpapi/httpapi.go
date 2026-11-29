@@ -15,7 +15,6 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/auth"
 	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
-	"github.com/marcelorodrigo/freshguard/internal/store"
 	"github.com/marcelorodrigo/freshguard/internal/web"
 )
 
@@ -63,9 +62,6 @@ type Options struct {
 	Inventory *inventory.Service
 	// Barcode is the Open Food Facts client. Required.
 	Barcode *barcode.Client
-	// Store is the database, used only by the one-shot migration endpoint,
-	// which is deleted after cutover (step 10 of docs/REWRITE.md).
-	Store *store.Store
 	// BaseURL is the public address printed in reset links. Empty derives it
 	// from the request.
 	BaseURL string
@@ -106,7 +102,6 @@ func newServer(opts Options) *server {
 		auth:           opts.Auth,
 		inventory:      opts.Inventory,
 		barcode:        opts.Barcode,
-		store:          opts.Store,
 		baseURL:        opts.BaseURL,
 		now:            opts.Now,
 		loginLimiter:   newRateLimiter(loginAttempts, loginWindow),
@@ -122,7 +117,6 @@ type server struct {
 	auth           *auth.Service
 	inventory      *inventory.Service
 	barcode        *barcode.Client
-	store          *store.Store
 	baseURL        string
 	now            func() time.Time
 	loginLimiter   *rateLimiter
@@ -138,9 +132,6 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/v1/health", s.health)
 
 	mux.HandleFunc("POST /api/v1/setup", s.setup)
-	// The one-shot migration screen, deleted with the import subcommand after
-	// cutover (step 10 of docs/REWRITE.md).
-	mux.HandleFunc("POST /api/v1/migration", s.migration)
 	mux.HandleFunc("POST /api/v1/session", s.login)
 	mux.HandleFunc("DELETE /api/v1/session", s.authenticated(s.logout))
 	mux.HandleFunc("GET /api/v1/me", s.authenticated(s.me))

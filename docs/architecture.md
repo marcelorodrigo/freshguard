@@ -45,7 +45,6 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 | `internal/barcode` | Open Food Facts lookup: validation, cache, retries, timeouts, result classes. | stdlib |
 | `internal/httpapi` | Routes, middleware (auth, origin, rate limit), JSON envelope, pagination, SPA serving. | all of the above |
 | `internal/web` | `//go:embed all:dist`, static file handler, SPA fallback, cache headers. | stdlib |
-| `internal/importer` | The one-shot import and its verification report: two sources behind one `Source` seam, the Laravel JSON files and the Laravel database read directly. Deleted after cutover (step 10). `importer` rather than `import` because a Go package cannot be named after a keyword. | `store`, `ids`, `auth`, `go-sql-driver/mysql` |
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
 
@@ -59,7 +58,7 @@ Every write path is one transaction. There is no cross-request state, no cache t
 
 - Two `*sql.DB` handles: **writer** (`SetMaxOpenConns(1)`) and **readers** (`mode=ro`, `SetMaxOpenConns(4)`).
 - Connection pragmas: `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON`, `synchronous=NORMAL`, `temp_store=MEMORY`.
-- `PRAGMA optimize` on start and after import; `analysis_limit=1000`.
+- `PRAGMA optimize` on start; `analysis_limit=1000`.
 - Migrations: `internal/store/migrations/NNNN_name.sql`, applied in numeric order inside a transaction, each bumping `PRAGMA user_version`. An applied file is never edited.
 - Backups: stop the server so no writes can continue, run `PRAGMA wal_checkpoint(TRUNCATE)`, then copy `freshguard.db`. The checkpoint moves committed WAL data into the database file; copying while writes continue is not a consistent backup.
 
@@ -133,7 +132,6 @@ Nothing is required: `./freshguard` in an empty directory starts a working serve
 | `freshguard version` | Print the build version from `-ldflags`. |
 | `freshguard user create --name --email [--admin]` | Create an account when the setup page is not an option; the first account is always an administrator. |
 | `freshguard user password <email>` | Print a single-use reset link (uses `FRESHGUARD_BASE_URL`). |
-| `freshguard import --dir --dry-run [--force]` | One-shot migration from the Laravel export; removed in step 10. |
 
 ## Dev loop
 
@@ -166,7 +164,6 @@ No DDEV, no dev container, no PHP, no Composer. Docker is packaging only.
 | `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules. |
 | `internal/barcode` | `httptest` fake OFF | Success, not found, invalid, upstream failure, timeout, retry, cache TTLs. |
 | `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, error envelope, SPA fallback. |
-| `internal/importer` | `go test` with fixture exports | Manifest refusal, tag merge, parent cycles, dropped batches, dry-run equivalence, retry idempotency, report arithmetic. |
 | `web/` | Vitest + Vue Test Utils | API client, error-to-message mapping, locale detection, screen states. Locale key parity is a `vue-tsc` failure, not a test. |
 
 No browser E2E in v1. The manual walkthrough is the `PARITY.md` checklist, executed once per release.
