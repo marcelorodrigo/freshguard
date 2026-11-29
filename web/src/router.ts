@@ -10,12 +10,12 @@ import AppShell from './components/AppShell.vue';
 import { resolveNavigation } from './navigation';
 import { ensureSession, session } from './session';
 import ChangePasswordView from './views/ChangePasswordView.vue';
+import DashboardView from './views/DashboardView.vue';
 import ItemFormView from './views/ItemFormView.vue';
 import ItemsListView from './views/ItemsListView.vue';
 import LocationsListView from './views/LocationsListView.vue';
 import LoginView from './views/LoginView.vue';
 import PasswordResetView from './views/PasswordResetView.vue';
-import PlaceholderView from './views/PlaceholderView.vue';
 import ProfileView from './views/ProfileView.vue';
 import QuickConsumeView from './views/QuickConsumeView.vue';
 import SetupView from './views/SetupView.vue';
@@ -54,7 +54,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'dashboard',
-        component: PlaceholderView,
+        component: DashboardView,
       },
       {
         path: 'items',

@@ -190,7 +190,17 @@ func (s *Service) AdminUpdateUser(ctx context.Context, actorID, targetID string,
 	if err != nil {
 		return User{}, err
 	}
-	if err := applyAdminUpdate(ctx, tx, &user, hash, newHash, s.now().UTC(), actorID, targetID, patch); err != nil {
+	update := adminUpdate{
+		tx:       tx,
+		user:     &user,
+		hash:     hash,
+		newHash:  newHash,
+		now:      s.now().UTC(),
+		actorID:  actorID,
+		targetID: targetID,
+		patch:    patch,
+	}
+	if err := applyAdminUpdate(ctx, update); err != nil {
 		return User{}, err
 	}
 
@@ -212,35 +222,41 @@ func adminTarget(ctx context.Context, tx *sql.Tx, targetID string) (User, string
 	return user, hash, nil
 }
 
+// adminUpdate is one administrator's patch in flight: the open transaction,
+// the target row it read, both password hashes and the actor's clock.
+// Grouping them keeps the rule's parameter count readable.
+type adminUpdate struct {
+	tx       *sql.Tx
+	user     *User
+	hash     string
+	newHash  string
+	now      time.Time
+	actorID  string
+	targetID string
+	patch    AdminUserPatch
+}
+
 // applyAdminUpdate writes the validated patch. The caller hashed a new password
 // before opening the transaction, so argon2 work never holds the writer.
-func applyAdminUpdate(
-	ctx context.Context,
-	tx *sql.Tx,
-	user *User,
-	hash, newHash string,
-	now time.Time,
-	actorID, targetID string,
-	patch AdminUserPatch,
-) error {
-	if err := applyAdminFields(user, targetID, actorID, patch); err != nil {
+func applyAdminUpdate(ctx context.Context, update adminUpdate) error {
+	if err := applyAdminFields(update.user, update.targetID, update.actorID, update.patch); err != nil {
 		return err
 	}
-	if patch.Password != nil {
-		hash = newHash
+	if update.patch.Password != nil {
+		update.hash = update.newHash
 		// A password chosen by somebody else is temporary; your own is not.
-		user.MustReset = targetID != actorID
+		update.user.MustReset = update.targetID != update.actorID
 	}
 
-	user.UpdatedAt = now
-	if err := updateAdminUser(ctx, tx, *user, hash); err != nil {
+	update.user.UpdatedAt = update.now
+	if err := updateAdminUser(ctx, update.tx, *update.user, update.hash); err != nil {
 		return err
 	}
 
-	if patch.Password == nil || targetID == actorID {
+	if update.patch.Password == nil || update.targetID == update.actorID {
 		return nil
 	}
-	return revokeUserSessions(ctx, tx, targetID)
+	return revokeUserSessions(ctx, update.tx, update.targetID)
 }
 
 // adminActor reads the account performing an admin operation and refuses a
