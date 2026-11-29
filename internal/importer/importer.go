@@ -24,10 +24,6 @@ const (
 	// App is the only application a manifest may name.
 	App = "freshguard"
 
-	// idChunk bounds the ids one IN (...) clause carries, under SQLite's
-	// default limit of 999 bound variables.
-	idChunk = 500
-
 	// dateLayout is the only shape batches.expires_at accepts.
 	dateLayout = "2006-01-02"
 )

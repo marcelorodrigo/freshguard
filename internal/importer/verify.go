@@ -4,21 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 )
 
 // verify reads the written rows back inside the open transaction and builds the
 // report. It never trusts the insert count alone: every check re-reads.
 func verify(ctx context.Context, tx *sql.Tx, export Export, prep prepared) (Report, error) {
-	users, err := presentIDs(ctx, tx, "users", userIDs(export.Users))
+	users, err := presentIDs(ctx, tx, selectUserIDs, userIDs(export.Users))
 	if err != nil {
 		return Report{}, err
 	}
-	locations, err := presentIDs(ctx, tx, "locations", locationIDs(export.Locations))
+	locations, err := presentIDs(ctx, tx, selectLocationIDs, locationIDs(export.Locations))
 	if err != nil {
 		return Report{}, err
 	}
-	items, err := presentIDs(ctx, tx, "items", itemIDs(export.Items))
+	items, err := presentIDs(ctx, tx, selectItemIDs, itemIDs(export.Items))
 	if err != nil {
 		return Report{}, err
 	}
@@ -26,7 +25,7 @@ func verify(ctx context.Context, tx *sql.Tx, export Export, prep prepared) (Repo
 	if err != nil {
 		return Report{}, err
 	}
-	batches, err := presentIDs(ctx, tx, "batches", batchIDs(prep.batches))
+	batches, err := presentIDs(ctx, tx, selectBatchIDs, batchIDs(prep.batches))
 	if err != nil {
 		return Report{}, err
 	}
@@ -57,21 +56,44 @@ func verify(ctx context.Context, tx *sql.Tx, export Export, prep prepared) (Repo
 // presentIDs counts how many of ids exist in table, in chunks small enough for
 // one IN (...) clause.
 
-// presentIDs counts how many of ids exist in table, in chunks small enough for
-// one IN (...) clause.
-func presentIDs(ctx context.Context, tx *sql.Tx, table string, ids []string) (int, error) {
-	total := 0
-	for start := 0; start < len(ids); start += idChunk {
-		end := min(start+idChunk, len(ids))
-		query := "SELECT COUNT(*) FROM " + table + " WHERE id IN (" + placeholders(end-start) + ")"
+// The tables the verification reads back. Every statement is static: the table
+// name never comes from the export, and a literal query keeps the read honest
+// for a reviewer and for static analysis alike.
+const (
+	selectUserIDs     = "SELECT id FROM users"
+	selectLocationIDs = "SELECT id FROM locations"
+	selectItemIDs     = "SELECT id FROM items"
+	selectBatchIDs    = "SELECT id FROM batches"
+)
 
-		var found int
-		if err := tx.QueryRowContext(ctx, query, stringsToAny(ids[start:end])...).Scan(&found); err != nil {
-			return 0, fmt.Errorf("count %s by id: %w", table, err)
-		}
-		total += found
+// presentIDs counts how many of ids the query returns.
+func presentIDs(ctx context.Context, tx *sql.Tx, query string, ids []string) (int, error) {
+	rows, err := tx.QueryContext(ctx, query)
+	if err != nil {
+		return 0, fmt.Errorf("read ids: %w", err)
 	}
-	return total, nil
+	defer func() { _ = rows.Close() }()
+
+	present := make(map[string]struct{}, len(ids))
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return 0, fmt.Errorf("scan id: %w", err)
+		}
+		present[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("read ids: %w", err)
+	}
+
+	found := 0
+	for _, id := range ids {
+		if _, ok := present[id]; ok {
+			found++
+		}
+	}
+
+	return found, nil
 }
 
 // countTagNames counts the merged tags that are in the database.
@@ -87,18 +109,6 @@ func countTagNames(ctx context.Context, tx *sql.Tx, names []string) (int, error)
 		found += exists
 	}
 	return found, nil
-}
-
-func placeholders(n int) string {
-	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
-}
-
-func stringsToAny(values []string) []any {
-	args := make([]any, len(values))
-	for i, value := range values {
-		args[i] = value
-	}
-	return args
 }
 
 // quantityCheck compares the old stored quantity of every item with the sum of
@@ -196,7 +206,7 @@ func locationsCheck(ctx context.Context, tx *sql.Tx, locations []Location, batch
 
 	imported := make(map[ID]int, len(locations))
 	for locationID, ids := range idsByLocation {
-		count, err := presentIDs(ctx, tx, "batches", ids)
+		count, err := presentIDs(ctx, tx, selectBatchIDs, ids)
 		if err != nil {
 			return nil, err
 		}

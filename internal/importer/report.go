@@ -207,7 +207,7 @@ func (r Report) writeLocations(out io.Writer) {
 
 // locationReports pairs each exported location with the batches that landed
 // under it, ordered by name then id so two runs print the same report.
-func locationReports(locations []Location, exported map[ID]int, imported map[ID]int) []LocationReport {
+func locationReports(locations []Location, exported, imported map[ID]int) []LocationReport {
 	ordered := append([]Location(nil), locations...)
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].Name != ordered[j].Name {

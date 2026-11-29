@@ -272,14 +272,14 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 		}
 	}
 
-	real := openStore(t)
-	realReport, err := Import(context.Background(), real, Options{Dir: "testdata/valid"})
+	live := openStore(t)
+	liveReport, err := Import(context.Background(), live, Options{Dir: "testdata/valid"})
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	if got, want := reportText(t, dryReport), reportText(t, realReport); got != want {
-		t.Errorf("dry-run report differs from the real run\n--- dry\n%s\n--- real\n%s", got, want)
+	if got, want := reportText(t, dryReport), reportText(t, liveReport); got != want {
+		t.Errorf("dry-run report differs from the real run\n--- dry\n%s\n--- live\n%s", got, want)
 	}
 }
 
