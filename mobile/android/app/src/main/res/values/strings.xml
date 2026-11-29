@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreshGuard</string>
+
+    <string name="setup_title">Connect to your server</string>
+    <string name="setup_intro">Enter the address of your FreshGuard server, for example http://192.168.1.10:8080.</string>
+    <string name="setup_hint">Server address</string>
+    <string name="setup_connect">Connect</string>
+
+    <string name="setup_error_empty">Enter the server address.</string>
+    <string name="setup_error_malformed">That does not look like a server address.</string>
+    <string name="setup_error_unsupported_scheme">Only http and https addresses are supported.</string>
+
+    <string name="load_error_title">Cannot reach the server</string>
+    <string name="load_error_body">Check that the server is running and that this device is on the same network.</string>
+    <string name="load_retry">Try again</string>
+    <string name="load_change_address">Change address</string>
+
+    <string name="shortcut_change_server_short">Change address</string>
+    <string name="shortcut_change_server_long">Change the server address</string>
+
+    <string name="camera_denied">Allow camera access to scan barcodes, or type the code in.</string>
+</resources>

@@ -1,0 +1,37 @@
+# One container: the binary and a volume. There is no database service, no
+# cache and no worker — the SQLite file in the volume is the whole state.
+#
+#   docker compose up -d      # or: FRESHGUARD_IMAGE=… docker compose up -d
+#
+# `build` is present so a checkout starts without a registry; a deployment that
+# pulls the published image sets FRESHGUARD_IMAGE and gets the same service.
+
+services:
+  freshguard:
+    image: ${FRESHGUARD_IMAGE:-marcelorodrigo/freshguard:latest}
+    build:
+      context: .
+      args:
+        VERSION: ${FRESHGUARD_VERSION:-dev}
+    restart: unless-stopped
+    ports:
+      - "${FRESHGUARD_PORT:-8080}:8080"
+    environment:
+      FRESHGUARD_ADDR: ":8080"
+      FRESHGUARD_DATA_DIR: /data
+      FRESHGUARD_BASE_URL: ${FRESHGUARD_BASE_URL:-}
+      FRESHGUARD_LOG_LEVEL: ${FRESHGUARD_LOG_LEVEL:-info}
+      FRESHGUARD_TZ: ${FRESHGUARD_TZ:-UTC}
+    volumes:
+      - freshguard-data:/data
+    # The image's HEALTHCHECK is the probe; this only repeats the cadence so a
+    # reader of the compose file does not have to open the Dockerfile.
+    healthcheck:
+      test: ["CMD", "/freshguard", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  freshguard-data:

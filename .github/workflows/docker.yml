@@ -30,10 +30,10 @@ jobs:
         include:
           - arch: amd64
             platform: linux/amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
             platform: linux/arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -56,6 +56,10 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Compute version
+        id: version
+        run: echo "value=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Build and load (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:
@@ -65,48 +69,85 @@ jobs:
           load: true
           platforms: ${{ matrix.platform }}
           tags: freshguard-smoke:${{ matrix.arch }}
+          build-args: VERSION=${{ steps.version.outputs.value }}
           cache-from: type=gha,scope=freshguard-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=freshguard-${{ matrix.arch }}
 
-      - name: Smoke test - Start container and wait for health
+      # The image, not the bare binary, is the artefact doc/REWRITE.md budgets.
+      - name: Enforce the image size budget
+        run: |
+          set -euo pipefail
+          IMAGE="freshguard-smoke:${{ matrix.arch }}"
+          bytes=$(docker image inspect --format '{{.Size}}' "$IMAGE")
+          echo "image: ${bytes} bytes ($(awk -v b="$bytes" 'BEGIN { printf "%.2f", b / 1000000 }') MB), budget 30000000 bytes"
+          if [ "$bytes" -gt 30000000 ]; then
+            echo "::error::image is over the 30 MB budget"
+            exit 1
+          fi
+
+      - name: Smoke test - server, probe and embedded SPA
         run: |
           set -euo pipefail
           IMAGE="freshguard-smoke:${{ matrix.arch }}"
           CONTAINER="freshguard-smoke-${{ matrix.arch }}"
+          VERSION="${{ steps.version.outputs.value }}"
           PORT="8088"
 
-          docker run -d --name "$CONTAINER" \
-            -e APP_ENV=testing \
-            -e APP_KEY="base64:$(openssl rand -base64 32)" \
-            -e DB_CONNECTION=sqlite \
-            -e DB_DATABASE=/tmp/freshguard-test.sqlite \
-            -e APP_DEBUG=true \
-            -e LOG_LEVEL=error \
-            -p "${PORT}:8080" \
-            "$IMAGE"
+          docker run -d --name "$CONTAINER" -p "${PORT}:8080" "$IMAGE"
 
           for i in $(seq 1 30); do
-            if curl -s -o /dev/null -w "%{http_code}" "http://localhost:${PORT}/up" | grep -q 200; then
+            if curl -fsS -o /dev/null "http://localhost:${PORT}/api/v1/health"; then
               echo "Health check passed (attempt $i)"
               break
             fi
             if [ "$i" -eq 30 ]; then
-              echo "Health check failed after 30 attempts"
+              echo "::error::health check failed after 30 attempts"
               docker logs "$CONTAINER" 2>&1 || true
               exit 1
             fi
             sleep 2
           done
 
-      - name: Smoke test - Verify queue worker
-        run: |
-          docker exec "freshguard-smoke-${{ matrix.arch }}" php artisan queue:work --once --quiet
-          echo "Queue worker command passed"
+          # The container's own probe must agree with the endpoint.
+          docker exec "$CONTAINER" /freshguard healthcheck
 
-      - name: Smoke test - Verify scheduler
+          # The SPA is inside the binary, not a mounted directory.
+          curl -fsS "http://localhost:${PORT}/" | grep -q '<div id="app"></div>'
+
+          # An asset is served as an immutable, hashed file.
+          asset=$(curl -fsS "http://localhost:${PORT}/" | sed -n 's/.*src="\(\/assets\/[^"]*\)".*/\1/p' | head -1)
+          test -n "$asset" || { echo "::error::index.html names no asset"; exit 1; }
+          curl -fsS -o /dev/null "http://localhost:${PORT}${asset}"
+
+          # Build-time version injection reached the binary.
+          test "$(docker exec "$CONTAINER" /freshguard version)" = "$VERSION"
+
+          # Non-root, as promised by the base image.
+          test "$(docker inspect --format '{{.Config.User}}' "$IMAGE")" = "65532:65532"
+
+      - name: Smoke test - the database survives a restart
         run: |
-          docker exec "freshguard-smoke-${{ matrix.arch }}" php artisan schedule:list
-          echo "Scheduler command passed"
+          set -euo pipefail
+          CONTAINER="freshguard-smoke-${{ matrix.arch }}"
+          PORT="8088"
+
+          printf 'smoke-test-password\n' | \
+            docker exec -i "$CONTAINER" /freshguard user create --name Smoke --email smoke@example.com --admin
+
+          # A restart replaces the process; the SQLite file must still be there.
+          docker restart "$CONTAINER" >/dev/null
+          for i in $(seq 1 30); do
+            if curl -fsS "http://localhost:${PORT}/api/v1/health" | grep -q '"setup_required":false'; then
+              echo "State survived the restart (attempt $i)"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "::error::state did not survive the restart"
+              docker logs "$CONTAINER" 2>&1 || true
+              exit 1
+            fi
+            sleep 2
+          done
 
       - name: Cleanup test container
         if: always()
@@ -120,6 +161,7 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ steps.version.outputs.value }}
           outputs: type=image,name=marcelorodrigo/freshguard,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=freshguard-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=freshguard-${{ matrix.arch }}
@@ -150,7 +192,7 @@ jobs:
     name: Publish manifest
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -239,5 +281,5 @@ jobs:
           echo "- \`marcelorodrigo/freshguard:latest\` (linux/amd64, linux/arm64)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Platforms:** linux/amd64, linux/arm64" >> $GITHUB_STEP_SUMMARY
-          echo "**Smoke tests:** ✅ Verified (health, worker, scheduler)" >> $GITHUB_STEP_SUMMARY
+          echo "**Smoke tests:** ✅ Verified (health, embedded SPA, version, non-root, state across restart)" >> $GITHUB_STEP_SUMMARY
           echo "**Status:** ✅ Ready for deployment" >> $GITHUB_STEP_SUMMARY

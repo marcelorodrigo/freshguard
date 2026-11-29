@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreshGuard</string>
+
+    <string name="setup_title">Conecte ao seu servidor</string>
+    <string name="setup_intro">Informe o endereço do seu servidor FreshGuard, por exemplo http://192.168.1.10:8080.</string>
+    <string name="setup_hint">Endereço do servidor</string>
+    <string name="setup_connect">Conectar</string>
+
+    <string name="setup_error_empty">Informe o endereço do servidor.</string>
+    <string name="setup_error_malformed">Isso não parece um endereço de servidor.</string>
+    <string name="setup_error_unsupported_scheme">Somente endereços http e https são suportados.</string>
+
+    <string name="load_error_title">Não foi possível acessar o servidor</string>
+    <string name="load_error_body">Verifique se o servidor está no ar e se este aparelho está na mesma rede.</string>
+    <string name="load_retry">Tentar novamente</string>
+    <string name="load_change_address">Alterar endereço</string>
+
+    <string name="shortcut_change_server_short">Alterar endereço</string>
+    <string name="shortcut_change_server_long">Alterar o endereço do servidor</string>
+
+    <string name="camera_denied">Permita o acesso à câmera para ler códigos ou digite o código.</string>
+</resources>

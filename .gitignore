@@ -7,6 +7,7 @@
 .phpunit.result.cache
 /.fleet
 /.idea
+/.openidea
 /.nova
 /.phpunit.cache
 /.vscode
@@ -32,3 +33,21 @@ yarn-error.log
 
 # Filament vendor packages
 /public/css/marcelorodrigo/
+
+# Go rewrite: built binary, local data, SPA build output
+/bin/
+/data/
+/data-dev/
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+/web/node_modules/
+/web/coverage/
+/coverage.out
+
+# Android shell: Gradle caches, build output, machine-local SDK location
+/mobile/android/.gradle/
+/mobile/android/.kotlin/
+/mobile/android/build/
+/mobile/android/app/build/
+/mobile/android/local.properties
+*.apk

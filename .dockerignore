@@ -1,91 +1,70 @@
-# =============================================================================
-# Git & Version Control
-# =============================================================================
-.git/
+# The image is built from Go sources plus the SPA sources; everything else is
+# either legacy Laravel (deleted in step 10), a local build product, or a
+# secret. Keeping the context small is most of the build's speed.
+
+# Git and editors
+.git
 .gitattributes
 .gitignore
-
-# =============================================================================
-# IDE & Editor
-# =============================================================================
-.idea/
-.vscode/
+.idea
+.vscode
 .editorconfig
-*.swp
-*.swo
+.DS_Store
 
-# =============================================================================
-# Environment & Config (keep .env.example for reference)
-# =============================================================================
+# Secrets and local state
 .env
 .env.*
-!.env.example
+data
+data-dev
+*.db
+*.db-wal
+*.db-shm
 
-# =============================================================================
-# Development Tools
-# =============================================================================
-.ddev/
-database/database.sqlite
+# Build products (rebuilt inside the image)
+bin
+coverage.out
+node_modules
+web/node_modules
+web/coverage
+internal/web/dist
 
-
-# =============================================================================
-# Node.js & Build Tools (built in Docker multi-stage)
-# =============================================================================
-node_modules/
-public/build/
-public/hot/
-npm*.log
-yarn*.log
-pnpm-lock.yaml
-
-# =============================================================================
-# Testing & Quality Tools
-# =============================================================================
-tests/
-phpunit.xml
-.phpunit.cache/
-.phpunit.result.cache
+# The legacy Laravel application, which the Go build never reads
+app
+artisan
+bootstrap
+composer.json
+composer.lock
+config
+database
+lang
+phpstan
 phpstan.neon
-coverage/
-storage/logs/clover.xml
+phpunit.xml
+public
+resources
+routes
+storage
+tests
+vendor
+package.json
+package-lock.json
+vite.config.js
+.ddev
 
-# =============================================================================
-# CI/CD & Documentation
-# =============================================================================
-.github/
+# CI, docs and tooling that does not reach the image
+.github
+docs
+.agents
+.agent
+AGENTS.md
 README.md
 CHANGELOG.md
-AGENTS.md
+CLAUDE.md
+boost.json
 sonar-project.properties
-
-# =============================================================================
-# OS & System Files
-# =============================================================================
-.DS_Store
-Thumbs.db
+Makefile
+Dockerfile
+docker-compose.yml
 *.log
-
-# =============================================================================
-# Storage (use volumes in production, exclude generated content)
-# =============================================================================
-storage/app/public/*
-storage/framework/cache/data/*
-storage/framework/sessions/*
-storage/framework/views/*
-storage/logs/*
-bootstrap/cache/*
-
-# Keep .gitkeep files
-!storage/app/.gitkeep
-!storage/app/public/.gitkeep
-!storage/framework/.gitkeep
-!storage/framework/cache/.gitkeep
-!storage/framework/sessions/.gitkeep
-!storage/framework/views/.gitkeep
-!storage/logs/.gitkeep
-!bootstrap/cache/.gitkeep
-
-# =============================================================================
-# Composer (installed in Docker build)
-# =============================================================================
-vendor/
+.ddev
+.dockerignore

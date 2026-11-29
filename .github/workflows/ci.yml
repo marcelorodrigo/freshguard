@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     name: Tests
     timeout-minutes: 10
     services:
@@ -37,7 +37,7 @@ jobs:
         run: composer validate --strict
       - name: Cache Composer packages
         id: composer-cache
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: vendor
           key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
@@ -68,7 +68,3 @@ jobs:
           DB_DATABASE: db
           DB_USERNAME: db
           DB_PASSWORD: db
-      - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v8
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
