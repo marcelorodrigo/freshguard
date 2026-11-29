@@ -2,240 +2,123 @@
 
 > **Keep Your Inventory Fresh**
 
-Your intelligent home stock inventory companion designed to ensure your products reach your table at their peak freshness. Say goodbye to forgotten items, mysterious expiration dates, and wasted food. FreshGuard transforms your pantry into a thriving ecosystem of properly tracked, optimally consumed produce.
+FreshGuard is a household inventory app for one household, several accounts, and the food in the fridge, freezer and pantry. It tracks items in batches with expiry dates, sorts them into locations and tags, and shows what is about to go off before it does.
 
-## About FreshGuard
+It is one static Go binary serving a JSON API and an embedded Vue SPA, backed by one SQLite file. No database server, no cache, no queue worker, no second process.
 
-FreshGuard is a modern home inventory management system that brings order, awareness, and sustainability to your kitchen. Whether you're a meal-prep enthusiast, a sustainability advocate, or simply someone who hates throwing away good food, FreshGuard puts you in control.
+- **One container, one volume.** Backup is copying one file.
+- **Batches, not quantities.** An item's quantity is the sum of its batches, so "four apples bought Tuesday, two bought Friday" is a thing you can see.
+- **Locations are a tree.** Fridge → top shelf. A location holding stock cannot be deleted; child locations are re-parented.
+- **Barcode lookup.** Scan or paste an EAN and Open Food Facts pre-fills the item.
+- **Two languages.** English and Português do Brasil, server-side locale-free: the API answers rule tokens, the UI translates them.
 
-### Key Goals
+## Quick start
 
-🎯 **Maximize Freshness** - Track your items with precision, ensuring nothing sits forgotten in the back of your fridge.
-
-📊 **Smart Inventory Management** - Organize items by location, tags, and batches for intuitive access and discovery.
-
-⏰ **Never Miss Expiration** - Stay ahead of expiration dates with intelligent notifications and consumption tracking.
-
-♻️ **Reduce Food Waste** - Transform surplus into savings by knowing exactly what you have and when to use it.
-
-🏠 **Organized Locations** - Categorize your items across multiple storage locations—refrigerator, freezer, pantry, and beyond.
-
-🏷️ **Flexible Tagging** - Create custom tags to classify items by type, dietary preference, or any criteria that matters to you.
-
-## Technical Architecture
-
-FreshGuard is built with modern, battle-tested technologies designed for reliability and maintainability:
-
-### Core Technologies
-
-- **Framework**: Laravel 13 - A powerful PHP framework with expressive syntax and elegant solutions
-- **Frontend**: Tailwind CSS v4 - Utility-first CSS for responsive, beautiful interfaces
-- **Admin Panel**: Filament - A beautiful TALL stack admin panel built on Laravel
-- **Database**: MariaDB with support for other production databases
-- **Language**: PHP 8.5 with strict types and comprehensive type hints
-
-### Architecture Highlights
-
-- **Filament v5 Admin Panel** - The entire UI is a Filament resource-driven admin panel under `app/Filament/Resources/{Items,Locations,Users}` (no separate front-end app or REST API)
-- **Livewire v4 + Schema-Driven Forms/Tables** - Forms and tables are defined in PHP via `app/Filament/Resources/*/Schemas` and `app/Filament/Resources/*/Tables`, powered by Livewire and Alpine.js
-- **Eloquent ORM + UUID Models** - Domain and persistence live in `app/Models/{Batch,Item,Location,User}`, using UUID primary keys (`HasUuids`)
-- **Batch-Centric Inventory** - A `Batch` groups `Item` records by purchase or storage date for batch-level tracking
-- **Schema-Driven Validation** - Validation is defined in the active Filament schemas and exercised through Livewire feature tests
-- **PSR-12 Compliance** - Industry-standard PHP coding standards
-- **PHPStan Level 10** - Strict static analysis for maximum type safety
-
-### Data Models
-
-- **Items** - Your products with metadata, locations, and expiration tracking
-- **Batches** - Group items by purchase or storage date for batch management
-- **Locations** - Define where items are stored across your home
-- **Tags** - Flexible categorization system for intelligent organization
-- **Users** - Multi-user support with authentication and authorization
-
-## Getting Started
-
-### Requirements
-
-- PHP 8.5+
-- Composer
-- Node.js 26 (Current, becomes LTS Oct 2026) & npm 11+ (for frontend assets)
-- MariaDB
-
-### Installation
-
-The project uses **DDEV** for local development. DDEV is a containerized development environment that simplifies setup and ensures consistency across all developers.
-
-#### Prerequisites
-
-- [DDEV](https://ddev.readthedocs.io/en/stable/) - Install from [here](https://ddev.readthedocs.io/en/stable/#installation)
-- Docker (installed automatically with DDEV Desktop)
-
-#### Setup Steps
-
-```bash
-# Clone the repository
-git clone https://github.com/marcelorodrigo/freshguard.git
-cd freshguard
-
-# Start DDEV (automatically creates .env with correct database settings)
-ddev start
-
-# Install PHP and Node.js dependencies
-ddev composer install && ddev npm install
-
-# Generate application key
-ddev artisan key:generate
-
-# Run database migrations
-ddev artisan migrate
-
-# Open your website in the browser
-ddev launch
-
-# Start the local development server (Vite for asset compilation)
-ddev npm run dev
+```sh
+docker compose up -d
 ```
 
-Your site will be available at `https://freshguard.ddev.site` (or similar, depending on your DDEV configuration).
+Then open <http://localhost:8080>. The first launch asks for the administrator account; after that, setup is closed and administrators create the rest of the household under **Members**.
 
-### Email Configuration
+Data lives in the named volume `freshguard-data`, mounted at `/data` as the non-root user, so `docker compose down` and `up` keep it.
 
-**Important**: User registration requires email verification. The project is pre-configured to use **Mailpit** when running with DDEV for seamless development email testing.
+To run the published image instead of a local build:
 
-#### Mailpit (DDEV Development)
-
-When using DDEV, all emails are automatically captured by **Mailpit**, a powerful email testing tool included with DDEV.
-
-**View Sent Emails:**
-```bash
-# Open Mailpit in your browser to see all captured emails
-ddev mailpit
+```sh
+FRESHGUARD_IMAGE=marcelorodrigo/freshguard:latest docker compose up -d
 ```
 
-This will launch Mailpit in your default browser, where you can:
-- View all emails sent from your application
-- Inspect email content, headers, and attachments
-- Test email functionality without needing an external email provider
+Nothing needs to be installed on the host: the image contains the binary and nothing else.
 
-#### Alternative Email Providers (Production)
+### What it does
 
-For production or if you prefer a different email provider, configure one of the following in your `.env`:
+| Screen | What you do there |
+| --- | --- |
+| Dashboard | Items and batches expiring soon, and what already expired. |
+| Items | Search, filter by location and tags, create, edit, delete. |
+| Item form | Batches with expiry dates and quantities; barcode prefill from Open Food Facts. |
+| Locations | A tree you can edit; delete is refused while stock lives there. |
+| Quick Consume | Tiered search that consumes a batch in one step. |
+| Members | Administrators create accounts and set temporary passwords. |
+| Profile | Name, email, password, language. |
 
-**SMTP Server:**
-```env
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.example.com
-MAIL_PORT=587
-MAIL_USERNAME=your_username
-MAIL_PASSWORD=your_password
-MAIL_ENCRYPTION=tls
-MAIL_FROM_ADDRESS=freshguard@example.com
-MAIL_FROM_NAME=FreshGuard
+The full screen-by-screen checklist is [docs/PARITY.md](docs/PARITY.md).
+
+## Configuration
+
+Every variable is optional. The ones worth setting in production:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `FRESHGUARD_BASE_URL` | unset | Public URL, used in links the CLI prints. |
+| `FRESHGUARD_TZ` | host zone | Zone for date-only logic. Set it: expiry is a calendar question. |
+| `FRESHGUARD_DATA_DIR` | `/data` in the image | Where `freshguard.db` lives. |
+| `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
+
+The whole list, plus reverse-proxy notes, is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#configuration).
+
+## Backup and upgrade
+
+```sh
+docker compose stop freshguard
+docker compose cp freshguard:/data/freshguard.db ./freshguard-$(date +%F).db
+docker compose start freshguard
 ```
 
-**Third-Party Services:**
-- **Mailgun** - Configure `MAIL_MAILER=mailgun` with your Mailgun credentials
-- **Postmark** - Configure `MAIL_MAILER=postmark` with your Postmark token
-- **Resend** - Configure `MAIL_MAILER=resend` with your Resend API key
-- **AWS SES** - Configure `MAIL_MAILER=ses` with your AWS credentials
+Stopping is what makes the copy complete: the server checkpoints and truncates the write-ahead log on shutdown, so a stopped volume holds exactly one file. Upgrade with `docker compose pull && docker compose up -d`; migrations are embedded in the binary and applied in one transaction on start. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#backup) has the details, including the restore path.
 
-**Log Driver (Development Only):**
-If you want emails written to logs instead of being sent:
-```env
-MAIL_MAILER=log
-MAIL_LOG_CHANNEL=stack
+## Command line
+
+The binary is also the admin tool. Inside the container:
+
+```sh
+docker compose exec freshguard /freshguard version                    # build version
+docker compose exec freshguard /freshguard healthcheck                # probe the listener
+docker compose exec freshguard /freshguard user password <email>      # single-use reset link
+docker compose exec freshguard /freshguard user create --name --email [--admin]
 ```
 
-Refer to the [Laravel Mail Documentation](https://laravel.com/docs/13.x/mail) for detailed configuration instructions for your chosen email provider.
+There is no SMTP anywhere in the system: password recovery is a link printed to stdout, or an administrator setting a temporary password.
 
-### User Registration Control
+## Development
 
-FreshGuard provides a simple yet powerful system-wide flag to control whether new user registrations are allowed on your instance. Set the `FRESHGUARD_REGISTRATIONS_ENABLED` environment variable:
+Requirements: [Go](https://go.dev/dl/) 1.27+, [Node](https://nodejs.org/) 26+, [pnpm](https://pnpm.io/) 12+. Docker is packaging only.
 
-```env
-FRESHGUARD_REGISTRATIONS_ENABLED=true
+```sh
+make dev     # Go server on :8080, Vite on :5174 with /api proxied
+make check   # gofmt, vet, staticcheck, cognitive complexity, vue-tsc, ESLint, Go and Vitest suites
+make budgets # binary size, RSS and cold start against the budgets in docs/REWRITE.md
+make audit   # govulncheck and pnpm audit; an advisory fails the build
+make image   # distroless image, tagged freshguard:$(git describe)
 ```
 
-> [!NOTE]
-> To enable or disable new user registrations, change the `FRESHGUARD_REGISTRATIONS_ENABLED` environment variable in your deployment configuration, then clear or rebuild the application configuration (`php artisan config:clear` or `php artisan optimize`) as required by your deployment. Set it to `true` to allow registrations or `false` to restrict them to existing users only.
+`make server` builds `bin/freshguard` with the SPA embedded. Tests are `go test ./...` and `pnpm vitest run`; the conventions are in [AGENTS.md](AGENTS.md).
 
-### Development
+### Layout
 
-#### Available Commands
-
-All commands should be prefixed with `ddev` when using the DDEV development environment:
-
-**Running the Development Server:**
-```bash
-# Start the Vite development server with hot module replacement
-ddev npm run dev
+```
+cmd/freshguard/    flags, subcommands, signals, shutdown, version
+internal/config/   environment to Config
+internal/store/    SQLite open, embedded migrations, reader/writer pools
+internal/auth/     users, argon2id, sessions
+internal/inventory/ items, batches, locations, tags
+internal/barcode/  Open Food Facts client
+internal/httpapi/  routes, middleware, JSON envelope, SPA serving
+internal/web/      go:embed all:dist
+web/               Vue 3.5 + Vite + Tailwind 4 SPA
 ```
 
-**Testing:**
-```bash
-# Run all tests with Pest
-ddev composer test
+### Documentation
 
-# Run tests with coverage report
-ddev composer test:coverage
-```
+| Document | Covers |
+| --- | --- |
+| [docs/REWRITE.md](docs/REWRITE.md) | The contract: goals, decision log, scope, freeze list, execution plan. |
+| [docs/architecture.md](docs/architecture.md) | Packages, request flow, SQLite concurrency, auth, the dev loop. |
+| [docs/schema.md](docs/schema.md) | DDL, invariants, the queries that replace stored columns. |
+| [docs/api.md](docs/api.md) | The v1 REST surface and error codes. |
+| [docs/PARITY.md](docs/PARITY.md) | Screen-by-screen parity checklist. |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, first run, backup, upgrade, configuration. |
 
-**Code Quality:**
-```bash
-# Run static analysis (PHPStan level 10)
-ddev composer phpstan
+## License
 
-# Format code with Laravel Pint
-ddev composer pint
-
-# Format only changed files
-ddev composer pint:dirty
-```
-
-**Database:**
-```bash
-# Run migrations
-ddev artisan migrate
-
-# Create a new migration
-ddev artisan make:migration create_your_table
-
-# Rollback migrations
-ddev artisan migrate:rollback
-
-# Seed the database
-ddev artisan db:seed
-```
-
-**Building Assets for Production:**
-```bash
-# Build frontend assets (CSS/JS) for production
-ddev npm run build
-```
-
-#### DDEV Useful Commands
-
-```bash
-# Start the DDEV environment
-ddev start
-
-# Stop the DDEV environment
-ddev stop
-
-# Stop and remove DDEV containers
-ddev delete
-
-# View DDEV logs
-ddev logs
-
-# SSH into the DDEV container
-ddev ssh
-
-# Open the site in your browser
-ddev launch
-
-# Open Mailpit to view sent emails (development only)
-ddev mailpit
-```
-
-Refer to the [DDEV Documentation](https://ddev.readthedocs.io/) for more information.
+AGPL-3.0. Self-hosted software with a network clause: if you run a modified FreshGuard as a service, publish the modification.

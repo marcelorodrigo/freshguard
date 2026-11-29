@@ -1,8 +1,9 @@
 # FreshGuard — one binary, one database file, one SPA.
 #
 # docs/REWRITE.md is the contract; docs/architecture.md explains the pieces.
-# `make check` is the only gate CI runs, and it leaves the coverage reports
-# Sonar reads next to it, so no second test pass is needed anywhere.
+# `make check` is the correctness gate and leaves the coverage reports Sonar
+# reads next to it; `make budgets`, `make audit` and `make image-size` are the
+# shipping gate CI runs beside it.
 
 SHELL := /bin/sh
 
@@ -17,13 +18,19 @@ BIN     := bin/freshguard
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
+# The image is built the same way CI builds it: multi-stage, distroless, and
+# told the version explicitly because a Docker build has no git to describe.
+IMAGE      ?= freshguard:$(VERSION)
+DOCKER     ?= docker
+
 DEV_ADDR := 127.0.0.1:8080
 
-SIZE_BUDGET_BYTES := 30000000
+SIZE_BUDGET_BYTES  := 30000000
 RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
+IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity size rss cold clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -46,7 +53,10 @@ web: web/node_modules
 web/node_modules: web/package.json web/pnpm-lock.yaml
 	cd web && $(PNPM) install --frozen-lockfile
 
-server:
+# The SPA is embedded with go:embed, so the binary is only shippable after the
+# frontend is built. `make server` therefore owns both halves, which keeps
+# `make size`, `make rss` and `make cold` measuring the thing that ships.
+server: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN) ./cmd/freshguard
 
 gotest:
@@ -93,6 +103,8 @@ staticcheck:
 # the agent could have caught before the push. -test includes _test.go files.
 complexity:
 	$(GO) run github.com/uudashr/gocognit/cmd/gocognit -test -exact-recursion -over 15 cmd internal
+
+budgets: size rss cold
 
 size: server
 	@bytes=$$(wc -c < $(BIN) | tr -d ' '); \
@@ -144,6 +156,28 @@ cold: server
 	took=$$(( $$(ms) - start )); \
 	echo "cold: $${took} ms to the first health response, budget $(COLD_BUDGET_MS) ms"; \
 	if [ $$took -gt "$(COLD_BUDGET_MS)" ]; then echo "cold: over budget"; exit 1; fi
+
+# Advisories fail the gate: a known vulnerability in a dependency is a defect,
+# not a warning. govulncheck reports only Go code the binary actually reaches;
+# pnpm audit covers production dependencies at moderate and above, because a
+# dev-only advisory in the test harness never ships.
+audit:
+	$(GO) run golang.org/x/vuln/cmd/govulncheck ./...
+	cd web && $(PNPM) audit --prod --audit-level moderate
+
+image:
+	$(DOCKER) build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+# The image is the acceptance artefact in docs/REWRITE.md, not the binary, so
+# its size is measured on its own and fails over budget like the others.
+image-size: image
+	@bytes=$$($(DOCKER) image inspect --format '{{.Size}}' $(IMAGE)); \
+	mb=$$(awk -v b="$$bytes" 'BEGIN { printf "%.2f", b / 1000000 }'); \
+	echo "image: $$bytes bytes ($$mb MB), budget $(IMAGE_BUDGET_BYTES) bytes"; \
+	awk -v b="$$bytes" -v max="$(IMAGE_BUDGET_BYTES)" 'BEGIN { exit (b > max) }' || { \
+		echo "image: over budget"; \
+		exit 1; \
+	}
 
 clean:
 	rm -rf bin internal/web/dist coverage.out

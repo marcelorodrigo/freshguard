@@ -18,7 +18,7 @@ internal/httpapi/     routes, middleware, JSON envelope, SPA serving
 internal/web/         go:embed all:dist + SPA fallback
 web/                  Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/       minimal WebView shell                            (step 6)
-docs/                 the spec set: rewrite, architecture, schema, api, parity, import
+docs/                 the spec set: rewrite, architecture, schema, api, parity, import, deployment
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. New packages need a row in `docs/architecture.md` first.
@@ -29,22 +29,24 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | --- | --- |
 | `make dev` | Go server on :8080 and Vite on :5174 with `/api` proxied. SPA edits hot-reload; Go edits need a restart. |
 | `make web` | Build the SPA into `internal/web/dist` for `go:embed`. |
-| `make server` | Build one stripped, static `bin/freshguard`. |
+| `make server` | Build one stripped, static `bin/freshguard` — after `make web`, because the SPA is embedded. |
 | `make test` | `go test ./...` and the web tests. |
-| `make check` | gofmt, vet, staticcheck, gocognit, vue-tsc, ESLint, the Vite build, then one Go/Vitest pass with coverage. The gate CI runs; the coverage reports Sonar reads fall out of it. |
+| `make check` | gofmt, vet, staticcheck, gocognit, vue-tsc, ESLint, the Vite build, then one Go/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
 | `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
-| `make size` · `make rss` · `make cold` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget. |
+| `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
+| `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
+| `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
 Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/App.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
 
 The Laravel `vendor/` tree is still in the repository root, so Go reads the module as vendored and refuses to build. The Makefile exports `GOFLAGS=-mod=readonly`; export the same before running `go` commands outside make, until step 10 deletes the tree.
 
-Run `make check` before every commit. Do not push with a red gate.
+Run `make check` before every commit, and the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
 
 ## Go conventions
 
-- Go 1.26+, stdlib `net/http` with method-pattern `ServeMux`. No router, no ORM, no dependency added without approval.
+- Go 1.27+, stdlib `net/http` with method-pattern `ServeMux`. No router, no ORM, no dependency added without approval.
 - Declare no mutable package-level state. Constructors take their dependencies and return concrete types; accept an interface only at a seam that needs one.
 - Type everything: parameters, results, struct fields. No `any` in signatures unless the value is genuinely dynamic.
 - Wrap errors with context (`fmt.Errorf("load item: %w", err)`); never swallow one silently. Log at the boundary that owns the failure, with `slog` and structured attributes.
