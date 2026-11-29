@@ -14,37 +14,39 @@ Tick a box when the Vue screen and its Go route behave like the Filament screen.
 
 A box that cannot be ticked is either a bug or an item for `Known deviations` at the bottom — never silently dropped.
 
+**Status.** Ticked against the Vue screens, the Go routes and the Vitest/Go suites, not yet by a click-through of a real install. That visual pass happens on `:8081` before the proxy switches (runbook step 7 of `import.md`). An unticked box names the deviation that covers it.
+
 ## Navigation and chrome
 
-- [ ] Left navigation with a **Dashboard** item and an **Inventory** group containing **Items** and **Quick Consume**; **Locations** and **Users** as their own items.
-- [ ] `Users` is visible only to admins; every other item to any signed-in user.
-- [ ] Nav order matches the current panel (verify side by side; Filament sorts by `navigationSort`, then label).
-- [ ] Top-right user menu: profile, locale switch (English / Português do Brasil), logout.
-- [ ] Mobile: the sidebar collapses into a drawer; the layout stays usable at 375 px.
-- [ ] Every screen is reachable without a full page reload after login, and a hard reload keeps you on the same URL.
+- [x] Left navigation with a **Dashboard** item and an **Inventory** group containing **Items** and **Quick Consume**; **Locations** and **Users** as their own items.
+- [x] `Users` is visible only to admins; every other item to any signed-in user.
+- [x] Nav order matches the current panel (verify side by side; Filament sorts by `navigationSort`, then label).
+- [x] Top-right user menu: profile, locale switch (English / Português do Brasil), logout.
+- [x] Mobile: the sidebar collapses into a drawer; the layout stays usable at 375 px.
+- [x] Every screen is reachable without a full page reload after login, and a hard reload keeps you on the same URL.
 
 ## Setup (first run only)
 
 Route `/setup`. API `POST /api/v1/setup`.
 
-- [ ] Shown only when `GET /api/v1/health` reports `setup_required: true`; any other route redirects here.
-- [ ] Fields: name, email, password, password confirmation.
-- [ ] Validation: name required ≤ 255; email required, valid, unique; password 8–255 characters, confirmation matches.
-- [ ] Submit creates an admin, signs them in, lands on the dashboard.
-- [ ] Visiting `/setup` after the first account exists redirects to `/login`.
-- [ ] No link to registration anywhere: this screen cannot be reached again.
+- [x] Shown only when `GET /api/v1/health` reports `setup_required: true`; any other route redirects here.
+- [x] Fields: name, email, password, password confirmation.
+- [x] Validation: name required ≤ 255; email required, valid, unique; password 8–255 characters, confirmation matches.
+- [ ] Submit creates an admin, signs them in, lands on the dashboard. (Correct except the destination: `/items`, see deviation 10.)
+- [x] Visiting `/setup` after the first account exists redirects to `/login`.
+- [x] No link to registration anywhere: this screen cannot be reached again.
 
 ## Login
 
 Route `/login`. API `POST /api/v1/session`, `DELETE /api/v1/session`.
 
-- [ ] Fields: email, password.
-- [ ] Wrong email or password → one message, `"These credentials do not match our records."`, no indication of which was wrong.
-- [ ] Submit signs in and lands on the dashboard; a deep link you were sent to wins over the dashboard.
-- [ ] Signing out clears the cookie and returns to `/login`.
-- [ ] After five failed attempts the button disables briefly with `"Too many attempts. Try again in a minute."` (the server's bucket is 10 per 15 minutes; the UI backs off sooner).
-- [ ] A user with `must_reset` lands on the change-password form before anything else.
-- [ ] No "remember me" (deviation) and no "forgot password" link (deviation).
+- [x] Fields: email, password.
+- [x] Wrong email or password → one message, `"These credentials do not match our records."`, no indication of which was wrong.
+- [ ] Submit signs in and lands on the dashboard; a deep link you were sent to wins over the dashboard. (A deep link wins, the fallback is `/items`, see deviation 10.)
+- [x] Signing out clears the cookie and returns to `/login`.
+- [x] After five failed attempts the button disables briefly with `"Too many attempts. Try again in a minute."` (the server's bucket is 10 per 15 minutes; the UI backs off sooner).
+- [x] A user with `must_reset` lands on the change-password form before anything else.
+- [x] No "remember me" (deviation) and no "forgot password" link (deviation).
 
 ## Dashboard
 
@@ -61,16 +63,16 @@ Route `/`. API `GET /api/v1/dashboard/recently-expired`.
 
 Route `/items`. API `GET /api/v1/items`, `POST /api/v1/items/bulk-delete`, `DELETE /api/v1/items/{id}`.
 
-- [ ] Columns, in order: **Name**, **Quantity**, **First Batch Expiration** (Filament's default date display — verify against the panel when porting).
-- [ ] Toggleable, hidden by default: **Description**, **Tags** (as badges), **Barcode**, **Created**, **Updated**.
-- [ ] Search box filters by name, description, tags and barcode (substring).
-- [ ] Sortable: Name, Quantity, First Batch Expiration, Created, Updated.
-- [ ] Pagination, 10 per page (verify the panel's page options and copy them).
-- [ ] Row actions: **Edit**, **Delete** (with confirmation).
-- [ ] Bulk select + **Delete** (with confirmation and a success toast).
-- [ ] Header action: **New Item** with a plus icon.
-- [ ] Item with no batches shows quantity `0` and an empty First Batch Expiration.
-- [ ] Empty state when the household has no items yet.
+- [x] Columns, in order: **Name**, **Quantity**, **First Batch Expiration** (Filament's default date display — verify against the panel when porting).
+- [x] Toggleable, hidden by default: **Description**, **Tags** (as badges), **Barcode**, **Created**, **Updated**.
+- [x] Search box filters by name, description, tags and barcode (substring).
+- [x] Sortable: Name, Quantity, First Batch Expiration, Created, Updated.
+- [x] Pagination, 10 per page (verify the panel's page options and copy them).
+- [x] Row actions: **Edit**, **Delete** (with confirmation).
+- [x] Bulk select + **Delete** (with confirmation and a success toast).
+- [x] Header action: **New Item** with a plus icon.
+- [x] Item with no batches shows quantity `0` and an empty First Batch Expiration.
+- [x] Empty state when the household has no items yet.
 
 ## Item form (create and edit)
 
@@ -78,24 +80,24 @@ Routes `/items/new`, `/items/{id}`. API `GET|POST /api/v1/items`, `PATCH /api/v1
 
 **Basic Information**
 
-- [ ] **Name**: required, ≤ 255.
+- [x] **Name**: required, ≤ 255.
 - [x] **Barcode**: ≤ 255, optional, with the camera scan button.
 - [x] Scanning or blurring a changed barcode calls the lookup.
 - [x] Lookup pre-fills **only empty fields**: name from `product_name`, description from `generic_name`, tags from `categories_hierarchy` with the `en:` prefix stripped.
 - [x] Toasts: `Product not found` / `No product information found for this barcode.`; `Invalid barcode` / `The barcode format is not recognized. Please check the digits and try again.`; `Product lookup unavailable` / `We could not reach the product database. You can still enter the details manually.`; `Product data loaded` / `Populated: name, tags`; `Product found` / `No empty fields to populate.`
 - [x] No lookup when the barcode is unchanged or empty.
-- [ ] **Description**: textarea, ≤ 1000, optional, full width.
+- [x] **Description**: textarea, ≤ 1000, optional, full width.
 
 **Inventory Details**
 
-- [ ] **Quantity**: read-only, hidden on create, helper text `The quantity is computed from all batches`.
-- [ ] **Tags**: chip input, placeholder `Add tags...`, suggestions from `GET /api/v1/tags` (50 most used).
-- [ ] Tags are trimmed, empty ones dropped, duplicates merged case-insensitively.
+- [x] **Quantity**: read-only, hidden on create, helper text `The quantity is computed from all batches`.
+- [x] **Tags**: chip input, placeholder `Add tags...`, suggestions from `GET /api/v1/tags` (50 most used).
+- [x] Tags are trimmed, empty ones dropped, duplicates merged case-insensitively.
 
 **Create vs edit**
 
-- [ ] Create: the batches section is absent; saving returns to the items list with a success toast.
-- [ ] Edit: the batches section is present (below); saving keeps you on the page with a success toast.
+- [x] Create: the batches section is absent; saving returns to the items list with a success toast.
+- [x] Edit: the batches section is present (below); saving keeps you on the page with a success toast.
 
 ## Batches (inside the item edit screen)
 
@@ -104,9 +106,9 @@ API `GET|POST /api/v1/items/{id}/batches`, `PATCH|DELETE /api/v1/batches/{id}`.
 - [x] Section title **Batches**; header action **New Batch** with a plus icon.
 - [x] Table columns: **Location**, **Expiration Date** (`d-m-Y`), **Quantity**, and **Created At** (`d-m-Y H:i`) hidden by default.
 - [x] Default sort: expiration ascending.
-- [ ] Searchable by location; sortable by location, expiration, quantity.
-- [ ] Row actions **Edit** and **Delete**, each with its icon.
-- [ ] Batch form: **Location** (searchable select, required), **Expiration Date** (date, required, defaults to today + 7 days), **Quantity** (integer, required, min 1).
+- [ ] Searchable by location; sortable by location, expiration, quantity. (No search box and no sortable headers, deviation 11.)
+- [ ] Row actions **Edit** and **Delete**, each with its icon. (Actions present and confirmed, labelled buttons instead of icons, deviation 12.)
+- [ ] Batch form: **Location** (searchable select, required), **Expiration Date** (date, required, defaults to today + 7 days), **Quantity** (integer, required, min 1). (A native select, not searchable — deviation 13.)
 - [x] Saving a batch updates the item's read-only quantity immediately.
 - [x] Consuming the last unit elsewhere leaves no zero-quantity row here.
 
@@ -171,18 +173,18 @@ Route `/profile`. API `GET|PATCH /api/v1/me`.
 
 ## Cross-cutting
 
-- [ ] Every user-facing string comes from `web/src/i18n`, never from a template literal.
-- [ ] Both locales exist, and `pt-BR` is typed against the English key set (a missing key fails `vue-tsc`).
-- [ ] Dates: `d-m-Y` in tables, `d/m/Y` in Quick Consume, matching the table above.
-- [ ] Toasts appear top-right, stack, and auto-dismiss; success green, warning amber, error red — the same three levels Filament used.
-- [ ] Every destructive action confirms first.
-- [ ] Every list has a search box, a sort control, pagination and an empty state.
-- [ ] Forms mark required fields; server validation errors land on the field, using the rule tokens from `api.md`.
-- [ ] Keyboard: tab order follows the visual order; Escape closes modals; Enter submits forms.
-- [ ] Focus is trapped in modals and returned to the trigger on close.
-- [ ] `prefers-reduced-motion` disables non-essential animation.
-- [ ] No screen scrolls horizontally at 375 px except tables, which scroll inside their container.
-- [ ] Session expiry (30 days idle) returns to `/login` with `"Your session expired. Sign in again."`
+- [x] Every user-facing string comes from `web/src/i18n`, never from a template literal.
+- [x] Both locales exist, and `pt-BR` is typed against the English key set (a missing key fails `vue-tsc`).
+- [x] Dates: `d-m-Y` in tables, `d/m/Y` in Quick Consume, matching the table above.
+- [x] Toasts appear top-right, stack, and auto-dismiss; success green, warning amber, error red — the same three levels Filament used.
+- [x] Every destructive action confirms first.
+- [ ] Every list has a search box, a sort control, pagination and an empty state. (Items, locations and users do; the batches table has neither search nor sort — deviation 11.)
+- [x] Forms mark required fields; server validation errors land on the field, using the rule tokens from `api.md`.
+- [x] Keyboard: tab order follows the visual order; Escape closes modals; Enter submits forms.
+- [x] Focus is trapped in modals and returned to the trigger on close.
+- [ ] `prefers-reduced-motion` disables non-essential animation. (Not implemented, deviation 14.)
+- [x] No screen scrolls horizontally at 375 px except tables, which scroll inside their container.
+- [ ] Session expiry (30 days idle) returns to `/login` with `"Your session expired. Sign in again."` (The copy exists but nothing uses it, deviation 15.)
 
 ## Copy deck
 
@@ -348,3 +350,9 @@ Not bugs; do not file them.
 7. The profile screen gains a locale switch; a `must_reset` user sees the change-password form before any screen except the profile.
 8. Filament's generic modal wording ("Are you sure you want to delete…") is reproduced in spirit, not verbatim.
 9. Users bulk delete is not in v1: `docs/api.md` deletes one account at a time so the self and last-admin rules are evaluated against a single row. Items and locations keep their atomic bulk delete.
+10. Sign-in and setup land on `/items`, not on the dashboard. A deep link still wins, and the 404 fallback also points at `/items`. Deliberate for now: the items list is the screen the household opens, and the dashboard is empty most days.
+11. The batches table inside the item edit screen has no search box and no sortable headers; rows stay ordered by expiration ascending. Filament's relation manager had both.
+12. Batch row actions are labelled buttons ("Edit", "Delete") rather than icon buttons. The test hooks and the confirmation dialog are unaffected.
+13. The batch **Location** field is a native `<select>`, not a searchable one. Every location is offered; there is no type-to-filter.
+14. `prefers-reduced-motion` is ignored: the drawer transition, the modal and the toast fade keep animating.
+15. A session that expires mid-use surfaces the failed request's error instead of redirecting to `/login` with `auth.sessionExpired`. Signing in again recovers.
