@@ -1,12 +1,33 @@
 name: Docker Publish
 
+# The image is built from `Dockerfile` plus the Go tree and the SPA sources,
+# and nothing else in the repo reaches it. Path filters do not apply to tag
+# pushes, so a release tag still publishes whatever the tree looks like.
 on:
   push:
     branches: [master]
     tags:
       - 'v*.*.*'
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'web/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/docker.yml'
   pull_request:
     branches: [master]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'web/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/docker.yml'
   release:
     types: [published]
   workflow_dispatch:

@@ -1,10 +1,16 @@
 name: Go
 
+# `make check` is the required check on `master`, so this workflow answers on
+# every pull request and decides inside itself whether the tree it gates was
+# touched. A workflow skipped by a `paths` filter would leave its check
+# "Pending" and block the merge forever; a job skipped by an `if:` reports
+# "Success", which is why the filter is a job here and a trigger elsewhere.
 on:
   pull_request:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,8 +20,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Relevant changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          show-progress: false
+          fetch-depth: 0
+      # Everything `make check`, `make budgets`, `make audit` and the Sonar
+      # scan read. Docs, the Android shell and the skill pack cannot move a
+      # number any of them measures, so they do not wake this job up.
+      - name: Diff against the base
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          readonly PATHS='^(cmd/|internal/|web/|go\.(mod|sum)$|Makefile$|sonar-project\.properties$|\.github/workflows/go\.yml$)'
+
+          case "$EVENT_NAME" in
+            pull_request) base="$BASE_SHA" ;;
+            push) base="$BEFORE" ;;
+            *) base="" ;;
+          esac
+
+          # A dispatched run, a new branch or a force-push has no base to diff
+          # against: run the gate rather than guess that nothing changed.
+          if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "No usable base commit; running the full gate."
+            printf 'app=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Three dots: only what this branch changed, not what `master` did to
+          # it since. Over-reporting is safe, so an unexpected diff runs too.
+          changed=$(git diff --name-only "${base}...${HEAD_SHA}")
+          printf '%s\n' "${changed//$'\n'/$'\n'  }"
+
+          if printf '%s\n' "$changed" | grep -Eq "$PATHS"; then
+            printf 'app=true\n' >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the gate measures changed; skipping make check."
+            printf 'app=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     name: make check
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
