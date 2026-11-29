@@ -118,7 +118,7 @@ Prerequisites: Go 1.26+, Node 26+, pnpm 12+.
 | `make web` | `cd web && pnpm install --frozen-lockfile && pnpm run build` → `internal/web/dist`. |
 | `make server` | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe …)" -o bin/freshguard ./cmd/freshguard`. |
 | `make test` | `go test ./...` and `cd web && pnpm run test`. |
-| `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, then one `go test`/Vitest pass with coverage. The gate CI runs, and the coverage reports Sonar reads fall out of it. |
+| `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, `vite build`, then one `go test`/Vitest pass with coverage. The gate CI runs, and the coverage reports Sonar reads fall out of it. |
 | `make cover` | The test pass inside `make check`: `go test -count=1 -covermode=atomic -coverprofile=coverage.out` and `pnpm run test:coverage`. |
 | `make size` | Strip and report binary size; fails above 30 MB. |
 | `make rss` | Start the binary on a temp data dir, `curl /health`, report `ps -o rss=`. Fails above 50 MB. |

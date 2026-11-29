@@ -66,9 +66,11 @@ cover: web/node_modules
 web-static: web/node_modules
 	cd web && $(PNPM) run type-check && $(PNPM) run lint
 
-# Static checks first so they fail fast, then the suites run once, with
-# coverage, because Sonar reads the reports this gate leaves behind.
-check: fmt-check vet staticcheck complexity web-static cover
+# Static checks first so they fail fast, then the SPA build, then the suites run
+# once, with coverage, because Sonar reads the reports this gate leaves behind.
+# The build also leaves the `internal/web/dist` that `make server` embeds, so a
+# Vite failure lands here rather than in the image or at release.
+check: fmt-check vet staticcheck complexity web-static web cover
 
 fmt:
 	gofmt -w cmd internal
