@@ -40,6 +40,12 @@ var ErrUsersPresent = errors.New("importer: database already has users")
 // back; the report says which line failed.
 var ErrChecksFailed = errors.New("importer: verification failed")
 
+// ErrMaintenance reports housekeeping (PRAGMA optimize, the WAL checkpoint) that
+// failed *after* the data was committed. The import itself succeeded, so the
+// caller keeps the report and says the maintenance failed; it must not treat
+// the run as lost.
+var ErrMaintenance = errors.New("importer: maintenance failed after commit")
+
 // Options configures one run.
 
 // Options configures one run.
@@ -50,6 +56,12 @@ type Options struct {
 	// Force permits a database that already has users, so a second run over the
 	// same file is possible when a cutover needs it.
 	Force bool
+	// BeforeCommit runs inside the import transaction once every row is written
+	// and verified. Returning an error rolls the whole run back, so a caller
+	// that must leave a way back in — the migration screen's reset links —
+	// can never end up with a committed database it cannot enter. A dry run
+	// never calls it.
+	BeforeCommit func(ctx context.Context, tx *sql.Tx, users []User) error
 }
 
 // Manifest is manifest.json: what produced the export and how much it holds.
@@ -99,11 +111,17 @@ func Import(ctx context.Context, db *store.Store, src Source, opts Options) (Rep
 	if !report.OK() {
 		return report, ErrChecksFailed
 	}
+	if opts.BeforeCommit != nil {
+		if err := opts.BeforeCommit(ctx, tx, prep.users); err != nil {
+			return report, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return Report{}, fmt.Errorf("commit import: %w", err)
 	}
 	if err := optimize(ctx, db); err != nil {
-		return Report{}, err
+		// The rows are committed; only the housekeeping failed.
+		return report, fmt.Errorf("%w: %v", ErrMaintenance, err)
 	}
 
 	return report, nil

@@ -60,7 +60,12 @@ func (m MySQL) Export(ctx context.Context) (Export, error) {
 	}
 	defer func() { _ = db.Close() }()
 
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	// REPEATABLE READ is stated rather than inherited: the four tables must come
+	// from one snapshot whatever the server's default is.
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
 	if err != nil {
 		return Export{}, fmt.Errorf("%w: begin read-only transaction: %v", ErrSourceUnavailable, err)
 	}
@@ -288,8 +293,11 @@ func readItems(ctx context.Context, tx *sql.Tx) ([]Item, error) {
 // readBatches reads the stock. expires_at is a DATE, so it is rendered as
 // YYYY-MM-DD; prepare drops the ones that are not a usable date.
 func readBatches(ctx context.Context, tx *sql.Tx) ([]Batch, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, item_id, location_id, expires_at, quantity,
-		created_at, updated_at FROM batches ORDER BY id`)
+	// expires_at is read as text: the driver's ParseTime would refuse a legacy
+	// zero date such as 0000-00-00 outright, and a row the schema forbids must
+	// be repaired and counted, not turn the whole read into a failure.
+	rows, err := tx.QueryContext(ctx, `SELECT id, item_id, location_id,
+		CAST(expires_at AS CHAR), quantity, created_at, updated_at FROM batches ORDER BY id`)
 	if err != nil {
 		return nil, readFailure("batches", err)
 	}
@@ -345,6 +353,10 @@ func decodeTags(tags sql.NullString) ([]string, error) {
 // used by the tests returns text, so both shapes are accepted.
 func toTimestamp(value any) (string, error) {
 	switch v := value.(type) {
+	case nil:
+		// The old timestamps columns allow NULL; the file pipeline normalises an
+		// empty value, so an absent one is passed through the same way.
+		return "", nil
 	case time.Time:
 		return v.UTC().Format(timestampLayout), nil
 	case string:
@@ -383,6 +395,8 @@ func parseTimestamp(value string) (string, error) {
 // through for prepare to repair and count, so the report says so.
 func toDate(value any) (string, error) {
 	switch v := value.(type) {
+	case nil:
+		return "", nil
 	case time.Time:
 		return v.Format(dateLayout), nil
 	case string:

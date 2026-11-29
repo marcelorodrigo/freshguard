@@ -4,10 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -97,22 +100,44 @@ func (s *server) migration(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cleanup()
 
-	report, importErr := importer.Import(ctx, s.store, source, importer.Options{DryRun: dryRun})
+	// The reset tokens are minted inside the import transaction, so a committed
+	// database can never be one nobody can sign in to. The secrets are only
+	// turned into URLs once that transaction has committed.
+	secrets := make(map[string]string, 16)
+	options := importer.Options{DryRun: dryRun}
+	if !dryRun {
+		options.BeforeCommit = s.mintResetLinks(secrets)
+	}
+
+	report, importErr := importer.Import(ctx, s.store, source, options)
 	if importErr != nil && len(report.Tables) == 0 {
 		s.writeMigrationError(w, r, importErr)
 		return
 	}
 
-	// A run that finished answers with its report even when a check failed: the
-	// report is the point, and every failed line is already rolled back.
-	var accounts []migrationAccount
-	if importErr == nil && !dryRun {
-		accounts = s.resetLinks(ctx, r)
+	committed := importErr == nil || errors.Is(importErr, importer.ErrMaintenance)
+	maintenanceError := ""
+	if errors.Is(importErr, importer.ErrMaintenance) {
+		maintenanceError = strings.TrimPrefix(importErr.Error(), importer.ErrMaintenance.Error()+": ")
+		s.logger.LogAttrs(ctx, slog.LevelWarn, "migration maintenance",
+			slog.String("error", maintenanceError))
 	}
+
+	// A run that read its source answers with its report even when it rolled
+	// back: the report is the point, and every failed line already says why.
+	var accounts []migrationAccount
+	if committed {
+		accounts = s.accountsWithLinks(ctx, r, secrets)
+	}
+
+	response := newMigrationResponse(report, dryRun, accounts)
+	response.OK = report.OK() && committed
+	response.MaintenanceError = maintenanceError
 
 	s.logger.LogAttrs(ctx, slog.LevelInfo, "migration report",
 		slog.Bool("dry_run", dryRun),
-		slog.Bool("ok", report.OK()),
+		slog.Bool("ok", response.OK),
+		slog.Bool("committed", committed),
 		slog.Int("users", accountRow(report, "users")),
 		slog.Int("locations", accountRow(report, "locations")),
 		slog.Int("items", accountRow(report, "items")),
@@ -121,7 +146,7 @@ func (s *server) migration(w http.ResponseWriter, r *http.Request) {
 		slog.Int("reset_links", len(accounts)),
 	)
 
-	writeJSON(w, http.StatusOK, newMigrationResponse(report, dryRun, accounts))
+	writeJSON(w, http.StatusOK, response)
 }
 
 // accountRow reads one imported count from the report without caring whether
@@ -150,34 +175,44 @@ func (s *server) writeMigrationError(w http.ResponseWriter, r *http.Request, err
 	}
 }
 
-// resetLinks gives every imported account a single-use way back in. The
-// importer drops the old password hashes on purpose, so the CLI's
-// `user password` command is the only other recovery — and this deployment has
-// no shell to run it.
-func (s *server) resetLinks(ctx context.Context, r *http.Request) []migrationAccount {
+// mintResetLinks returns the hook that creates one single-use token per
+// imported account inside the import transaction. A failure rolls the whole
+// import back: the importer drops the old password hashes on purpose, and the
+// CLI's `user password` command needs a shell this deployment does not have, so
+// a committed database without these tokens is one nobody can enter.
+func (s *server) mintResetLinks(secrets map[string]string) func(context.Context, *sql.Tx, []importer.User) error {
+	return func(ctx context.Context, tx *sql.Tx, users []importer.User) error {
+		for _, user := range users {
+			token, err := s.auth.CreateResetTokenFor(ctx, tx, string(user.ID))
+			if err != nil {
+				return fmt.Errorf("reset link for %s: %w", user.Email, err)
+			}
+			secrets[user.Email] = token.Secret
+		}
+
+		return nil
+	}
+}
+
+// accountsWithLinks pairs every imported account with the token minted inside
+// the import transaction, so showing them cannot fail after the commit.
+func (s *server) accountsWithLinks(ctx context.Context, r *http.Request, secrets map[string]string) []migrationAccount {
 	base := s.publicBaseURL(r)
 
 	var accounts []migrationAccount
 	for page := 1; ; page++ {
 		result, err := s.auth.ListUsers(ctx, auth.ListUsersParams{Page: page, PerPage: migrationAccountPage})
 		if err != nil {
-			s.logger.LogAttrs(ctx, slog.LevelError, "migration reset links",
+			s.logger.LogAttrs(ctx, slog.LevelError, "migration accounts",
 				slog.String("error", err.Error()))
 			return accounts
 		}
 
 		for _, user := range result.Users {
 			account := migrationAccount{Name: user.Name, Email: user.Email, IsAdmin: user.IsAdmin}
-			token, err := s.auth.CreateResetToken(ctx, user.Email)
-			if err != nil {
-				s.logger.LogAttrs(ctx, slog.LevelError, "migration reset link",
-					slog.String("email", user.Email),
-					slog.String("error", err.Error()),
-				)
-				accounts = append(accounts, account)
-				continue
+			if secret, ok := secrets[user.Email]; ok {
+				account.ResetURL = base + "/password-reset/" + secret
 			}
-			account.ResetURL = base + "/password-reset/" + token.Secret
 			accounts = append(accounts, account)
 		}
 
@@ -326,26 +361,50 @@ func migrationMultipartInput(w http.ResponseWriter, r *http.Request) (bool, impo
 	}
 
 	for _, name := range migrationExportFiles() {
-		file, _, err := r.FormFile(name)
+		file, err := exportPart(r, name)
 		if err != nil {
 			cleanup()
 			return false, nil, noCleanup, &migrationInputError{
 				status:  http.StatusUnprocessableEntity,
 				code:    CodeInvalidExport,
-				message: fmt.Sprintf("missing part %q: upload an archive or all five files", strings.TrimSuffix(name, ".json")),
+				message: fmt.Sprintf("missing part %q: upload an archive or all five files", partName(name)),
 			}
 		}
-		if err := writePart(file, filepath.Join(dir, name)); err != nil {
+		writeErr := writePart(file, filepath.Join(dir, name))
+		_ = file.Close()
+		if writeErr != nil {
 			cleanup()
 			return false, nil, noCleanup, &migrationInputError{
 				status:  http.StatusUnprocessableEntity,
 				code:    CodeInvalidExport,
-				message: err.Error(),
+				message: writeErr.Error(),
 			}
 		}
 	}
 
 	return dryRun, importer.Files{Dir: dir}, cleanup, nil
+}
+
+// partName is the multipart field a file travels in: the bare name, which is
+// what the screen sends, without the .json it is written under.
+func partName(fileName string) string {
+	return strings.TrimSuffix(fileName, ".json")
+}
+
+// exportPart finds one export file in the form, accepting the bare field name
+// the browser sends and the file name itself for a hand-built upload.
+func exportPart(r *http.Request, fileName string) (multipart.File, error) {
+	file, _, err := r.FormFile(partName(fileName))
+	if err == nil {
+		return file, nil
+	}
+
+	file, _, err = r.FormFile(fileName)
+	if err != nil {
+		return nil, err
+	}
+
+	return file, nil
 }
 
 // extractArchive unpacks the five export files, ignoring everything else in the
@@ -363,6 +422,7 @@ func extractArchive(body io.Reader, dir string) error {
 	}
 
 	found := make(map[string]bool, len(migrationExportFiles()))
+	remaining := int64(maxMigrationBody)
 	for _, entry := range reader.File {
 		name := filepath.Base(entry.Name)
 		if !isExportFile(name) {
@@ -373,8 +433,11 @@ func extractArchive(body io.Reader, dir string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
-		writeErr := writePart(body, filepath.Join(dir, name))
+		// Every entry counts against the budget, including a repeated name, so a
+		// duplicate cannot buy extra bytes.
+		written, writeErr := writeLimited(body, filepath.Join(dir, name), remaining)
 		_ = body.Close()
+		remaining -= written
 		if writeErr != nil {
 			return writeErr
 		}
@@ -401,17 +464,38 @@ func isExportFile(name string) bool {
 }
 
 func writePart(body io.Reader, path string) error {
+	_, err := writeLimited(body, path, unlimited)
+	return err
+}
+
+// unlimited marks a copy with no budget. A negative budget would be read as an
+// empty reader by io.LimitReader, so the sentinel stays explicit.
+const unlimited int64 = -1
+
+// writeLimited copies at most budget bytes, so a decompressed archive cannot
+// grow past the cap it was uploaded under. It returns what it wrote, which the
+// caller subtracts from the remaining budget.
+func writeLimited(body io.Reader, path string, budget int64) (int64, error) {
 	file, err := os.Create(path)
 	if err != nil {
-		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
+		return 0, fmt.Errorf("write %s: %w", filepath.Base(path), err)
 	}
 	defer func() { _ = file.Close() }()
 
-	if _, err := io.Copy(file, body); err != nil {
-		return fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	limit := int64(math.MaxInt64)
+	if budget != unlimited {
+		limit = budget + 1
 	}
 
-	return nil
+	written, err := io.Copy(file, io.LimitReader(body, limit))
+	if err != nil {
+		return written, fmt.Errorf("write %s: %w", filepath.Base(path), err)
+	}
+	if budget != unlimited && written > budget {
+		return written, fmt.Errorf("%s: the archive unpacks to more than %d MB", filepath.Base(path), maxMigrationBody>>20)
+	}
+
+	return written, nil
 }
 
 // noCleanup is the cleanup a request that opened nothing hands back, so the

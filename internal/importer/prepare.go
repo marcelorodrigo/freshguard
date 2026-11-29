@@ -19,18 +19,21 @@ type Repairs struct {
 // Repair is one repair that happened, named once for the CLI report and the
 // migration screen, so the two can never drift apart.
 type Repair struct {
-	Name  string
+	// Code is the stable identifier the API answers; the screen translates it.
+	Code string
+	// Label is the English sentence the CLI prints.
+	Label string
 	Count int
 }
 
 // List returns the repairs that happened, in the order the report prints them.
 func (r Repairs) List() []Repair {
 	named := []Repair{
-		{"location parents cleared", r.ParentsCleared},
-		{"batches quantity non-positive", r.NonPositive},
-		{"batches missing item", r.MissingItem},
-		{"batches missing location", r.MissingLocation},
-		{"batches unusable date", r.UnusableDate},
+		{"location_parents_cleared", "location parents cleared", r.ParentsCleared},
+		{"batches_quantity_non_positive", "batches quantity non-positive", r.NonPositive},
+		{"batches_missing_item", "batches missing item", r.MissingItem},
+		{"batches_missing_location", "batches missing location", r.MissingLocation},
+		{"batches_unusable_date", "batches unusable date", r.UnusableDate},
 	}
 
 	listed := make([]Repair, 0, len(named))

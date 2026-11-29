@@ -585,3 +585,29 @@ func TestNormalizePairFallsBackToCreatedAt(t *testing.T) {
 		t.Errorf("updated = %q, want the created timestamp %q", updated, created)
 	}
 }
+
+func TestBeforeCommitErrorRollsTheRunBack(t *testing.T) {
+	t.Parallel()
+
+	db := openStore(t)
+	users := 0
+	report, err := Import(context.Background(), db, Files{Dir: "testdata/valid"}, Options{
+		BeforeCommit: func(_ context.Context, _ *sql.Tx, prepared []User) error {
+			users = len(prepared)
+			return errors.New("reset link could not be minted")
+		},
+	})
+
+	if err == nil {
+		t.Fatal("Import with a failing BeforeCommit = nil, want the error back")
+	}
+	if users != 2 {
+		t.Errorf("hook saw %d users, want the two in the export", users)
+	}
+	if !report.OK() {
+		t.Errorf("report was discarded: %s", reportText(t, report))
+	}
+	assertCounts(t, db, map[string]int{
+		"users": 0, "locations": 0, "items": 0, "batches": 0,
+	})
+}

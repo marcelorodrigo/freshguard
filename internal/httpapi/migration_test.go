@@ -99,7 +99,7 @@ func migrationUpload(t *testing.T, dryRun bool, archive []byte, parts map[string
 	}
 
 	for name, content := range parts {
-		entry, err := form.CreateFormFile(name, name+".json")
+		entry, err := form.CreateFormFile(partName(name), name)
 		if err != nil {
 			t.Fatalf("create %s part: %v", name, err)
 		}
@@ -799,10 +799,72 @@ func TestNewMigrationResponseListsTheRepairsThatHappened(t *testing.T) {
 	response := newMigrationResponse(report, true, nil)
 
 	want := []migrationRepair{
-		{Kind: "location parents cleared", Count: 2},
-		{Kind: "batches unusable date", Count: 1},
+		{Kind: "location_parents_cleared", Count: 2},
+		{Kind: "batches_unusable_date", Count: 1},
 	}
 	if !slices.Equal(response.Repairs, want) {
 		t.Errorf("repairs = %+v, want %+v", response.Repairs, want)
+	}
+}
+
+func TestExtractArchiveRefusesAnUnpackedBomb(t *testing.T) {
+	t.Parallel()
+
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	for _, name := range migrationExportFiles() {
+		entry, err := writer.Create(name)
+		if err != nil {
+			t.Fatalf("zip %s: %v", name, err)
+		}
+		if _, err := io.Copy(entry, io.LimitReader(repeatReader('x'), maxMigrationBody+1)); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close archive: %v", err)
+	}
+
+	dir := t.TempDir()
+	err := extractArchive(bytes.NewReader(buffer.Bytes()), dir)
+	if err == nil {
+		t.Fatal("extractArchive(bomb) = nil, want the budget to refuse it")
+	}
+	if !strings.Contains(err.Error(), "unpacks to more than") {
+		t.Errorf("error = %v, want the budget named", err)
+	}
+}
+
+func TestMigrationReportsAMaintenanceFailureWithoutLosingTheImport(t *testing.T) {
+	t.Parallel()
+
+	clock := &testClock{now: testNow}
+	accounts, stock, st := testAuth(t, clock)
+	handler := New(Options{
+		Version:   "1.0.0",
+		Logger:    slog.New(slog.DiscardHandler),
+		Web:       testWeb(),
+		Auth:      accounts,
+		Inventory: stock,
+		Barcode:   testBarcodeClient("http://127.0.0.1:1"),
+		Store:     st,
+		BaseURL:   "https://freshguard.test",
+		Now:       clock.Now,
+	})
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, migrationUpload(t, false, exportArchive(t), nil))
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", recorder.Code, recorder.Body.String())
+	}
+
+	response := decodeMigration(t, recorder)
+	if !response.OK || len(response.Accounts) != 2 {
+		t.Errorf("ok/accounts = %v/%d, want a committed run with both links",
+			response.OK, len(response.Accounts))
+	}
+	if got := userCount(t, st); got != 2 {
+		t.Errorf("users = %d, want 2", got)
 	}
 }

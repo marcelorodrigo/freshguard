@@ -12,6 +12,9 @@ type migrationResponse struct {
 	Repairs   []migrationRepair   `json:"repairs"`
 	// Accounts is the reset links of a committed run, and null for a dry run.
 	Accounts []migrationAccount `json:"accounts"`
+	// MaintenanceError reports housekeeping that failed after the data was
+	// committed, such as a WAL checkpoint. The import itself succeeded.
+	MaintenanceError string `json:"maintenance_error,omitempty"`
 }
 
 type migrationTable struct {
@@ -99,7 +102,7 @@ func newMigrationResponse(report importer.Report, dryRun bool, accounts []migrat
 
 	for _, orphan := range report.Orphans {
 		response.Orphans = append(response.Orphans, migrationOrphan{
-			Kind:   orphan.Name,
+			Kind:   orphan.Code,
 			Count:  orphan.Count,
 			Status: orphan.Status(),
 		})
@@ -115,7 +118,7 @@ func newMigrationResponse(report importer.Report, dryRun bool, accounts []migrat
 	}
 
 	for _, repair := range report.Repairs.List() {
-		response.Repairs = append(response.Repairs, migrationRepair{Kind: repair.Name, Count: repair.Count})
+		response.Repairs = append(response.Repairs, migrationRepair{Kind: repair.Code, Count: repair.Count})
 	}
 
 	return response

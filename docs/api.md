@@ -144,7 +144,7 @@ Two sources, one shape.
  "database": "freshguard", "username": "freshguard", "password": "…"}}
 ```
 
-**Exported files** (`multipart/form-data`) — either `archive`, a zip holding the five files at its root, or the five parts `manifest`, `users`, `locations`, `items`, `batches`. `dry_run` is a form field. The body is capped at 32 MB.
+**Exported files** (`multipart/form-data`) — either `archive`, a zip holding the five files at its root, or the five parts `manifest`, `users`, `locations`, `items`, `batches` (the field names carry no `.json`; the file is written under it). `dry_run` is a form field. The body is capped at 32 MB, and so is the total an archive may unpack to.
 
 A run that read its source answers `200` with the report, whether or not every check passed; `ok` says which, and a failed check has already rolled the transaction back:
 
@@ -154,11 +154,15 @@ A run that read its source answers `200` with the report, whether or not every c
  "quantity": {"checked": 41, "mismatched": 0},
  "orphans": [{"kind": "batches without item", "count": 0, "status": "ok"}],
  "locations": [{"name": "Fridge", "exported": 12, "imported": 12, "status": "ok"}],
- "repairs": [{"kind": "location parents cleared", "count": 3}],
+ "repairs": [{"kind": "location_parents_cleared", "count": 3}],
  "accounts": null}
 ```
 
-`status` is `ok`, `fail` or `inform`, the same three the CLI prints. `repairs` lists only non-zero counts. `accounts` is `null` on a dry run, and on a committed run it holds one single-use reset link per imported account: the importer drops the old password hashes, so a link is the only way in, and `FRESHGUARD_BASE_URL` (or the request's origin) supplies the host. The report is also logged once at `info`.
+`status` is `ok`, `fail` or `inform`, the same three the CLI prints. A `fail` answers `ok: false` and has already rolled back; the report is still returned, because the failing line is the answer. `kind` is a stable code, never prose — `location_parents_cleared`, `batches_quantity_non_positive`, `batches_missing_item`, `batches_missing_location`, `batches_unusable_date`, `batches_without_item`, `batches_without_location`, `items_without_batches` — and the screen translates it. `repairs` lists only non-zero counts.
+
+`accounts` is `null` on a dry run. On a committed run it holds one single-use reset link per imported account, and those tokens are minted **inside the import transaction**: if one cannot be created the whole import rolls back, so a committed database is never one nobody can sign in to. The importer drops the old password hashes, so a link is the only way in; `FRESHGUARD_BASE_URL` (or the request's origin) supplies the host.
+
+`maintenance_error` appears only when the data committed but housekeeping (`PRAGMA optimize`, the WAL checkpoint) failed afterwards; the import itself is complete and `ok` is unaffected. The report is also logged once at `info`.
 
 ### `POST /api/v1/session`
 

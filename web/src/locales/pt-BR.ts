@@ -202,6 +202,7 @@ export const ptBR: MessageSchema = {
     password: 'Senha',
     passwordConfirmation: 'Confirmar senha',
     createAdmin: 'Criar conta de administrador',
+    creating: 'Criando conta…',
     importLink: 'Já tem uma exportação do FreshGuard? Importe-a.',
   },
   migration: {
@@ -252,11 +253,17 @@ export const ptBR: MessageSchema = {
     },
     orphans: {
       title: 'Órfãos',
-
+      batchesWithoutItem: 'Lotes sem item',
+      batchesWithoutLocation: 'Lotes sem local',
+      itemsWithoutBatches: 'Itens sem nenhum lote',
     },
     repairs: {
       title: 'Correções',
-
+      locationParentsCleared: 'Pais de local removidos',
+      batchesQuantityNonPositive: 'Lotes com quantidade não positiva',
+      batchesMissingItem: 'Lotes sem item',
+      batchesMissingLocation: 'Lotes sem local',
+      batchesUnusableDate: 'Lotes com data inutilizável',
     },
     locations: {
       title: 'Por local',

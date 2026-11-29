@@ -71,7 +71,10 @@ func (q QuantityReport) Status() string {
 
 // OrphanReport is a referential check across the imported rows.
 type OrphanReport struct {
-	Name  string
+	// Name is the English sentence the CLI prints.
+	Name string
+	// Code is the stable identifier the API answers; the screen translates it.
+	Code  string
 	Count int
 	// Inform marks a non-zero count that is expected rather than a failure,
 	// such as items that legitimately have no batches.
@@ -178,7 +181,7 @@ func (r Report) writeRepairs(out io.Writer) {
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "repairs\tcount")
 	for _, repair := range repairs {
-		fmt.Fprintf(out, "%s\t%d\n", repair.Name, repair.Count)
+		fmt.Fprintf(out, "%s\t%d\n", repair.Label, repair.Count)
 	}
 }
 

@@ -47,6 +47,9 @@ const copied = ref('');
 /** The selection a clean dry run proved, so changing it disables Import. */
 const provenSignature = ref('');
 
+/** Bumped on every selection change, so a late answer cannot prove a new one. */
+const generation = ref(0);
+
 /** Identifies the current selection; a dry run proves exactly one of these. */
 const signature = computed(() => {
   if (source.value === 'database') {
@@ -93,6 +96,7 @@ const finished = computed(
 );
 
 function resetReport(): void {
+  generation.value += 1;
   report.value = null;
   accounts.value = [];
   failure.value = '';
@@ -116,6 +120,7 @@ async function run(dryRun: boolean): Promise<void> {
   }
 
   const proven = signature.value;
+  const started = generation.value;
   failure.value = '';
   running.value = true;
 
@@ -136,6 +141,12 @@ async function run(dryRun: boolean): Promise<void> {
         : { files: files.value },
     );
 
+    if (started !== generation.value) {
+      // The selection changed while the run was in flight; this report belongs
+      // to a source nobody is looking at any more.
+      return;
+    }
+
     report.value = result;
     if (dryRun) {
       provenSignature.value = result.ok ? proven : '';
@@ -150,6 +161,10 @@ async function run(dryRun: boolean): Promise<void> {
       }
     }
   } catch (error) {
+    if (started !== generation.value) {
+      return;
+    }
+
     report.value = null;
     provenSignature.value = '';
     failure.value = t(errorMessageKey(error));
@@ -201,6 +216,38 @@ function statusLabel(status: string): string {
   }
 }
 
+/** Names an orphan check; an unknown code is shown as the server sent it. */
+function orphanLabel(kind: string): string {
+  switch (kind) {
+    case 'batches_without_item':
+      return t('migration.orphans.batchesWithoutItem');
+    case 'batches_without_location':
+      return t('migration.orphans.batchesWithoutLocation');
+    case 'items_without_batches':
+      return t('migration.orphans.itemsWithoutBatches');
+    default:
+      return kind;
+  }
+}
+
+/** Names a repair; an unknown code is shown as the server sent it. */
+function repairLabel(kind: string): string {
+  switch (kind) {
+    case 'location_parents_cleared':
+      return t('migration.repairs.locationParentsCleared');
+    case 'batches_quantity_non_positive':
+      return t('migration.repairs.batchesQuantityNonPositive');
+    case 'batches_missing_item':
+      return t('migration.repairs.batchesMissingItem');
+    case 'batches_missing_location':
+      return t('migration.repairs.batchesMissingLocation');
+    case 'batches_unusable_date':
+      return t('migration.repairs.batchesUnusableDate');
+    default:
+      return kind;
+  }
+}
+
 function statusClass(status: string): string {
   switch (status) {
     case 'ok':
@@ -234,6 +281,7 @@ function statusClass(status: string): string {
               ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
               : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
             :aria-pressed="source === 'database'"
+            :disabled="running"
             data-test="source-database"
             @click="chooseSource('database')"
           >
@@ -246,6 +294,7 @@ function statusClass(status: string): string {
               ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
               : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
             :aria-pressed="source === 'files'"
+            :disabled="running"
             data-test="source-files"
             @click="chooseSource('files')"
           >
@@ -399,6 +448,7 @@ function statusClass(status: string): string {
             type="file"
             multiple
             accept=".json,.zip"
+            :disabled="running"
             class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-sm"
             data-test="migration-files"
             @change="pickFiles"
@@ -562,7 +612,7 @@ function statusClass(status: string): string {
               :key="orphan.kind"
               :class="statusClass(orphan.status)"
             >
-              {{ orphan.kind }}: {{ orphan.count }} ({{ statusLabel(orphan.status) }})
+              {{ orphanLabel(orphan.kind) }}: {{ orphan.count }} ({{ statusLabel(orphan.status) }})
             </li>
           </ul>
         </div>
@@ -597,7 +647,7 @@ function statusClass(status: string): string {
               v-for="repair in report.repairs"
               :key="repair.kind"
             >
-              {{ repair.kind }}: {{ repair.count }}
+              {{ repairLabel(repair.kind) }}: {{ repair.count }}
             </li>
           </ul>
         </div>

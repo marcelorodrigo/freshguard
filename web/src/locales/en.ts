@@ -208,6 +208,7 @@ export const en = {
     password: 'Password',
     passwordConfirmation: 'Confirm password',
     createAdmin: 'Create administrator account',
+    creating: 'Creating account…',
     importLink: 'Already have a FreshGuard export? Import it.',
   },
   migration: {
@@ -258,11 +259,17 @@ export const en = {
     },
     orphans: {
       title: 'Orphans',
-
+      batchesWithoutItem: 'Batches without an item',
+      batchesWithoutLocation: 'Batches without a location',
+      itemsWithoutBatches: 'Items without any batch',
     },
     repairs: {
       title: 'Repairs',
-
+      locationParentsCleared: 'Location parents cleared',
+      batchesQuantityNonPositive: 'Batches with a non-positive quantity',
+      batchesMissingItem: 'Batches without an item',
+      batchesMissingLocation: 'Batches without a location',
+      batchesUnusableDate: 'Batches with an unusable date',
     },
     locations: {
       title: 'Per location',

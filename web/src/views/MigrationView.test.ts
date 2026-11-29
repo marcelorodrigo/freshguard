@@ -73,6 +73,7 @@ beforeEach(async () => {
   session.setupRequired = true;
   session.user = null;
   vi.mocked(runMigration).mockReset();
+  vi.mocked(pushToast).mockClear();
   await mountView();
 });
 
@@ -107,7 +108,7 @@ describe('MigrationView', () => {
     await fillDatabase();
     vi.mocked(runMigration).mockResolvedValueOnce(
       cleanReport({
-        repairs: [{ kind: 'location parents cleared', count: 3 }],
+        repairs: [{ kind: 'location_parents_cleared', count: 3 }],
         quantity: { checked: 3, mismatched: 1, mismatches: [
           { item_id: 'item-1', item_name: 'Whole milk', exported: 5, computed: 3 },
         ] },
@@ -122,7 +123,7 @@ describe('MigrationView', () => {
     expect(wrapper.find('[data-test="migration-quantity"]').text()).toContain('Mismatched: 1');
     expect(wrapper.find('[data-test="migration-quantity"]').text()).toContain('Whole milk');
     expect(wrapper.find('[data-test="migration-repairs"]').text()).toContain(
-      'location parents cleared: 3',
+      'Location parents cleared: 3',
     );
   });
 
@@ -205,6 +206,23 @@ describe('MigrationView', () => {
     expect(pushToast).not.toHaveBeenCalled();
     // The router gate still says "no accounts", because the transaction rolled back.
     expect(session.setupRequired).toBe(true);
+  });
+
+  it('stops Import when the selection changed while the dry run ran', async () => {
+    await fillDatabase();
+
+    let release: (report: MigrationReport) => void = () => {};
+    vi.mocked(runMigration).mockImplementationOnce(
+      () => new Promise<MigrationReport>((resolve) => { release = resolve; }),
+    );
+
+    await wrapper.find('[data-test="migration-dry-run"]').trigger('submit');
+    await wrapper.find('[data-test="migration-host"]').setValue('other-host');
+    release(cleanReport());
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="migration-report"]').exists()).toBe(false);
+    expect(importButton().attributes('disabled')).toBeDefined();
   });
 
   it('accepts a zip of the export files', async () => {

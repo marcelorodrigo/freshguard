@@ -27,19 +27,19 @@ func openStandIn(t *testing.T) *sql.DB {
 	for _, statement := range []string{
 		`CREATE TABLE users (
 			id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
-			is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+			is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT)`,
 		`CREATE TABLE locations (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT,
 			expiration_notify_days INTEGER NOT NULL DEFAULT 0, parent_id TEXT,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+			created_at TEXT, updated_at TEXT)`,
 		`CREATE TABLE items (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL, barcode TEXT, description TEXT,
 			tags TEXT, quantity INTEGER NOT NULL DEFAULT 0,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+			created_at TEXT, updated_at TEXT)`,
 		`CREATE TABLE batches (
 			id TEXT PRIMARY KEY, item_id TEXT NOT NULL, location_id TEXT NOT NULL,
 			expires_at TEXT NOT NULL, quantity INTEGER NOT NULL,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+			created_at TEXT, updated_at TEXT)`,
 	} {
 		if _, err := db.Exec(statement); err != nil {
 			t.Fatalf("create table: %v", err)
@@ -239,6 +239,47 @@ func TestMySQLSourceReadsLocationsItemsAndBatches(t *testing.T) {
 	}
 }
 
+func TestMySQLSourceAcceptsANullTimestamp(t *testing.T) {
+	t.Parallel()
+
+	standIn := openStandIn(t)
+	seedStandIn(t, standIn)
+	if _, err := standIn.Exec("UPDATE items SET updated_at = NULL WHERE id = ?", validSalt); err != nil {
+		t.Fatalf("null the timestamp: %v", err)
+	}
+
+	export, err := standInSource(standIn).Export(context.Background())
+	if err != nil {
+		t.Fatalf("Export: %v", err)
+	}
+	for _, item := range export.Items {
+		if string(item.ID) == validSalt && item.UpdatedAt != "" {
+			t.Errorf("salt updated_at = %q, want an empty value for a NULL column", item.UpdatedAt)
+		}
+	}
+}
+
+func TestMySQLSourceKeepsAZeroDateForRepair(t *testing.T) {
+	t.Parallel()
+
+	standIn := openStandIn(t)
+	seedStandIn(t, standIn)
+	zeroed := "0197f1b4-0000-7000-8000-000000000004"
+	if _, err := standIn.Exec("UPDATE batches SET expires_at = '0000-00-00' WHERE id = ?", zeroed); err != nil {
+		t.Fatalf("zero the date: %v", err)
+	}
+
+	// The read must survive the zero date and the repair must count it, rather
+	// than the driver refusing the row and failing the whole migration.
+	report, err := Import(context.Background(), openStore(t), standInSource(standIn), Options{DryRun: true})
+	if err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	if report.Repairs.UnusableDate != 1 {
+		t.Errorf("unusable dates = %d, want the zero date repaired and counted", report.Repairs.UnusableDate)
+	}
+}
+
 func TestMySQLSourceRefusesAnUnreachableHost(t *testing.T) {
 	t.Parallel()
 
@@ -317,6 +358,7 @@ func TestTimestampNormalisation(t *testing.T) {
 		"empty":          {in: "", wantErr: true},
 		"nonsense":       {in: "yesterday", wantErr: true},
 		"wrong type":     {in: 42, wantErr: true},
+		"null":           {in: nil, want: ""},
 	}
 
 	for name, testCase := range cases {
