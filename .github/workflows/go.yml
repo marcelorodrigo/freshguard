@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - master
-      - rewrite/go-sqlite
 
 permissions:
   contents: read

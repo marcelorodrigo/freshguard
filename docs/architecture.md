@@ -135,7 +135,7 @@ Nothing is required: `./freshguard` in an empty directory starts a working serve
 
 ## Dev loop
 
-Prerequisites: Go 1.27+, Node 26+, pnpm 12+.
+Prerequisites: Go 1.27+, Node 26+, pnpm 12+. Go alone builds and runs the server; Node and pnpm are needed for the SPA and for `make check`.
 
 | Target | What it does |
 | --- | --- |
@@ -153,7 +153,7 @@ Prerequisites: Go 1.27+, Node 26+, pnpm 12+.
 | `make image` | `docker build` the multi-stage, distroless, non-root image tagged `freshguard:$(git describe)`. |
 | `make image-size` | Build the image and fail above 30 MB — the acceptance artefact is the image, not the bare binary. |
 
-No DDEV, no dev container, no PHP, no Composer. Docker is packaging only.
+No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the whole dev loop, and Docker is packaging only.
 
 ## Testing
 

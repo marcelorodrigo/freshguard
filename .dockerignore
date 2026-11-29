@@ -1,6 +1,6 @@
 # The image is built from Go sources plus the SPA sources; everything else is
-# either legacy Laravel (deleted in step 10), a local build product, or a
-# secret. Keeping the context small is most of the build's speed.
+# a local build product, a secret or documentation the build never reads.
+# Keeping the context small is most of the build's speed.
 
 # Git and editors
 .git
@@ -28,29 +28,6 @@ web/node_modules
 web/coverage
 internal/web/dist
 
-# The legacy Laravel application, which the Go build never reads
-app
-artisan
-bootstrap
-composer.json
-composer.lock
-config
-database
-lang
-phpstan
-phpstan.neon
-phpunit.xml
-public
-resources
-routes
-storage
-tests
-vendor
-package.json
-package-lock.json
-vite.config.js
-.ddev
-
 # CI, docs and tooling that does not reach the image
 .github
 docs
@@ -60,11 +37,12 @@ AGENTS.md
 README.md
 CHANGELOG.md
 CLAUDE.md
-boost.json
 sonar-project.properties
 Makefile
 Dockerfile
 docker-compose.yml
 *.log
-.ddev
 .dockerignore
+
+# The Android shell is its own build, with its own CI job
+mobile

@@ -10,17 +10,17 @@ order: 50
 
 # Parity checklist
 
-Tick a box when the Vue screen and its Go route behave like the Filament screen. Tick the API box only when the route exists **and** its test covers the listed rule. The full manual walkthrough happens once before merge (step 5 of `REWRITE.md`).
+Tick a box when the Vue screen and its Go route behave like the Filament screen it replaces. Tick the API box only when the route exists **and** its test covers the listed rule. The check is complete when every box is ticked or named in `Known deviations` below.
 
 A box that cannot be ticked is either a bug or an item for `Known deviations` at the bottom — never silently dropped.
 
-**Status.** Ticked against the Vue screens, the Go routes and the Vitest/Go suites, not yet by a click-through of a real install. That visual pass happens against a real install before step 10 deletes the Laravel tree. An unticked box names the deviation that covers it.
+**Status.** Ticked against the Vue screens, the Go routes and the Vitest/Go suites. An unticked box names the deviation that covers it; the manual walkthrough runs against a real install once per release.
 
 ## Navigation and chrome
 
 - [x] Left navigation with a **Dashboard** item and an **Inventory** group containing **Items** and **Quick Consume**; **Locations** and **Users** as their own items.
 - [x] `Users` is visible only to admins; every other item to any signed-in user.
-- [x] Nav order matches the current panel (verify side by side; Filament sorts by `navigationSort`, then label).
+- [x] Nav order matches the panel it replaces: `navigationSort` first, then label.
 - [x] Top-right user menu: profile, locale switch (English / Português do Brasil), logout.
 - [x] Mobile: the sidebar collapses into a drawer; the layout stays usable at 375 px.
 - [x] Every screen is reachable without a full page reload after login, and a hard reload keeps you on the same URL.
@@ -63,7 +63,7 @@ Route `/`. API `GET /api/v1/dashboard/recently-expired`.
 
 Route `/items`. API `GET /api/v1/items`, `POST /api/v1/items/bulk-delete`, `DELETE /api/v1/items/{id}`.
 
-- [x] Columns, in order: **Name**, **Quantity**, **First Batch Expiration** (Filament's default date display — verify against the panel when porting).
+- [x] Columns, in order: **Name**, **Quantity**, **First Batch Expiration**.
 - [x] Toggleable, hidden by default: **Description**, **Tags** (as badges), **Barcode**, **Created**, **Updated**.
 - [x] Search box filters by name, description, tags and barcode (substring).
 - [x] Sortable: Name, Quantity, First Batch Expiration, Created, Updated.

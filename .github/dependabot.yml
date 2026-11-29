@@ -1,18 +1,9 @@
 version: 2
 updates:
-  - package-ecosystem: "composer"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-  # The Go module ships. It was the one ecosystem with no updater at all.
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
@@ -20,8 +11,7 @@ updates:
     groups:
       go-dependencies:
         patterns: ["*"]
-  # The `npm` entry above reads the Laravel tree at `/`; the SPA's pnpm
-  # lockfile lives here and needs its own entry.
+  # The SPA's pnpm lockfile. There is no npm project at the root any more.
   - package-ecosystem: "npm"
     directory: "/web"
     schedule:
