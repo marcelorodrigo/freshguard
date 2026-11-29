@@ -71,7 +71,10 @@ func (q QuantityReport) Status() string {
 
 // OrphanReport is a referential check across the imported rows.
 type OrphanReport struct {
-	Name  string
+	// Name is the English sentence the CLI prints.
+	Name string
+	// Code is the stable identifier the API answers; the screen translates it.
+	Code  string
 	Count int
 	// Inform marks a non-zero count that is expected rather than a failure,
 	// such as items that legitimately have no batches.
@@ -170,25 +173,15 @@ func (r Report) writeOrphans(out io.Writer) {
 
 // writeRepairs names each repair that happened, and is silent when none did.
 func (r Report) writeRepairs(out io.Writer) {
-	if r.Repairs.Total() == 0 {
+	repairs := r.Repairs.List()
+	if len(repairs) == 0 {
 		return
 	}
 
 	fmt.Fprintln(out)
 	fmt.Fprintln(out, "repairs\tcount")
-	for _, repair := range []struct {
-		name  string
-		count int
-	}{
-		{"location parents cleared", r.Repairs.ParentsCleared},
-		{"batches quantity non-positive", r.Repairs.NonPositive},
-		{"batches missing item", r.Repairs.MissingItem},
-		{"batches missing location", r.Repairs.MissingLocation},
-		{"batches unusable date", r.Repairs.UnusableDate},
-	} {
-		if repair.count > 0 {
-			fmt.Fprintf(out, "%s\t%d\n", repair.name, repair.count)
-		}
+	for _, repair := range repairs {
+		fmt.Fprintf(out, "%s\t%d\n", repair.Label, repair.Count)
 	}
 }
 

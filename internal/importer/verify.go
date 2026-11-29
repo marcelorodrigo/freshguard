@@ -160,19 +160,23 @@ func quantityCheck(ctx context.Context, tx *sql.Tx, items []Item) (QuantityRepor
 // orphanCheck looks for rows that point nowhere, and for items with no stock.
 func orphanCheck(ctx context.Context, tx *sql.Tx) ([]OrphanReport, error) {
 	checks := []struct {
+		code   string
 		name   string
 		query  string
 		inform bool
 	}{
 		{
+			code:  "batches_without_item",
 			name:  "batches without item",
 			query: "SELECT COUNT(*) FROM batches b WHERE NOT EXISTS (SELECT 1 FROM items i WHERE i.id = b.item_id)",
 		},
 		{
+			code:  "batches_without_location",
 			name:  "batches without location",
 			query: "SELECT COUNT(*) FROM batches b WHERE NOT EXISTS (SELECT 1 FROM locations l WHERE l.id = b.location_id)",
 		},
 		{
+			code:   "items_without_batches",
 			name:   "items without batches",
 			query:  "SELECT COUNT(*) FROM items i WHERE NOT EXISTS (SELECT 1 FROM batches b WHERE b.item_id = i.id)",
 			inform: true,
@@ -185,7 +189,12 @@ func orphanCheck(ctx context.Context, tx *sql.Tx) ([]OrphanReport, error) {
 		if err := tx.QueryRowContext(ctx, check.query).Scan(&count); err != nil {
 			return nil, fmt.Errorf("count %s: %w", check.name, err)
 		}
-		reports = append(reports, OrphanReport{Name: check.name, Count: count, Inform: check.inform})
+		reports = append(reports, OrphanReport{
+			Name:   check.name,
+			Code:   check.code,
+			Count:  count,
+			Inform: check.inform,
+		})
 	}
 
 	return reports, nil

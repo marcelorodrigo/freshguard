@@ -12,6 +12,9 @@ const API_ERROR_KEYS: Partial<Record<string, ErrorMessageKey>> = {
   must_reset: 'errors.must_reset',
   rate_limited: 'errors.rate_limited',
   conflict: 'errors.conflict',
+  invalid_export: 'errors.invalid_export',
+  database_unreachable: 'errors.database_unreachable',
+  too_large: 'errors.too_large',
 };
 
 /** Rule tokens the server puts in `fields`, from docs/api.md. */

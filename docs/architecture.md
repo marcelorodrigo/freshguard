@@ -45,7 +45,7 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 | `internal/barcode` | Open Food Facts lookup: validation, cache, retries, timeouts, result classes. | stdlib |
 | `internal/httpapi` | Routes, middleware (auth, origin, rate limit), JSON envelope, pagination, SPA serving. | all of the above |
 | `internal/web` | `//go:embed all:dist`, static file handler, SPA fallback, cache headers. | stdlib |
-| `internal/importer` | The one-shot JSON import and its verification report. Deleted after cutover (step 10). `importer` rather than `import` because a Go package cannot be named after a keyword. | `store`, `ids`, `auth` |
+| `internal/importer` | The one-shot import and its verification report: two sources behind one `Source` seam, the Laravel JSON files and the Laravel database read directly. Deleted after cutover (step 10). `importer` rather than `import` because a Go package cannot be named after a keyword. | `store`, `ids`, `auth`, `go-sql-driver/mysql` |
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
 
