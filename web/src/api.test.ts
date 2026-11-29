@@ -24,6 +24,7 @@ import {
   listUsers,
   login,
   logout,
+  lookupBarcode,
   searchItems,
   setUserPassword,
   updateBatch,
@@ -715,5 +716,45 @@ describe('people requests', () => {
       status: 404,
       code: 'not_found',
     });
+  });
+});
+
+
+describe('lookupBarcode', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('requests the encoded code and returns the product fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        status: 'success',
+        name: 'Nutella',
+        description: 'Hazelnut spread',
+        tags: ['spreads'],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(lookupBarcode('3017620422003')).resolves.toEqual({
+      status: 'success',
+      name: 'Nutella',
+      description: 'Hazelnut spread',
+      tags: ['spreads'],
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/barcode/3017620422003',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+
+  it('returns the not-found status as a successful response', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ status: 'not_found' })),
+    );
+
+    await expect(lookupBarcode('00000000')).resolves.toEqual({ status: 'not_found' });
   });
 });

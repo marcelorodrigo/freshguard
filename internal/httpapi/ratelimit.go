@@ -11,6 +11,11 @@ const (
 	apiRequests = 600
 	apiWindow   = time.Minute
 
+	// barcodeRequests and barcodeWindow add a per-account bucket on top, so one
+	// signed-in client cannot exhaust the upstream quota for the household.
+	barcodeRequests = 60
+	barcodeWindow   = time.Minute
+
 	// limiterMaxEntries bounds the memory a limiter can hold when one client
 	// sprays unique keys. The oldest window is evicted when the cap is hit.
 	limiterMaxEntries = 10000

@@ -4,12 +4,16 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import {
+  ApiError,
   createBatch,
   deleteBatch,
   getItem,
   listLocations,
   listTags,
+  lookupBarcode,
   updateBatch,
+  updateItem,
+  type BarcodeLookup,
   type Batch,
   type ItemDetail,
   type Location,
@@ -29,12 +33,22 @@ vi.mock('../api', async () => {
     getItem: vi.fn(),
     listLocations: vi.fn(),
     listTags: vi.fn(),
+    lookupBarcode: vi.fn(),
     updateBatch: vi.fn(),
     updateItem: vi.fn(),
   };
 });
 
 vi.mock('../toast', () => ({ pushToast: vi.fn() }));
+
+vi.mock('../components/BarcodeScanner.vue', () => ({
+  default: {
+    name: 'BarcodeScanner',
+    props: { open: Boolean },
+    emits: ['detected', 'close'],
+    template: '<div v-if="open" data-test="scanner-stub" />',
+  },
+}));
 
 const location: Location = {
   id: 'loc-fridge',
@@ -79,21 +93,26 @@ let current: ItemDetail;
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(): Promise<void> {
+async function mountPath(path: string): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/items', name: 'items', component: { template: '<div />' } },
+      { path: '/items/new', name: 'item-new', component: ItemFormView },
       { path: '/items/:id', name: 'item-edit', component: ItemFormView },
     ],
   });
-  await router.push('/items/item-1');
+  await router.push(path);
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
   wrapper = mount(ItemFormView, { global: { plugins: [router, i18n] } });
   await flushPromises();
+}
+
+async function mountView(): Promise<void> {
+  await mountPath('/items/item-1');
 }
 
 beforeEach(() => {
@@ -393,5 +412,224 @@ describe('ItemFormView batches', () => {
       expires_at: '2026-02-01',
       quantity: 5,
     });
+  });
+});
+
+
+describe('ItemFormView barcode lookup', () => {
+  it('rejects an invalid barcode before calling the API', async () => {
+    await mountView();
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('123');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(lookupBarcode).not.toHaveBeenCalled();
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'warning',
+      title: en.barcode.invalidTitle,
+      body: en.barcode.invalidBody,
+    });
+  });
+
+  it('fills only the empty fields and names them in the toast', async () => {
+    await mountView();
+    vi.mocked(lookupBarcode).mockResolvedValue({
+      status: 'success',
+      name: 'Nutella',
+      description: 'Hazelnut spread',
+      tags: ['spreads', 'breakfasts'],
+    });
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('3017620422003');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(lookupBarcode).toHaveBeenCalledWith('3017620422003');
+    expect((wrapper.find('[data-test="item-name"]').element as HTMLInputElement).value).toBe(
+      'Whole milk',
+    );
+    expect(
+      (wrapper.find('[data-test="item-description"]').element as HTMLTextAreaElement).value,
+    ).toBe('Hazelnut spread');
+    expect(wrapper.text()).toContain('spreads');
+    expect(wrapper.text()).toContain('breakfasts');
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'success',
+      title: en.barcode.loadedTitle,
+      body: 'Populated: description, tags',
+    });
+  });
+
+  it('says the product was found when no field was empty', async () => {
+    current = {
+      ...detail([]),
+      description: 'Milk',
+      tags: ['dairy'],
+    };
+    await mountView();
+    vi.mocked(lookupBarcode).mockResolvedValue({
+      status: 'success',
+      name: 'Nutella',
+      description: 'Hazelnut spread',
+      tags: ['spreads'],
+    });
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('3017620422003');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(
+      (wrapper.find('[data-test="item-description"]').element as HTMLTextAreaElement).value,
+    ).toBe('Milk');
+    expect(wrapper.text()).toContain('dairy');
+    expect(wrapper.text()).not.toContain('spreads');
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'info',
+      title: en.barcode.foundTitle,
+      body: en.barcode.foundBody,
+    });
+  });
+
+  it('shows the not-found toast', async () => {
+    await mountView();
+    vi.mocked(lookupBarcode).mockResolvedValue({ status: 'not_found' });
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('3017620422003');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'warning',
+      title: en.barcode.notFoundTitle,
+      body: en.barcode.notFoundBody,
+    });
+  });
+
+  it('shows the upstream-unavailable toast', async () => {
+    await mountView();
+    vi.mocked(lookupBarcode).mockRejectedValue(
+      new ApiError(502, 'upstream_unavailable', 'down'),
+    );
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('3017620422003');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'error',
+      title: en.barcode.upstreamTitle,
+      body: en.barcode.upstreamBody,
+    });
+  });
+
+  it('skips an empty or unchanged barcode', async () => {
+    current = {
+      ...detail([]),
+      barcode: '3017620422003',
+    };
+    await mountView();
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.trigger('blur');
+    await flushPromises();
+    expect(lookupBarcode).not.toHaveBeenCalled();
+
+    await barcode.setValue('');
+    await barcode.trigger('blur');
+    await flushPromises();
+    expect(lookupBarcode).not.toHaveBeenCalled();
+
+    vi.mocked(lookupBarcode).mockResolvedValue({ status: 'not_found' });
+    await barcode.setValue('3017620422003');
+    await barcode.trigger('blur');
+    await flushPromises();
+    expect(lookupBarcode).toHaveBeenCalledTimes(1);
+
+    await barcode.trigger('blur');
+    await flushPromises();
+    expect(lookupBarcode).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up a code from the scanner and keeps manual entry available', async () => {
+    await mountPath('/items/new');
+    vi.mocked(lookupBarcode).mockResolvedValue({
+      status: 'success',
+      name: 'Nutella',
+    });
+
+    await wrapper.find('[data-test="barcode-scan"]').trigger('click');
+
+    const scanner = wrapper.findComponent({ name: 'BarcodeScanner' });
+    expect(scanner.props('open')).toBe(true);
+    scanner.vm.$emit('detected', '3017620422003');
+    await flushPromises();
+
+    expect((wrapper.find('[data-test="item-barcode"]').element as HTMLInputElement).value).toBe(
+      '3017620422003',
+    );
+    expect(lookupBarcode).toHaveBeenCalledWith('3017620422003');
+    expect((wrapper.find('[data-test="item-name"]').element as HTMLInputElement).value).toBe(
+      'Nutella',
+    );
+    expect(wrapper.find('[data-test="item-barcode"]').exists()).toBe(true);
+    expect(scanner.props('open')).toBe(false);
+  });
+
+  it('treats a saved barcode as unchanged', async () => {
+    await mountView();
+    vi.mocked(updateItem).mockResolvedValue({
+      ...detail([]),
+      barcode: '3017620422003',
+    });
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('3017620422003');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(updateItem).toHaveBeenCalledWith('item-1', expect.objectContaining({
+      barcode: '3017620422003',
+    }));
+
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    expect(lookupBarcode).not.toHaveBeenCalled();
+  });
+
+  it('ignores a response for a barcode the user has already replaced', async () => {
+    await mountView();
+
+    let resolveFirst: (value: BarcodeLookup) => void = () => {};
+    vi.mocked(lookupBarcode)
+      .mockImplementationOnce(
+        () =>
+          new Promise<BarcodeLookup>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ status: 'success', description: 'Second' });
+
+    const barcode = wrapper.find('[data-test="item-barcode"]');
+    await barcode.setValue('11111111');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    await barcode.setValue('22222222');
+    await barcode.trigger('blur');
+    await flushPromises();
+
+    resolveFirst({ status: 'success', description: 'First' });
+    await flushPromises();
+
+    expect(
+      (wrapper.find('[data-test="item-description"]').element as HTMLTextAreaElement).value,
+    ).toBe('Second');
   });
 });

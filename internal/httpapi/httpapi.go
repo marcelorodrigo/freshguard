@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/marcelorodrigo/freshguard/internal/auth"
+	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 	"github.com/marcelorodrigo/freshguard/internal/web"
 )
@@ -40,6 +41,11 @@ const (
 	CodeLastAdmin = "last_admin"
 	// CodeCannotDemoteSelf blocks an administrator taking their own rights away.
 	CodeCannotDemoteSelf = "cannot_demote_self"
+
+	// CodeInvalidBarcode is a barcode that is not 8 to 14 digits.
+	CodeInvalidBarcode = "invalid_barcode"
+	// CodeUpstreamUnavailable is an Open Food Facts failure after retries.
+	CodeUpstreamUnavailable = "upstream_unavailable"
 )
 
 // Options configures the root handler.
@@ -54,6 +60,8 @@ type Options struct {
 	Auth *auth.Service
 	// Inventory is the item and tag service. Required.
 	Inventory *inventory.Service
+	// Barcode is the Open Food Facts client. Required.
+	Barcode *barcode.Client
 	// Now overrides the clock in tests. Nil uses time.Now.
 	Now func() time.Time
 }
@@ -80,28 +88,35 @@ func newServer(opts Options) *server {
 	if opts.Inventory == nil {
 		panic("httpapi: New requires Options.Inventory")
 	}
+	if opts.Barcode == nil {
+		panic("httpapi: New requires Options.Barcode")
+	}
 
 	return &server{
-		version:      opts.Version,
-		logger:       opts.Logger,
-		web:          opts.Web,
-		auth:         opts.Auth,
-		inventory:    opts.Inventory,
-		now:          opts.Now,
-		loginLimiter: newRateLimiter(loginAttempts, loginWindow),
-		apiLimiter:   newRateLimiter(apiRequests, apiWindow),
+		version:        opts.Version,
+		logger:         opts.Logger,
+		web:            opts.Web,
+		auth:           opts.Auth,
+		inventory:      opts.Inventory,
+		barcode:        opts.Barcode,
+		now:            opts.Now,
+		loginLimiter:   newRateLimiter(loginAttempts, loginWindow),
+		apiLimiter:     newRateLimiter(apiRequests, apiWindow),
+		barcodeLimiter: newRateLimiter(barcodeRequests, barcodeWindow),
 	}
 }
 
 type server struct {
-	version      string
-	logger       *slog.Logger
-	web          fs.FS
-	auth         *auth.Service
-	inventory    *inventory.Service
-	now          func() time.Time
-	loginLimiter *rateLimiter
-	apiLimiter   *rateLimiter
+	version        string
+	logger         *slog.Logger
+	web            fs.FS
+	auth           *auth.Service
+	inventory      *inventory.Service
+	barcode        *barcode.Client
+	now            func() time.Time
+	loginLimiter   *rateLimiter
+	apiLimiter     *rateLimiter
+	barcodeLimiter *rateLimiter
 }
 
 // routes registers every endpoint. Keeping it a method lets a test add a probe
@@ -137,6 +152,7 @@ func (s *server) routes() *http.ServeMux {
 	mux.HandleFunc("PATCH /api/v1/locations/{id}", s.authenticated(s.updateLocation))
 	mux.HandleFunc("DELETE /api/v1/locations/{id}", s.authenticated(s.deleteLocation))
 	mux.HandleFunc("GET /api/v1/tags", s.authenticated(s.listTags))
+	mux.HandleFunc("GET /api/v1/barcode/{code}", s.authenticated(s.barcodeLookup))
 
 	mux.HandleFunc("GET /api/v1/users", s.administrator(s.listUsers))
 	mux.HandleFunc("POST /api/v1/users", s.administrator(s.createUser))

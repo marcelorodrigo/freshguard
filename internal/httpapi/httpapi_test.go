@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marcelorodrigo/freshguard/internal/auth"
+	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
@@ -66,7 +67,18 @@ func testHandler(t *testing.T) http.Handler {
 		Web:       testWeb(),
 		Auth:      accounts,
 		Inventory: stock,
+		Barcode:   testBarcodeClient("http://127.0.0.1:1"),
 		Now:       clock.Now,
+	})
+}
+
+// testBarcodeClient points at baseURL; a closed loopback address makes an
+// accidental lookup fail fast instead of reaching the public service.
+func testBarcodeClient(baseURL string) *barcode.Client {
+	return barcode.New(barcode.Options{
+		BaseURL:    baseURL,
+		Logger:     slog.New(slog.DiscardHandler),
+		RetryDelay: time.Millisecond,
 	})
 }
 
@@ -182,6 +194,7 @@ func TestRequestLogUsesTheRoutePattern(t *testing.T) {
 		Web:       testWeb(),
 		Auth:      accounts,
 		Inventory: stock,
+		Barcode:   testBarcodeClient("http://127.0.0.1:1"),
 		Now:       clock.Now,
 	})
 

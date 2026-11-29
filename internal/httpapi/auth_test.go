@@ -36,6 +36,13 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 
+	return newTestEnvWithOFF(t, "http://127.0.0.1:1")
+}
+
+// newTestEnvWithOFF builds the real routes against a specific Fake OFF server.
+func newTestEnvWithOFF(t *testing.T, offBaseURL string) *testEnv {
+	t.Helper()
+
 	clock := &testClock{now: testNow}
 	svc, stock, db := testAuth(t, clock)
 
@@ -45,6 +52,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		Web:       testWeb(),
 		Auth:      svc,
 		Inventory: stock,
+		Barcode:   testBarcodeClient(offBaseURL),
 		Now:       clock.Now,
 	})
 

@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 
-export type ToastLevel = 'success' | 'warning' | 'error';
+export type ToastLevel = 'success' | 'warning' | 'error' | 'info';
 
 export interface Toast {
   id: number;
