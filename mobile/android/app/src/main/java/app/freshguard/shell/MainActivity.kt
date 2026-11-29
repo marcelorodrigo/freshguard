@@ -12,6 +12,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import app.freshguard.shell.databinding.ActivityMainBinding
 import app.freshguard.shell.databinding.ViewSetupBinding
@@ -46,6 +48,18 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         content = ActivityMainBinding.inflate(layoutInflater)
         setContentView(content.root)
+
+        // Edge-to-edge is enforced from API 35: without this the setup screen's
+        // title sits under the status bar, and an open keyboard covers the
+        // Connect button instead of scrolling to it.
+        ViewCompat.setOnApplyWindowInsetsListener(content.content) { view, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            windowInsets
+        }
 
         store = ServerAddressStore(this)
         CookieManager.getInstance().setAcceptCookie(true)
