@@ -1,0 +1,12 @@
+[
+    {
+        "id": 1,
+        "name": "Marcelo",
+        "email": "m@example.com",
+        "is_admin": true,
+        "email_verified_at": "2025-06-01T10:00:00Z",
+        "password_hash": "$2y$12$abcdefghijklmnopqrstuvwxzyabcdefghijklmnopqrstuvwxyz0000",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    }
+]

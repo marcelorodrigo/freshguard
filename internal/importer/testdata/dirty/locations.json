@@ -1,0 +1,47 @@
+[
+    {
+        "id": "0197d1b2-0000-7000-8000-000000000001",
+        "name": "Kitchen",
+        "description": null,
+        "expiration_notify_days": 3,
+        "parent_id": null,
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197d1b2-0000-7000-8000-000000000002",
+        "name": "Pantry",
+        "description": null,
+        "expiration_notify_days": 0,
+        "parent_id": "0197d1b2-0000-7000-8000-000000000001",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197d1b2-0000-7000-8000-000000000003",
+        "name": "Orphan",
+        "description": null,
+        "expiration_notify_days": 0,
+        "parent_id": "0197d1b2-0000-7000-8000-00000000dead",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197d1b2-0000-7000-8000-000000000004",
+        "name": "Loop A",
+        "description": null,
+        "expiration_notify_days": 0,
+        "parent_id": "0197d1b2-0000-7000-8000-000000000005",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    },
+    {
+        "id": "0197d1b2-0000-7000-8000-000000000005",
+        "name": "Loop B",
+        "description": null,
+        "expiration_notify_days": 0,
+        "parent_id": "0197d1b2-0000-7000-8000-000000000004",
+        "created_at": "2025-06-01T10:00:00Z",
+        "updated_at": "2025-06-01T10:00:00Z"
+    }
+]

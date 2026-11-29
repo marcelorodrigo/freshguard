@@ -16,6 +16,7 @@ internal/auth/        users, argon2id, sessions; no net/http           (step 2)
 internal/barcode/     Open Food Facts client                           (step 4)
 internal/httpapi/     routes, middleware, JSON envelope, SPA serving
 internal/web/         go:embed all:dist + SPA fallback
+internal/importer/    one-shot Laravel JSON import + report       (step 8, deleted at step 10)
 web/                  Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/       minimal WebView shell                            (step 6)
 docs/                 the spec set: rewrite, architecture, schema, api, parity, import, deployment

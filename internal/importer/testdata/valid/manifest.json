@@ -1,0 +1,13 @@
+{
+    "format": 1,
+    "app": "freshguard",
+    "app_version": "1.4.0",
+    "exported_at": "2026-01-24T08:27:26Z",
+    "tables": {
+        "users": 2,
+        "locations": 3,
+        "items": 3,
+        "batches": 4,
+        "tags": 2
+    }
+}

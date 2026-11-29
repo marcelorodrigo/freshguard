@@ -85,7 +85,7 @@ bin/freshguard import --dir=/tmp/freshguard-export --dry-run
 FRESHGUARD_DATA_DIR=/srv/freshguard/data bin/freshguard import --dir=/tmp/freshguard-export
 ```
 
-Flags: `--dir` (required), `--dry-run`, `--force`. `--force` is required when the target database already has users; without it the command refuses, so a stray retry cannot seed a live install twice.
+Flags: `--dir` (required), `--dry-run`, `--force`. `--force` is required when the target database already has users, in either mode; without it the command refuses, so a stray retry cannot seed a live install twice. The code lives in `internal/importer` — a package cannot be called `import`, which is a keyword.
 
 ### Phases
 
@@ -102,7 +102,7 @@ Everything happens in one transaction in this order, because of the foreign keys
 9. **Verification**: compute the report below; roll back on `--dry-run`, and roll back on failure.
 10. **Optimize**: `PRAGMA optimize` and `PRAGMA wal_checkpoint(TRUNCATE)`.
 
-All inserts are `INSERT … ON CONFLICT(id) DO UPDATE`, so a failed run can be retried against the same file. Data is never deleted by the importer.
+All inserts are `INSERT … ON CONFLICT DO UPDATE`, so a failed run can be retried against the same file. Tags and item tags are the exception: they resolve by the unique name or pair and leave the existing row alone. Data is never deleted by the importer, and a retry leaves an account's password hash and `must_reset` flag as they are.
 
 ### Repairs
 
@@ -144,6 +144,23 @@ Pantry   (batches)                51        51  ok
 ```
 
 The `quantity` check compares, for every item id present in both sides, the exported `items.quantity` with `SELECT COALESCE(SUM(quantity),0) FROM batches WHERE item_id = ?`. A mismatch means the old observer had drifted, which is exactly the bug the new schema removes — it is reported as `inform`, not `fail`, and listed per item so it can be inspected by hand.
+
+Every count is re-read inside the transaction rather than trusted from the insert loop: `imported` is how many of the exported ids the database now holds, so an insert that silently did nothing shows up as a `fail` and rolls the whole run back.
+
+`exported` is the manifest's count for users, locations, items and batches. The `tags` row is the exception: the old schema kept tags in a JSON column, so the importer counts the distinct strings itself before merging them, and `dropped` is the number the merge removed. The manifest's `tags` count is informational only. `dropped` in the `batches` row is every batch the repairs table below lists, and a location's repaired parent is not a dropped row — the location is still imported.
+
+When the run had to repair anything, a `repairs` block follows the orphan checks and names each case:
+
+```
+repairs                        count
+location parents cleared           3
+batches quantity non-positive      2
+batches missing item               1
+batches missing location           1
+batches unusable date              2
+```
+
+A clean run prints no `repairs` block at all.
 
 ## Cutover runbook
 
