@@ -1,13 +1,23 @@
+# release-please only renders its dependency section for a commit whose type is
+# literally `deps`, while Dependabot's default `chore(deps)` carries type
+# `chore` — so a bump would stay hidden and never cut a release. Every ecosystem
+# below therefore writes `deps:`; npm also sets `prefix-development` so a
+# dev-dependency bump does not fall back to `chore`. The type allowlist itself
+# lives in `.github/workflows/pr-title.yml`.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "deps"
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "deps"
     groups:
       go-dependencies:
         patterns: ["*"]
@@ -16,6 +26,9 @@ updates:
     directory: "/web"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps"
     groups:
       web-dependencies:
         patterns: ["*"]
@@ -32,11 +45,15 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "deps"
   # The Android shell's version catalog: AGP, Kotlin and AndroidX.
   - package-ecosystem: "gradle"
     directory: "/mobile/android"
     schedule:
       interval: "weekly"
+    commit-message:
+      prefix: "deps"
     groups:
       android-dependencies:
         patterns: ["*"]
