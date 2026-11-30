@@ -72,11 +72,13 @@ A release build checks out the tagged tree rather than the default branch, so th
 
 release-please runs on `RELEASE_PLEASE_TOKEN`, a fine-grained personal access token with Contents, Pull requests and Issues read/write, rather than on the default `GITHUB_TOKEN`. A personal access token authors the pull request as a real actor; one authored by `GITHUB_TOKEN` triggers no `pull_request` workflows, so the required `make check` never runs and, with no bypass actor on a protected branch, that pull request can never merge.
 
-The token expires, and when it does the release pull request simply stops appearing: no error, no failing workflow, just a queue that never fills. A release pull request that fails to show up is that symptom, and minting a new token with its date written below is the cure.
+The token is minted with no expiration. That trades an annual chore for a standing credential, which is the smaller risk here: it is fine-grained, scoped to this one repository and revoked in a click, whereas a rotation that fails to happen takes the release pipeline with it. The failure mode survives the change in shape — revoke the token, delete the secret or drop a permission and release-please stops opening pull requests with no error, no failing workflow, just a queue that never fills. A release pull request that fails to show up is that symptom; minting a new token with `scripts/renew-release-token.sh` is the cure.
+
+`scripts/renew-release-token.sh` performs that minting: it opens the token page, proves the pasted token against the API (a repository read that reports `permissions.push` is what `Contents: read/write` looks like from outside), stores it as the secret, records it in the table below, and diffs branch protection before and after to show it untouched. Re-running it is the renewal.
 
 | Token | Scope | Expires |
 | --- | --- | --- |
-| `RELEASE_PLEASE_TOKEN` | `marcelorodrigo/freshguard`: Contents, Pull requests, Issues — read/write | recorded here when it is minted |
+| `RELEASE_PLEASE_TOKEN` | `marcelorodrigo/freshguard`: Contents, Pull requests, Issues — read/write | none — minted 2026-11-30 |
 
 ## Android is a separate train
 
