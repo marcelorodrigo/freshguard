@@ -2,7 +2,7 @@
 
 FreshGuard is one Go binary that serves a JSON API and an embedded Vue SPA, backed by one SQLite file. The binary, the database file and one container are the whole system.
 
-`docs/REWRITE.md` is the contract: goals, the decision log, the freeze list and the record of the port. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `PARITY.md` and `DEPLOYMENT.md` are its appendices.
+`docs/REWRITE.md` is the contract: goals, the decision log, the freeze list and the record of the port. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `PARITY.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
 
 The repository was a Laravel app until the Go rewrite; the PHP tree is gone. Use the vocabulary the docs pin: `Item`, `Batch`, `Location`, `consume`, `expiry`, `Quick Consume`, `tiered search`.
 
@@ -20,7 +20,7 @@ internal/httpapi/    routes, middleware, JSON envelope, SPA serving
 internal/web/        go:embed all:dist + SPA fallback
 web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/      minimal WebView shell (Kotlin, separate Gradle build)
-docs/                the spec set: rewrite, architecture, schema, api, parity, import, deployment
+docs/                the spec set: rewrite, architecture, schema, api, parity, import, deployment, releases
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. Update `docs/architecture.md` when adding a package.
@@ -80,6 +80,8 @@ Run `make check` before every commit, and the shipping gate (`make budgets`, `ma
 Conventional commits, scoped by area when it helps (`feat(auth): …`); the types that are allowed are the ones `.github/workflows/pr-title.yml` gates, and a dependency bump is one of them, `deps:`, because release-please only renders its dependency section for that literal type — which is why Dependabot no longer writes `chore(deps)`. Keep commits small and green; prefer a new commit over amending a published one.
 
 Work each ticket on `feat/<issue>-<slug>` from `master`; commit there, push, and open the PR. `master` takes merged PRs only. Never commit `.env`, `data/`, `bin/` or a built `internal/web/dist`.
+
+release-please owns the version, `CHANGELOG.md` and the tag. Do not run `git tag`, do not hand-edit the changelog, and do not add a second release path: a release is a merge of the bot's `chore(release): X.Y.Z` pull request. `docs/releases.md` is the release contract, and the place a renewed `RELEASE_PLEASE_TOKEN`'s expiry date goes.
 
 ## Definition of done
 

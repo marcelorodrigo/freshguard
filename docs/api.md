@@ -115,7 +115,7 @@ Anything else under `/api/*` is `404 not_found` as JSON; anything else is the SP
 ### `GET /api/v1/health`
 
 ```json
-{"status":"ok","version":"1.0.0","setup_required":true,"time":"2026-01-24T08:27:26Z"}
+{"status":"ok","version":"v0.0.1","setup_required":true,"time":"2026-01-24T08:27:26Z"}
 ```
 
 Never authenticated and never rate-limited. Reads only the user count. `setup_required` is true while there are no accounts.

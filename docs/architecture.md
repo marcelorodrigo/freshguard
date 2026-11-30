@@ -102,7 +102,7 @@ Compression is left to the reverse proxy; if a deployment has none, add gzip in 
 
 - Base images are pinned by tag **and** digest: the tag stays readable and bot-bumpable, the digest is what runs.
 - The build stage pins `GOTOOLCHAIN=local`, so an image digest older than `go.mod` fails the build loudly instead of downloading a second compiler and voiding the pin.
-- `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label.
+- `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label. A published release passes its tag verbatim (`v0.0.1`) and a branch build the short commit SHA, so the binary, `/api/v1/health` and the image label all name the same thing; `docs/releases.md` owns which build gets which.
 - The probe is `/freshguard healthcheck`, not `curl`: there is no curl in a distroless image.
 - `docker-compose.yml` is one service with the named volume `freshguard-data` at `/data`. It carries `build:` so a checkout starts without a registry, and takes `FRESHGUARD_IMAGE` to run the published image instead.
 - `make image-size` measures the image against the same 30 MB budget as the binary; `govulncheck` and `pnpm audit --prod` run beside it, so an advisory fails CI.
@@ -141,7 +141,7 @@ Prerequisites: Go 1.27+, Node 26+, pnpm 12+. Go alone builds and runs the server
 | --- | --- |
 | `make dev` | `vite` on :5174 proxying `/api` to `go run ./cmd/freshguard` on :8080 (`FRESHGUARD_DATA_DIR=./data-dev`). |
 | `make web` | `cd web && pnpm install --frozen-lockfile && pnpm run build` → `internal/web/dist`. |
-| `make server` | `make web`, then `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe …)" -o bin/freshguard ./cmd/freshguard`. The SPA is embedded, so the binary is only built after the frontend is. |
+| `make server` | `make web`, then `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe …)" -o bin/freshguard ./cmd/freshguard`. The SPA is embedded, so the binary is only built after the frontend is. That `git describe` is a local build's version: CI stamps a release from its tag and a branch build from its short SHA. |
 | `make test` | `go test ./...` and `cd web && pnpm run test`. |
 | `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, `vite build`, then one `go test`/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
 | `make cover` | The test pass inside `make check`: `go test -count=1 -covermode=atomic -coverprofile=coverage.out` and `pnpm run test:coverage`. |
@@ -150,7 +150,7 @@ Prerequisites: Go 1.27+, Node 26+, pnpm 12+. Go alone builds and runs the server
 | `make cold` | Time the first response on a fresh data dir. Fails above 200 ms. |
 | `make budgets` | `size`, `rss` and `cold`: the numbers CI enforces. |
 | `make audit` | `govulncheck` over the Go module graph and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
-| `make image` | `docker build` the multi-stage, distroless, non-root image tagged `freshguard:$(git describe)`. |
+| `make image` | `docker build` the multi-stage, distroless, non-root image tagged `freshguard:$(git describe)` — the local tag; CI replaces both through `--build-arg VERSION` and the release tag. |
 | `make image-size` | Build the image and fail above 30 MB — the acceptance artefact is the image, not the bare binary. |
 
 No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the whole dev loop, and Docker is packaging only.
