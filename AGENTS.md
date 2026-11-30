@@ -77,7 +77,7 @@ Run `make check` before every commit, and the shipping gate (`make budgets`, `ma
 
 ## Git
 
-Conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`), scoped by area when it helps (`feat(auth): …`). Keep commits small and green; prefer a new commit over amending a published one.
+Conventional commits, scoped by area when it helps (`feat(auth): …`); the types that are allowed are the ones `.github/workflows/pr-title.yml` gates, and a dependency bump is one of them, `deps:`, because release-please only renders its dependency section for that literal type — which is why Dependabot no longer writes `chore(deps)`. Keep commits small and green; prefer a new commit over amending a published one.
 
 Work each ticket on `feat/<issue>-<slug>` from `master`; commit there, push, and open the PR. `master` takes merged PRs only. Never commit `.env`, `data/`, `bin/` or a built `internal/web/dist`.
 
