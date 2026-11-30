@@ -1,6 +1,6 @@
 ---
-title: The Go/SQLite rewrite
-summary: "Goals, the full decision log, what v1 contains, what is deliberately frozen, and the record of the port from Laravel to Go."
+title: Decisions and scope
+summary: "What is in scope and frozen out of it, why the app differs from the panel it replaced, the full decision log with its rationale, and the budgets CI enforces."
 audience: developer
 section: Rewrite
 specs: []
@@ -8,13 +8,13 @@ screens: []
 order: 10
 ---
 
-# The Go/SQLite rewrite
+# Decisions and scope
 
-FreshGuard moves from Laravel 13 + Filament 5 + MariaDB + DDEV to one Go binary with SQLite and a Vue SPA embedded in it. The model is [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) — the same architecture at roughly one fortieth of the size.
+FreshGuard is one Go binary with SQLite and a Vue SPA embedded in it, moved off Laravel 13 + Filament 5 + MariaDB + DDEV. The model is [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) — the same architecture at roughly one fortieth of the size. The port is finished; `import.md` records the data move and `releases.md` records how it ships from here.
 
-This document is the contract for the port: the goals, every decision with its rationale, what v1 ships, what is frozen, and the plan the work followed. `architecture.md`, `schema.md`, `api.md`, `PARITY.md`, `import.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
+This file is the contract for what the code is allowed to be: what is frozen out, why a user-visible behaviour differs from the panel it replaced, every decision with its rationale, and the budgets the build enforces. `architecture.md`, `schema.md`, `api.md`, `import.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
 
-## Why
+## Budgets
 
 | Goal | Target | Measured by |
 | --- | --- | --- |
@@ -26,13 +26,6 @@ This document is the contract for the port: the goals, every decision with its r
 | Android app | installable shell that loads your own server | debug APK artifact in CI |
 | Agent-friendly stack | Go + TypeScript + Kotlin, conventions written down | `make check` is the only gate |
 
-## What v1 is
-
-- A **server-authoritative REST** application. No sync model, no offline cache, no IndexedDB, no service worker, no conflict resolution. The client is online or it waits.
-- **One household**, several accounts. First run creates the admin; the admin creates the rest. Sessions live in a cookie. There is no SMTP anywhere in the system.
-- The same **screens** as the Filament panel (see `PARITY.md`) plus a first-run setup screen, with the same labels, validation, debounce and ordering. `PARITY.md` is the checklist that proves it.
-- A **minimal Android shell** (setup screen + WebView + back handling). No bridge, no notifications — those are v2.
-
 ## Freeze list
 
 Not in v1, and not in scope by accident:
@@ -41,28 +34,35 @@ Not in v1, and not in scope by accident:
 - Import/export in the UI.
 - Shopping lists, recipes, meal plans, photos of items, expiry prediction.
 - A batch search page; batches are only visible inside their item.
-- Notifications of any kind, including the expiry reminders the README promises (v2).
-- API tokens (v2, when the Android scheduler needs one).
+- Notifications of any kind, including the expiry reminders the README promises (#556).
+- API tokens (#556: the Android scheduler is what needs one).
 - Widgets, biometric unlock, share-sheet receivers, geofences, microphone, haptics (OpenTodo has them; FreshGuard has no feature that needs them).
 - Dark mode toggle beyond what the UI needs to render.
 - GraphQL, gRPC, MCP, OpenAPI UI, backups UI, multi-tenancy.
 
-Anything not in `PARITY.md` and not listed as an explicit deviation below is out of scope for v1.
+Anything in neither the appendix documents nor the deviation table below is out of scope until it is written down as a decision.
 
-## Deviations from today
+## Deviations
 
-Deliberate differences a user can see. Each one exists because a decision removed a dependency:
+Deliberate differences a user can see, relative to the Laravel + Filament panel this replaced. They are not bugs: where one is a detail nobody built rather than a choice, it says so.
 
 | Change | Reason |
 | --- | --- |
-| No open registration. Setup works only while there are zero users; afterwards only an admin creates accounts. | Removes the `FRESHGUARD_REGISTRATIONS_ENABLED` flag and its failure modes. |
-| Email verification, email-change verification and password-reset mail are gone. The "Verified" column and "Email Verified At" field are dropped. | No SMTP in the system. A feature that cannot send mail is a lie. |
-| Password reset is `freshguard user password <email>` (single-use link printed to stdout) or an admin setting a temporary password. | Replaces mail without adding a mail server. |
-| "Remember me" is gone; every session slides for 30 days. | One behaviour, no flag nobody understands. |
+| No open registration after setup, no email verification, no email-change verification, no password-reset mail, and no **Verified** column or field. | There is no SMTP in the system, and setup works only while there are zero users; that removes `FRESHGUARD_REGISTRATIONS_ENABLED` and its failure modes. |
+| No "remember me"; every session slides for `FRESHGUARD_SESSION_TTL`, which defaults to 30 days. | One behaviour, no flag nobody understands — and the lifetime stays a deployment setting rather than a per-login one. |
+| No "forgot password" link; recovery is `freshguard user password <email>` (single-use link printed to stdout) or an admin-set temporary password. | Replaces mail without adding a mail server. |
 | Tag suggestions are ordered by usage, not by the recency of the 50 most recently updated items. | Falls out of normalized tags; keeps the same 50-entry cap. |
-| Choosing a location's parent rejects cycles (self, child, deeper descendant). | The old form let a location become its own grandchild. |
-| The barcode camera uses `vue-qrcode-reader`, not `html5-qrcode`. | `html5-qrcode` has had no release since April 2023. |
-| Locale switcher (English, Português do Brasil) in the profile menu. | The app now ships two locales. |
+| Choosing a location's parent rejects cycles: self, child, deeper descendant. | The old form let a location become its own grandchild. |
+| The barcode camera is `vue-qrcode-reader`, not `html5-qrcode`; the modal, the button and the prefill rules are unchanged. | `html5-qrcode` has had no release since April 2023. |
+| The profile screen carries a locale switcher (English, Português do Brasil), and a `must_reset` user sees the change-password form before any screen except the profile. | The app now ships two locales. |
+| Filament's generic modal wording ("Are you sure you want to delete…") is reproduced in spirit, not verbatim. | Per-screen copy beats one string serving ten screens. |
+| Users bulk delete does not exist: `api.md` deletes one account at a time, so the self and last-admin rules are evaluated against a single row. Items and locations keep their atomic bulk delete. | One delete path per invariant beats a batch form the rules have to special-case. |
+| Sign-in and setup land on `/items`, not the dashboard; a deep link still wins, and the 404 fallback also points at `/items`. | The items list is the screen the household opens, and the dashboard is empty most days. |
+| The batches table inside the item edit screen has no search box and no sortable headers; rows stay ordered by expiration ascending. | Filament's relation manager had both; one item's batches is a short table by construction. |
+| Batch row actions are labelled buttons, not icon buttons; the test hooks and the confirmation dialog are unaffected. | No icon set is installed, and a label needs no tooltip. |
+| The batch **Location** field is a native `<select>`, not a searchable one; every location is offered and there is no type-to-filter. | No combobox exists in the tree, and a household's location tree is small. |
+| `prefers-reduced-motion` is ignored: the drawer transition, the modal and the toast fade keep animating. | Not a choice — an unbuilt detail. The media query is a small job when someone asks. |
+| A session that expires mid-use surfaces the failed request's error instead of redirecting to `/login`; the copy exists as `errors.unauthorized`, and signing in again recovers. | Every 401 surfaces the same toast; the redirect is not built. |
 
 ## Decision log
 
@@ -95,47 +95,3 @@ Deliberate differences a user can see. Each one exists because a decision remove
 | D25 | The runtime image is `distroless/static-debian13:nonroot`, pinned by tag **and** digest; the probe is `freshguard healthcheck`; `make server` builds the SPA first; the audit gate is `govulncheck` plus `pnpm audit --prod --audit-level moderate`. | The binary is the whole app, so the image needs no shell, no package manager and no curl; a digest makes the base immutable while the tag keeps it bot-bumpable; auditing only production dependencies keeps a dev-only advisory from blocking a release while still failing on what ships. | An alpine image with a shell for the probe; `latest` tags; auditing every dependency including the test harness. |
 | D26 | The `go` directive is the security floor: `make audit` runs on exactly the toolchain it names. A standard-library advisory is answered by raising that patch and refreshing the `GO_IMAGE` digest — never by muting the gate. | The server is `net/http`, so stdlib findings are real attack surface; pinning the patch makes local, CI and the release image agree on the compiler that produced the binary. | CI tracking `stable` (drifting, non-reproducible); ignoring stdlib advisories. |
 | D27 | release-please owns the version, the changelog and the tag: Conventional Commit types on `master` decide the bump, the bot opens `chore(release): X.Y.Z`, a human merges it, and the release event builds the image from that tag. | The number, the notes and the artefact have to come from one decision; hand-tagging drifts from what shipped, and a `GITHUB_TOKEN` pull request triggers no checks, so on a protected branch it could never merge. | Hand-tagged releases; `semantic-release`; a hand-written `CHANGELOG.md`; tagging from CI on every merge. |
-
-## v2: expiry reminders
-
-The whole mechanism, in one place, so v1 can ignore it:
-
-1. Schema: `locations.last_reminder_sent_at` (nullable RFC3339) in a new migration.
-2. `internal/jobs` ported from OpenTodo (`Job{Name,Next,Run,Check}` + `Runner`, 30 s check interval, no overlapping runs).
-3. `internal/notify`: one digest message per day to the configured ntfy/Gotify URL, plus the shared `Reminders()` query (batches due within `expiration_notify_days` of each location, grouped by location, quantity > 0).
-4. `GET /api/v1/reminders` returning the next 8 days for the shell.
-5. Android bridge v1: origin-restricted `window.freshguardShell` via `WebViewCompat.addWebMessageListener` + `addDocumentStartJavaScript`, capability list `['reminders']`, `scheduleReminders` hand-over on every app open, plus a daily WorkManager refresh with a `read` token so the horizon extends without push.
-6. `api_tokens` table and the tokens UI in the profile.
-7. APK signing and reproducible builds.
-
-Candidates that stay out until someone asks: home-screen widget of expiring items, biometric unlock, share-sheet capture.
-
-## Execution plan
-
-Each step ends with `make check` green and a conventional commit.
-
-| Step | Deliverable | Exit criterion |
-| --- | --- | --- |
-| 0 | `rewrite/go-sqlite` with this plan as its first commit, rewritten `AGENTS.md` (Go/Vue/Kotlin), `go.mod`, `Makefile`, `cmd/freshguard` skeleton, `internal/web/dist/.gitkeep` | `make check` passes on an empty server; `freshguard serve` answers `GET /api/v1/health`. |
-| 1 | `internal/store`: `Open`, embedded migrations `0001_init.sql`, writer/reader pools, `PRAGMA optimize` | Fresh DB migrates twice without error; `user_version` matches the file count. |
-| 2 | `internal/auth` + `internal/httpapi/auth.go`: setup, login, logout, `GET/PATCH /me`, password change, `freshguard user create\|password` | httptest suite covers setup-once, cookie lifetime, origin rejection, must-reset flow, last-admin rules. |
-| 3 | `internal/inventory` + `httpapi`: items, batches, locations, tags, search, dashboard | Ported table tests for search tiers, consume, atomic bulk delete, cycle rejection; all green. |
-| 4 | `internal/barcode`: OFF client with the same validation, caching, retries, timeouts and error classes | Fake-OFF httptest covers success/not-found/invalid/upstream/timeout/cache. |
-| 5 | `web/`: shell, i18n, API client, seven screens, barcode component | Every `PARITY.md` box ticked; `pnpm run type-check && pnpm run lint && pnpm run test` green. |
-| 6 | `mobile/android`: setup screen, WebView, back handling, CI debug APK | APK installs, loads a LAN/HTTPS server, survives rotation and back. |
-| 7 | CI, multi-stage Dockerfile, compose, README, deployment docs | Image ≤ 30 MB; `make size`, `make rss`, `make cold` meet the targets. |
-| 8 | The one-shot data move, recorded in `import.md` | The dry run against the production export reported zero mismatches. |
-| 9 | Cutover | Production runs the Go binary for seven days. |
-| 10 | Deletion PR | Laravel tree, DDEV config and PHP workflows are gone. |
-
-## Cutover
-
-The transfer is recorded in `import.md`. The Laravel app went into maintenance mode on the host, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the old container stayed stopped but deployable while the new install ran untouched. The port itself is untagged: the `0.0.1` and `v1.0.0` originally planned here were never pushed, and the numbering restarts under release-please at `v0.0.1` (`releases.md`).
-
-## Risks
-
-| Risk | Mitigation |
-| --- | --- |
-| Camera scanning behaves differently inside Android WebView | `vue-qrcode-reader` behind one component; manual entry always available; native ML Kit bridge is a drop-in later. |
-| Open Food Facts changes its API or rate limits | One client behind an interface, a fake server in tests, and 502 `upstream_unavailable` as the only failure the UI sees. |
-| AGPL and a future hosted offering | Deliberate: if FreshGuard is ever offered as a service, its source must be available. |

@@ -2,7 +2,7 @@
 
 FreshGuard is one Go binary that serves a JSON API and an embedded Vue SPA, backed by one SQLite file. The binary, the database file and one container are the whole system.
 
-`docs/REWRITE.md` is the contract: goals, the decision log, the freeze list and the record of the port. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `PARITY.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
+`docs/REWRITE.md` is the contract: scope and the freeze list, the known deviations, the decision log and the budgets. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
 
 The repository was a Laravel app until the Go rewrite; the PHP tree is gone. Use the vocabulary the docs pin: `Item`, `Batch`, `Location`, `consume`, `expiry`, `Quick Consume`, `tiered search`.
 
@@ -20,7 +20,7 @@ internal/httpapi/    routes, middleware, JSON envelope, SPA serving
 internal/web/        go:embed all:dist + SPA fallback
 web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/      minimal WebView shell (Kotlin, separate Gradle build)
-docs/                the spec set: rewrite, architecture, schema, api, parity, import, deployment, releases
+docs/                the spec set: rewrite, architecture, schema, api, import, deployment, releases
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. Update `docs/architecture.md` when adding a package.
@@ -86,7 +86,7 @@ release-please owns the version, `CHANGELOG.md` and the tag. Do not run `git tag
 ## Definition of done
 
 1. The behaviour has a test that fails without the change, and `make check` is green.
-2. New or changed endpoints, screens or schema appear in `docs/api.md`, `docs/PARITY.md` or `docs/schema.md`.
+2. New or changed endpoints, screens or schema appear in `docs/api.md` or `docs/schema.md`, a new screen also in `README.md`'s table, and a user-visible behaviour that differs from the panel this replaced in `docs/REWRITE.md`'s deviations.
 3. Nothing from the freeze list in `docs/REWRITE.md` slipped in.
 4. Touching the build or runtime dependencies means `make size`, `make rss` and `make cold` still pass.
 

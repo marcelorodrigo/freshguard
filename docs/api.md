@@ -304,7 +304,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 | Not 8–14 digits | `422 {"error":{"code":"invalid_barcode","message":"…"}}` |
 | OFF unreachable or 5xx | `502 {"error":{"code":"upstream_unavailable","message":"…"}}` |
 
-The mapping to UI toasts is in `PARITY.md`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour; the upstream gets at most three attempts on connection or server errors, with a 5 s budget per attempt.
+The SPA maps `error.code` to a toast through the `errors` block in `web/src/locales/en.ts`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour; the upstream gets at most three attempts on connection or server errors, with a 5 s budget per attempt.
 
 ## Error codes
 
