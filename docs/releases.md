@@ -72,11 +72,11 @@ A release build checks out the tagged tree rather than the default branch, so th
 
 release-please runs on `RELEASE_PLEASE_TOKEN`, a fine-grained personal access token with Contents, Pull requests and Issues read/write, rather than on the default `GITHUB_TOKEN`. A personal access token authors the pull request as a real actor; one authored by `GITHUB_TOKEN` triggers no `pull_request` workflows, so the required `make check` never runs and, with no bypass actor on a protected branch, that pull request can never merge.
 
-The token expires, and when it does the release pull request simply stops appearing: no error, no failing workflow, just a queue that never fills. A release pull request that fails to show up is that symptom, and minting a new token with its date written below is the cure.
+The token has no expiration: minting it is a one-time step, not a rotation, so there is no date to diary and nothing to renew on schedule. The failure an expiry would have announced is still silent if the token is ever revoked, deleted or stripped of a permission — no error, no failing workflow, just a queue that never fills — and a release pull request that fails to show up is that symptom.
 
 | Token | Scope | Expires |
 | --- | --- | --- |
-| `RELEASE_PLEASE_TOKEN` | `marcelorodrigo/freshguard`: Contents, Pull requests, Issues — read/write | recorded here when it is minted |
+| `RELEASE_PLEASE_TOKEN` | `marcelorodrigo/freshguard`: Contents, Pull requests, Issues — read/write | none — minted 2026-11-30 |
 
 ## Android is a separate train
 
