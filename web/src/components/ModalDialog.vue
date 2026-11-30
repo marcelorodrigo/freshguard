@@ -70,7 +70,7 @@ watch(() => props.open, sync);
   <dialog
     ref="dialog"
     :class="[
-      'flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40',
+      'open:flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40',
       transition
         ? 'scale-95 opacity-0 transition-[opacity,scale,display,overlay] transition-discrete duration-200 ease-out open:scale-100 open:opacity-100 starting:open:scale-95 starting:open:opacity-0 backdrop:opacity-0 backdrop:transition-opacity open:backdrop:opacity-100 starting:open:backdrop:opacity-0'
         : '',
@@ -106,7 +106,7 @@ watch(() => props.open, sync);
 
     <footer
       v-if="$slots.footer"
-      class="shrink-0"
+      class="shrink-0 px-6 pb-6"
     >
       <slot name="footer" />
     </footer>
