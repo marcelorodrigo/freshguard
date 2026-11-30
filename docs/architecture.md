@@ -166,7 +166,7 @@ No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the
 | `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, error envelope, SPA fallback. |
 | `web/` | Vitest + Vue Test Utils | API client, error-to-message mapping, locale detection, screen states. Locale key parity is a `vue-tsc` failure, not a test. |
 
-No browser E2E in v1. The manual walkthrough is the `PARITY.md` checklist, executed once per release.
+No browser E2E in v1. The port's screen-by-screen walkthrough ran once, at `v0.0.1`; what guards a release now is the smoke test in `docker.yml` — the image boots, the probe answers, the SPA is served, the binary reports its tag, state survives a restart.
 
 ## Measuring the acceptance numbers
 

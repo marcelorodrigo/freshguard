@@ -42,8 +42,6 @@ Nothing needs to be installed on the host: the image contains the binary and not
 | Members | Administrators create accounts and set temporary passwords. |
 | Profile | Name, email, password, language. |
 
-The full screen-by-screen checklist is [docs/PARITY.md](docs/PARITY.md).
-
 ## Configuration
 
 Every variable is optional. The ones worth setting in production:
@@ -112,11 +110,10 @@ web/               Vue 3.5 + Vite + Tailwind 4 SPA
 
 | Document | Covers |
 | --- | --- |
-| [docs/REWRITE.md](docs/REWRITE.md) | The contract: goals, decision log, scope, freeze list, execution plan. |
+| [docs/REWRITE.md](docs/REWRITE.md) | The contract: scope, freeze list, known deviations, decision log, budgets. |
 | [docs/architecture.md](docs/architecture.md) | Packages, request flow, SQLite concurrency, auth, the dev loop. |
 | [docs/schema.md](docs/schema.md) | DDL, invariants, the queries that replace stored columns. |
 | [docs/api.md](docs/api.md) | The v1 REST surface and error codes. |
-| [docs/PARITY.md](docs/PARITY.md) | Screen-by-screen parity checklist. |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, first run, backup, upgrade, configuration. |
 | [docs/releases.md](docs/releases.md) | What bumps the version, how a release is cut, what the tag stamps. |
 
