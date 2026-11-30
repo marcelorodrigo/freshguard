@@ -49,7 +49,7 @@ Deliberate differences a user can see, relative to the Laravel + Filament panel 
 | Change | Reason |
 | --- | --- |
 | No open registration after setup, no email verification, no email-change verification, no password-reset mail, and no **Verified** column or field. | There is no SMTP in the system, and setup works only while there are zero users; that removes `FRESHGUARD_REGISTRATIONS_ENABLED` and its failure modes. |
-| No "remember me"; every session slides for 30 days. | One behaviour, no flag nobody understands. |
+| No "remember me"; every session slides for `FRESHGUARD_SESSION_TTL`, which defaults to 30 days. | One behaviour, no flag nobody understands — and the lifetime stays a deployment setting rather than a per-login one. |
 | No "forgot password" link; recovery is `freshguard user password <email>` (single-use link printed to stdout) or an admin-set temporary password. | Replaces mail without adding a mail server. |
 | Tag suggestions are ordered by usage, not by the recency of the 50 most recently updated items. | Falls out of normalized tags; keeps the same 50-entry cap. |
 | Choosing a location's parent rejects cycles: self, child, deeper descendant. | The old form let a location become its own grandchild. |

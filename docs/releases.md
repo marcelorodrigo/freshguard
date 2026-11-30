@@ -12,7 +12,7 @@ order: 80
 
 release-please owns the version number. Nothing is tagged by hand: the Conventional Commit types that land on `master` decide the bump, a bot writes `CHANGELOG.md`, and a tag exists only when a human merges the pull request the bot opened. One owner for the decision and the artefact is the whole policy — a second route to a release is how a changelog starts disagreeing with the tags.
 
-This is a contract, not a snapshot of `master`: the two files it lives in are `release-please-config.json` and `.github/workflows/release-please.yml`, and none of it is proven until `v0.0.1` exists.
+This is a contract, not a snapshot of `master`: the two files it lives in are `release-please-config.json` and `.github/workflows/release-please.yml`, neither of which exists until the adoption commit that introduces them, and none of it is proven until `v0.0.1` exists.
 
 `.github/workflows/pr-title.yml` checks the type on the input side and labels the pull request with the release it implies. It is advisory rather than a required check, so a title outside Conventional Commits still merges — it just never reaches the changelog. Squash-merging is why that input gate is sufficient: only the pull request title survives onto `master`, so the branch's own commit messages cannot contradict it.
 
@@ -55,7 +55,7 @@ A version is only worth having if nothing edits it on the way in, so the release
 | `master` push | short commit SHA | `latest`, when the change touched what the image contains |
 | Pull request | short commit SHA | none — built and smoke-tested, never pushed |
 | `workflow_dispatch` | the `tag` input | that input |
-| `make image` locally | `git describe --tags --always --dirty`, or `dev` in a clone with no tags | `freshguard:<that>`, to the local daemon |
+| `make image` locally | `git describe --tags --always --dirty` — the tag if the clone has one, otherwise the short commit, and `dev` only when `git describe` fails outright | `freshguard:<that>`, to the local daemon |
 
 A release build checks out the tagged tree rather than the default branch, so the image is the commit the tag names and not whatever `master` has become since. Branch and pull-request builds keep the short SHA, which is what makes `latest` identify its commit.
 
