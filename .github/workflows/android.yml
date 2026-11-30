@@ -8,11 +8,21 @@ name: Android
 # image: the image ships a toolchain at $ANDROID_HOME but leaves `sdkmanager`
 # off PATH, and relying on that layout made the job fail on the first run.
 
+# Only the Gradle tree and the target it is invoked through can turn this job
+# red. Not a required check, so a skipped run is a skipped run.
 on:
   pull_request:
+    paths:
+      - 'mobile/android/**'
+      - 'Makefile'
+      - '.github/workflows/android.yml'
   push:
     branches:
       - master
+    paths:
+      - 'mobile/android/**'
+      - 'Makefile'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
 
 permissions:
