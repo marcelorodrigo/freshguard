@@ -72,9 +72,7 @@ A release build checks out the tagged tree rather than the default branch, so th
 
 release-please runs on `RELEASE_PLEASE_TOKEN`, a fine-grained personal access token with Contents, Pull requests and Issues read/write, rather than on the default `GITHUB_TOKEN`. A personal access token authors the pull request as a real actor; one authored by `GITHUB_TOKEN` triggers no `pull_request` workflows, so the required `make check` never runs and, with no bypass actor on a protected branch, that pull request can never merge.
 
-The token is minted with no expiration. That trades an annual chore for a standing credential, which is the smaller risk here: it is fine-grained, scoped to this one repository and revoked in a click, whereas a rotation that fails to happen takes the release pipeline with it. The failure mode survives the change in shape — revoke the token, delete the secret or drop a permission and release-please stops opening pull requests with no error, no failing workflow, just a queue that never fills. A release pull request that fails to show up is that symptom; minting a new token with `scripts/renew-release-token.sh` is the cure.
-
-`scripts/renew-release-token.sh` performs that minting: it opens the token page, proves the pasted token against the API (a repository read that reports `permissions.push` is what `Contents: read/write` looks like from outside), stores it as the secret, records it in the table below, and diffs branch protection before and after to show it untouched. Re-running it is the renewal.
+The token has no expiration: minting it is a one-time step, not a rotation, so there is no date to diary and nothing to renew on schedule. The failure an expiry would have announced is still silent if the token is ever revoked, deleted or stripped of a permission — no error, no failing workflow, just a queue that never fills — and a release pull request that fails to show up is that symptom.
 
 | Token | Scope | Expires |
 | --- | --- | --- |
