@@ -49,34 +49,15 @@ describe('ModalDialog', () => {
     expect(wrapper.get('[data-test="footer"]').text()).toBe('Ok');
   });
 
-  it('asks the owner to close on escape', async () => {
+  it.each([
+    { signal: 'an escape keydown', event: 'keydown', options: { key: 'Escape' } },
+    { signal: 'a cancel event', event: 'cancel', options: undefined },
+    { signal: 'a backdrop click', event: 'click', options: undefined },
+    { signal: 'a native close', event: 'close', options: undefined },
+  ])('asks the owner to close on $signal', async ({ event, options }) => {
     const wrapper = mountDialog({ open: true });
 
-    await shell(wrapper).trigger('keydown', { key: 'Escape' });
-
-    expect(wrapper.emitted('close')).toHaveLength(1);
-  });
-
-  it('asks the owner to close on a cancel event', async () => {
-    const wrapper = mountDialog({ open: true });
-
-    await shell(wrapper).trigger('cancel');
-
-    expect(wrapper.emitted('close')).toHaveLength(1);
-  });
-
-  it('asks the owner to close on a backdrop click', async () => {
-    const wrapper = mountDialog({ open: true });
-
-    await shell(wrapper).trigger('click');
-
-    expect(wrapper.emitted('close')).toHaveLength(1);
-  });
-
-  it('asks the owner to close when the dialog closes natively', async () => {
-    const wrapper = mountDialog({ open: true });
-
-    await shell(wrapper).trigger('close');
+    await shell(wrapper).trigger(event, options);
 
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
