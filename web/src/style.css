@@ -1,1 +1,13 @@
 @import "tailwindcss";
+
+/*
+  Preflight resets `margin` on every element, which also erases the user-agent
+  `dialog { margin: auto }` that centers a modal dialog in its top layer.
+  Restored once here so any <dialog> is centered, including ones that do not
+  use ModalDialog.
+*/
+@layer base {
+  dialog {
+    margin: auto;
+  }
+}
