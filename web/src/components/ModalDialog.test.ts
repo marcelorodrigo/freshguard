@@ -5,7 +5,13 @@ import { createI18n } from 'vue-i18n';
 import ModalDialog from './ModalDialog.vue';
 import { en } from '../locales/en';
 
-function mountDialog(props: Record<string, unknown> = {}): VueWrapper {
+type ModalDialogProps = Partial<{
+  open: boolean;
+  closable: boolean;
+  transition: boolean;
+}>;
+
+function mountDialog(props: ModalDialogProps = {}): VueWrapper {
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
   return mount(ModalDialog, {
@@ -43,14 +49,28 @@ describe('ModalDialog', () => {
     expect(wrapper.get('[data-test="footer"]').text()).toBe('Ok');
   });
 
-  it('asks the owner to close on escape, cancel and a backdrop click', async () => {
+  it('asks the owner to close on escape', async () => {
     const wrapper = mountDialog({ open: true });
 
     await shell(wrapper).trigger('keydown', { key: 'Escape' });
+
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('asks the owner to close on a cancel event', async () => {
+    const wrapper = mountDialog({ open: true });
+
     await shell(wrapper).trigger('cancel');
+
+    expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('asks the owner to close on a backdrop click', async () => {
+    const wrapper = mountDialog({ open: true });
+
     await shell(wrapper).trigger('click');
 
-    expect(wrapper.emitted('close')).toHaveLength(3);
+    expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
   it('asks the owner to close when the dialog closes natively', async () => {
