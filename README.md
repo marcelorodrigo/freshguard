@@ -118,6 +118,7 @@ web/               Vue 3.5 + Vite + Tailwind 4 SPA
 | [docs/api.md](docs/api.md) | The v1 REST surface and error codes. |
 | [docs/PARITY.md](docs/PARITY.md) | Screen-by-screen parity checklist. |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, first run, backup, upgrade, configuration. |
+| [docs/releases.md](docs/releases.md) | What bumps the version, how a release is cut, what the tag stamps. |
 
 ## License
 

@@ -140,7 +140,7 @@ The one-off `alpine:3` exists only for the `rm` and `chown`: the FreshGuard imag
 ## Upgrade
 
 1. Back up as above.
-2. Pull the new image and recreate the container: `FRESHGUARD_IMAGE=marcelorodrigo/freshguard:<tag> docker compose up -d`.
+2. Pull the new image and recreate the container: `FRESHGUARD_IMAGE=marcelorodrigo/freshguard:<tag> docker compose up -d`. `<tag>` is a released version such as `v0.0.1`; `latest` follows `master` and is not a release, so `docs/releases.md` says which tag holds what.
 3. Watch the logs. Migrations are embedded in the binary and applied in one transaction on start, bumping `PRAGMA user_version`; the first line after `listening` reports whether the schema changed.
 
 Downgrading an image that has already migrated the database is not supported: the schema moves forward only. Restore the backup to go back.
@@ -148,7 +148,7 @@ Downgrading an image that has already migrated the database is not supported: th
 ## Verifying a build
 
 ```sh
-docker compose exec freshguard /freshguard version    # the injected git describe
+docker compose exec freshguard /freshguard version    # v0.0.1 on a release image, the short SHA on a branch build
 curl -fsS localhost:8080/api/v1/health               # {"status":"ok",…}
 ```
 

@@ -12,7 +12,7 @@ order: 10
 
 FreshGuard moves from Laravel 13 + Filament 5 + MariaDB + DDEV to one Go binary with SQLite and a Vue SPA embedded in it. The model is [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) — the same architecture at roughly one fortieth of the size.
 
-This document is the contract for the port: the goals, every decision with its rationale, what v1 ships, what is frozen, and the plan the work followed. `architecture.md`, `schema.md`, `api.md`, `PARITY.md` and `import.md` are its appendices.
+This document is the contract for the port: the goals, every decision with its rationale, what v1 ships, what is frozen, and the plan the work followed. `architecture.md`, `schema.md`, `api.md`, `PARITY.md`, `import.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
 
 ## Why
 
@@ -94,6 +94,7 @@ Deliberate differences a user can see. Each one exists because a decision remove
 | D24 | `vue-router` 5 with HTML5 history and navigation guards. | Client routes, deep links, setup/login redirects and the `must_reset` gate need one owner; the server already falls back to `index.html`, so hash routing or a hand-rolled matcher would only add bugs. | Hand-rolled history handling; TanStack Router; no client router. |
 | D25 | The runtime image is `distroless/static-debian13:nonroot`, pinned by tag **and** digest; the probe is `freshguard healthcheck`; `make server` builds the SPA first; the audit gate is `govulncheck` plus `pnpm audit --prod --audit-level moderate`. | The binary is the whole app, so the image needs no shell, no package manager and no curl; a digest makes the base immutable while the tag keeps it bot-bumpable; auditing only production dependencies keeps a dev-only advisory from blocking a release while still failing on what ships. | An alpine image with a shell for the probe; `latest` tags; auditing every dependency including the test harness. |
 | D26 | The `go` directive is the security floor: `make audit` runs on exactly the toolchain it names. A standard-library advisory is answered by raising that patch and refreshing the `GO_IMAGE` digest — never by muting the gate. | The server is `net/http`, so stdlib findings are real attack surface; pinning the patch makes local, CI and the release image agree on the compiler that produced the binary. | CI tracking `stable` (drifting, non-reproducible); ignoring stdlib advisories. |
+| D27 | release-please owns the version, the changelog and the tag: Conventional Commit types on `master` decide the bump, the bot opens `chore(release): X.Y.Z`, a human merges it, and the release event builds the image from that tag. | The number, the notes and the artefact have to come from one decision; hand-tagging drifts from what shipped, and a `GITHUB_TOKEN` pull request triggers no checks, so on a protected branch it could never merge. | Hand-tagged releases; `semantic-release`; a hand-written `CHANGELOG.md`; tagging from CI on every merge. |
 
 ## v2: expiry reminders
 
@@ -105,7 +106,7 @@ The whole mechanism, in one place, so v1 can ignore it:
 4. `GET /api/v1/reminders` returning the next 8 days for the shell.
 5. Android bridge v1: origin-restricted `window.freshguardShell` via `WebViewCompat.addWebMessageListener` + `addDocumentStartJavaScript`, capability list `['reminders']`, `scheduleReminders` hand-over on every app open, plus a daily WorkManager refresh with a `read` token so the horizon extends without push.
 6. `api_tokens` table and the tokens UI in the profile.
-7. APK signing, reproducible builds and GitHub releases.
+7. APK signing and reproducible builds.
 
 Candidates that stay out until someone asks: home-screen widget of expiring items, biometric unlock, share-sheet capture.
 
@@ -129,7 +130,7 @@ Each step ends with `make check` green and a conventional commit.
 
 ## Cutover
 
-The transfer is recorded in `import.md`. The Laravel app went into maintenance mode on the host, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the old container stayed stopped but deployable while the new install ran untouched. `0.0.1` tags the last commit of the old application; `v1.0.0` is the first Go release.
+The transfer is recorded in `import.md`. The Laravel app went into maintenance mode on the host, its data landed in a fresh SQLite file behind a verified report, the proxy moved to the Go binary, and the old container stayed stopped but deployable while the new install ran untouched. The port itself is untagged: the `0.0.1` and `v1.0.0` originally planned here were never pushed, and the numbering restarts under release-please at `v0.0.1` (`releases.md`).
 
 ## Risks
 
