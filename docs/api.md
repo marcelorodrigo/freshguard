@@ -28,7 +28,7 @@ JSON over HTTP under `/api/v1`. The SPA is the only client in v1; the API is pub
 | Credential | Transport | Notes |
 | --- | --- | --- |
 | Session | `fg_session` cookie, `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS | 30-day sliding TTL. |
-| Bearer token | `Authorization: Bearer fg_…` | **Not in v1.** The table and the middleware branch land with v2 reminders. |
+| Bearer token | `Authorization: Bearer fg_…` | **Not in v1.** Reminders are computed by the Android app from `/api/v1/reminders`, so nothing needs a token. |
 
 Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. A request without it is `403 forbidden` / `bad_origin`.
 
@@ -67,6 +67,7 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | GET | `/api/v1/tags` | session | Tag suggestions. |
 | GET | `/api/v1/search` | session | Quick Consume tiered search. |
 | GET | `/api/v1/dashboard/recently-expired` | session | Five most expired batches. |
+| GET | `/api/v1/reminders` | session | Up to 50 batches inside their location's notify window. |
 | GET | `/api/v1/users` | admin | Paginated list. |
 | POST | `/api/v1/users` | admin | Create a member. |
 | PATCH | `/api/v1/users/{id}` | admin | Update. |
@@ -269,6 +270,17 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
   "created_at":"…","updated_at":"…"}]}
 ```
 
+### Reminders
+
+`GET /api/v1/reminders` → `{"data":[…]}` with up to 50 batches that are about to expire: `quantity > 0` and an `expires_at` between today and today plus **their own location's** `expiration_notify_days`, ordered `expires_at asc`, then `id`. No query parameters, no pagination metadata, no side effects — the client asks on every load and decides when to notify.
+
+```json
+{"data":[{"id":"0190…","item":{"id":"0190…","name":"Whole milk"},
+  "location":{"id":"0190…","name":"Fridge"},"expires_at":"2026-02-01","quantity":2}]}
+```
+
+The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is the dashboard's list. A location with `expiration_notify_days = 0` never produces a row.
+
 ### Users (admin)
 
 `GET /api/v1/users?q=&sort=name&dir=asc` — `sort` ∈ `name`, `email`, `is_admin`, `created_at`; default `name asc`.
@@ -331,4 +343,4 @@ The SPA maps `error.code` to a toast through the `errors` block in `web/src/loca
 
 ## v2 additions (not implemented now)
 
-`GET /api/v1/reminders` (next 8 days, grouped by location), `api_tokens` CRUD, and a `read` scope on bearer tokens. The envelope, pagination and error codes do not change.
+`api_tokens` CRUD and a `read` scope on bearer tokens. The envelope, pagination and error codes do not change.
