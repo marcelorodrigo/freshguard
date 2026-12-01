@@ -35,7 +35,7 @@ This is a contract, not a snapshot of `master`: the three files it lives in are 
 
 `deps` is the deliberate exception on the visible list. A dependency bump is not housekeeping: it changes the bytes in the image, and whoever decides whether to deploy a release should be able to read which dependency moved. It is also why Dependabot writes `deps:` and not `chore(deps)`.
 
-The one thing that overrides the hidden switch is a `Release-As` footer, and it is not a footnote. With a lone `chore(ci)` commit carrying `Release-As: 0.0.2` as the only commit since `v0.0.1`, the bot proposed `0.0.2` — with a `Miscellaneous Chores` line in the body, a hidden section rendering anyway because it was the only content. The footer forces the number whether or not anything renders, so "nothing rendered" is not a reason to predict that no pull request will appear.
+The one thing that overrides the hidden switch is a `Release-As` footer, and it is not a footnote. With a lone `chore(ci)` commit carrying `Release-As: 0.0.2` as the only commit since `v0.0.1`, the bot proposed `0.0.2` — with a `Miscellaneous Chores` line in the body, because a commit carrying the footer is kept in the notes even when its section is hidden. The footer forces the number whether or not anything renders, so "nothing rendered" is not a reason to predict that no pull request will appear.
 
 The footer also has to reach the **merged commit body**. This repository squash-merges, so a branch's own commit messages and bodies are discarded and only the pull request's title and body survive onto `master`; a `Release-As` written into a branch commit is thrown away with it, and the number falls back to whatever the commits say — `1.0.0` for a first release, as [the last section](#the-first-release) explains. Put the footer in the pull request body.
 
@@ -84,15 +84,7 @@ make release-dry-run BRANCH=<pushed-branch>
 
 release-please reads `release-please-config.json` and `.release-please-manifest.json` **from that branch**, counts the commits since the last release on it, and prints the pull request it would open — title, branch and full body — without creating anything. The branch has to be pushed because a local tree is invisible to it, and the token comes from `RELEASE_PLEASE_TOKEN` or `gh auth token`. The CLI is pinned in the `Makefile` at the version `release-please-action@v5.0.0` bundles, so the rehearsal runs the code the real run runs. Rehearse a `Release-As` footer the same way, on a branch whose commit or pull-request body carries it.
 
-What that proves is the proposal for the commits on one branch. The real run adds nothing but the API call that opens the pull request.
-
-The workflow files have a guard of their own, for the same reason — `make check` covers the Go and web trees, and nothing read `.github/workflows`:
-
-```sh
-make workflows
-```
-
-That is `actionlint`, pinned by version in the `Makefile` and run by the `Workflows` job in `.github/workflows/go.yml`, which sits outside the `changes` filter on purpose: a pull request that only edits a workflow is exactly the one that needs it. `.github/actionlint.yaml` declares the `ubuntu-26.04` runner labels actionlint does not ship yet, so a `runner-label` finding is a real one rather than the noise every workflow used to produce.
+What that proves is the proposal for the commits on one branch. The real run adds nothing but the API call that opens the pull request. `make check` and this rehearsal cover different halves of a release change; the workflow files themselves are linted by `make workflows`, which `AGENTS.md` describes.
 
 ## The release token
 
@@ -152,7 +144,7 @@ A fixed tag, because `releases/latest` resolves to the newest release of *any* t
 
 `v0.0.1` is the first number, and it was cut through the chain above. The bot's first pull request, `chore(release): 0.0.1` (#565), bumped the manifest from `0.0.0` to `0.0.1` and wrote a `CHANGELOG.md` entry listing every commit since `bootstrap-sha`. A second one (#568) replaced that list with a single line, and merging it made tag `v0.0.1` on `cdaf0ef` and a GitHub Release whose body is that same line. The `release` event then published images tagged `v0.0.1` and `latest` from the tagged tree, both stamped `v0.0.1`, which is what `freshguard version` and the `version` field of `GET /api/v1/health` report inside them. A `docs`-only merge afterwards proved the last link: release-please found no user-facing commit and opened no pull request.
 
-Two things put the number at `0.0.1`. The adoption commit — the one that introduces the pipeline — is a `feat` whose body carries a `Release-As: 0.0.1` footer, and the footer is what pinned the number: with no tag to bump from, release-please does not reason about commit types at all and answers its initial version instead, which is `1.0.0`. A `feat` read from a manifest at `0.0.0` therefore earns `1.0.0`, not the `0.1.0` a `feat` earns from a later 0.x release, so the footer — in the merged commit body, which is the pull request body here — was the only thing between the first release and a major version. `bootstrap-sha` stays at the point where history stops being considered, so that first changelog covers the Go application and not the Laravel one it replaced.
+Two things put the number at `0.0.1`. The adoption commit — the one that introduces the pipeline — is a `feat` whose body carries a `Release-As: 0.0.1` footer, and the footer is what pinned the number: with no tag to bump from, release-please does not reason about commit types at all and proposes its initial version, `1.0.0`. A `feat` with nothing released before it therefore earns `1.0.0`, not the `0.1.0` a `feat` earns once the line is at `0.0.1`, so the footer — in the merged commit body, which is the pull request body here — was the only thing between the first release and a major version. `bootstrap-sha` stays at the point where history stops being considered, so that first changelog covers the Go application and not the Laravel one it replaced.
 
 The `0.0.1` and `v1.0.0` numbers that earlier drafts of `docs/REWRITE.md` described were abandoned, and the two annotated tags carrying them were deleted: `0.0.1` never reached the remote, and `v1.0.0` reached it only to be removed again. Neither named what the draft claimed — the first pointed at the commit before the Laravel tree was deleted, the second at the deletion itself, so neither was the last Laravel release or the first Go one. A clone that still holds them reports `v1.0.0-…` from `git describe`, which is the one way a local build can print a version no release ever carried. The numbering restarts here rather than pretending those two were releases.
 
