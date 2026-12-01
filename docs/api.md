@@ -10,7 +10,7 @@ order: 40
 
 # HTTP API
 
-JSON over HTTP under `/api/v1`. The SPA is the only client in v1; the API is public and stable enough for `curl`, but there are no tokens until v2 — scripts use a session cookie.
+JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shell rides its session; the API is public and stable enough for `curl`, but there are no bearer tokens and none are planned (D20) — scripts use a session cookie.
 
 ## Conventions
 
@@ -28,7 +28,7 @@ JSON over HTTP under `/api/v1`. The SPA is the only client in v1; the API is pub
 | Credential | Transport | Notes |
 | --- | --- | --- |
 | Session | `fg_session` cookie, `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS | 30-day sliding TTL. |
-| Bearer token | `Authorization: Bearer fg_…` | **Not in v1.** Reminders are computed by the Android app from `/api/v1/reminders`, so nothing needs a token. |
+| Bearer token | — | **Not built and not planned** (D20). Nothing consumes the API outside the SPA: the Android shell uses the WebView session and reads reminders over it, so a token would be a credential at rest protecting nothing. |
 
 Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. A request without it is `403 forbidden` / `bad_origin`.
 
@@ -341,6 +341,6 @@ The SPA maps `error.code` to a toast through the `errors` block in `web/src/loca
 
 `500` bodies never include the wrapped error; the message is a fixed string and the request id is returned in `X-Request-Id` for log lookup.
 
-## v2 additions (not implemented now)
+## Beyond v1
 
-`api_tokens` CRUD and a `read` scope on bearer tokens. The envelope, pagination and error codes do not change.
+Nothing is pending here. Expiry reminders were the one addition after the port and they shipped in v1 as `GET /api/v1/reminders` (D29); API tokens are a non-goal (D20), so there is no `api_tokens` CRUD and no `read` scope to describe. A new route, field or credential arrives with a decision row in `docs/REWRITE.md` first and a section here second — never the other way round.
