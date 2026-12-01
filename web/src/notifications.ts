@@ -80,8 +80,10 @@ export function buildDigest(
   }
 
   return {
+    // ISO dates sort correctly as strings; localeCompare says so out loud, which
+    // is also what a reader expects from a date sort.
     days: [...byDate.keys()]
-      .sort()
+      .sort((left, right) => left.localeCompare(right))
       .map((date) => ({ date, entries: byDate.get(date) ?? [] })),
   };
 }
