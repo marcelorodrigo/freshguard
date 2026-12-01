@@ -39,4 +39,4 @@ The run produced a report before committing: exported, imported and dropped coun
 
 ## Evidence
 
-The transfer was a one-off, and it is untagged: the `0.0.1` and `v1.0.0` planned here were never pushed, and `releases.md` numbers from `v0.0.1` instead. The household's writes live only in `freshguard.db`, and no step in the repository repeats the transfer.
+The transfer was a one-off, and it is untagged: the `0.0.1` and `v1.0.0` planned here never named the transfer, and `releases.md` numbers from `v0.0.1` instead. The household's writes live only in `freshguard.db`, and no step in the repository repeats the transfer.
