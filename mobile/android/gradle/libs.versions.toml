@@ -4,13 +4,19 @@ kotlin = "2.4.21"
 activity = "1.13.0"
 appcompat = "1.8.0"
 coreKtx = "1.19.1"
+webkit = "1.18.0"
 junit = "4.13.2"
+json = "20260814"
 
 [libraries]
 androidx-activity = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 junit = { module = "junit:junit", version.ref = "junit" }
+# Local unit tests run on the JVM, where the platform's org.json is a stub.
+# This is the same API, test scope only: nothing ships it.
+json = { module = "org.json:json", version.ref = "json" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

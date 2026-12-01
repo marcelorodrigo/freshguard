@@ -1,0 +1,41 @@
+{
+  "shell": {
+    "bridge": 1,
+    "app": "9.9.9",
+    "platform": "android",
+    "capabilities": []
+  },
+  "origin": "https://stock.example.com",
+  "cases": [
+    {
+      "name": "an unknown method answers an error instead of leaving a promise pending",
+      "message": "{\"id\":\"a1\",\"method\":\"nope\"}",
+      "reply": "{\"id\":\"a1\",\"error\":\"unknown_method\"}"
+    },
+    {
+      "name": "a message with no method answers invalid_message",
+      "message": "{\"id\":\"a2\"}",
+      "reply": "{\"id\":\"a2\",\"error\":\"invalid_message\"}"
+    },
+    {
+      "name": "a fire-and-forget call to an unknown method is never answered",
+      "message": "{\"method\":\"nope\"}",
+      "reply": null
+    },
+    {
+      "name": "text that is not JSON is ignored",
+      "message": "not json",
+      "reply": null
+    },
+    {
+      "name": "an array is not an envelope",
+      "message": "[]",
+      "reply": null
+    },
+    {
+      "name": "an empty message is ignored",
+      "message": "",
+      "reply": null
+    }
+  ]
+}

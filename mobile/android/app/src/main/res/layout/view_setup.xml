@@ -36,6 +36,8 @@
             android:inputType="textUri"
             android:maxLines="1" />
 
+        <!-- Parse errors and probe outcomes share one line: they are the same
+             question ("is this address usable?") answered at two depths. -->
         <TextView
             android:id="@+id/error"
             android:layout_width="match_parent"
@@ -44,11 +46,66 @@
             android:textColor="@android:color/holo_red_dark"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/setup_probing"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/connect"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:text="@string/setup_connect" />
+
+        <Button
+            android:id="@+id/retry"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/setup_retry"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/sign_in"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/setup_sign_in"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/open_settings"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/local_network_settings"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/update_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="?android:attr/textAppearanceSmall"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/update_banner"
+            layout="@layout/view_update_banner" />
+
+        <Button
+            android:id="@+id/check_updates"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/setup_check_updates" />
     </LinearLayout>
 </ScrollView>

@@ -2,7 +2,7 @@
 
 FreshGuard is one Go binary that serves a JSON API and an embedded Vue SPA, backed by one SQLite file. The binary, the database file and one container are the whole system.
 
-`docs/REWRITE.md` is the contract: scope and the freeze list, the known deviations, the decision log and the budgets. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
+`docs/REWRITE.md` is the contract: scope and the freeze list, the known deviations, the decision log and the budgets. Read the decision row before changing an area it covers. `docs/architecture.md`, `schema.md`, `api.md`, `DEPLOYMENT.md`, `android.md` and `releases.md` are its appendices.
 
 The repository was a Laravel app until the Go rewrite; the PHP tree is gone. Use the vocabulary the docs pin: `Item`, `Batch`, `Location`, `consume`, `expiry`, `Quick Consume`, `tiered search`.
 
@@ -19,7 +19,7 @@ internal/barcode/    Open Food Facts client
 internal/httpapi/    routes, middleware, JSON envelope, SPA serving
 internal/web/        go:embed all:dist + SPA fallback
 web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
-mobile/android/      minimal WebView shell (Kotlin, separate Gradle build)
+mobile/android/      capability host: WebView + bridge + alarms + updater (Kotlin)
 docs/                the spec set: rewrite, architecture, schema, api, import, deployment, releases
 ```
 
@@ -39,6 +39,7 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
 | `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
 | `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` and a JDK 17+; not part of `make check`. |
+| `make android-release` | The same with `assembleRelease`, signed from `FRESHGUARD_KEYSTORE` and the four signing values; what `.github/workflows/android-release.yml` runs. With no keystore the APK is unsigned and the release job refuses it. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
 Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/session.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
@@ -71,9 +72,14 @@ Run `make check` before every commit, and the shipping gate (`make budgets`, `ma
 
 ## Kotlin conventions (mobile/android)
 
-- One `MainActivity`: a setup screen for the server address, then a `WebView` that loads it. Back goes through the WebView history before it exits.
-- No JavaScript bridge in v1. When v2 adds one, it is origin-restricted and additive.
-- Gradle with a version catalog; no Compose. CI produces a debug APK artifact only — no signing, no release.
+- The app is a **capability host**, not a second frontend: setup asks for a server address, proves it with `GET /api/v1/health`, then loads that server's own origin in a `WebView`. Never bundle web assets, never add a native screen for something the SPA already draws. `docs/android.md` is the contract.
+- One module, AndroidX only. No new runtime dependency without the same approval a Go package needs: the platform's `org.json` and `HttpURLConnection` cover JSON and HTTP, and `androidx.webkit` is what the bridge needs.
+- The bridge is one origin and the main frame only. `window.freshguardShell` is frozen at document start, `capabilities` names what exists, and every call answers — an unknown method gets an error token rather than a promise that never settles. When the WebView is too old or the page is on another origin, the object is **absent** and the app is the plain web app.
+- Nothing parses JSON by hand twice: the bridge envelope, the update manifest and the reminder schedule each have one parser with its own tests. The wire fixtures are written by `web/src/shell.test.ts` and asserted by the Kotlin test, so neither side invents its own envelope.
+- Pure logic is `android.webkit`-free and unit-tested on the JVM; the platform glue that cannot be tested is thin and named after what it touches (`HttpProbeTransport`, `ApkInstaller`, `AndroidSignerIdentity`).
+- Anything stored is the server origin and the last reminder schedule. **No credential, ever**: the session cookie is the login and lives in the WebView's own cookie jar, flushed in `onPause`.
+- Signing is CI-only. `make android-release` reads `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD`, `FRESHGUARD_VERSION_NAME` and `FRESHGUARD_VERSION_CODE`; without them the release variant is unsigned, and nothing publishes an unsigned or debug-signed APK.
+- Strings live in `res/values/strings.xml` and `res/values-pt-rBR/strings.xml`; both locales ship, and a new string belongs in both in the same commit.
 
 ## Git
 

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 
 import { setLocale, type Locale } from '../i18n';
+import { syncNotifications } from '../notifications';
 import { session, signOut } from '../session';
+import { pushToast } from '../toast';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -12,6 +14,37 @@ const router = useRouter();
 
 const navOpen = ref(false);
 const user = computed(() => session.user);
+
+/** One warning per visit is enough: the answer is not going to change by itself. */
+let warnedAboutNotifications = false;
+
+/**
+ * The phone computes nothing on its own: the SPA hands it the schedule on every
+ * load and on resume, and the shell owns the alarms from there.
+ */
+function refreshReminders(): void {
+  void syncNotifications().then((outcome) => {
+    if (outcome === 'denied' && !warnedAboutNotifications) {
+      warnedAboutNotifications = true;
+      pushToast({ level: 'warning', title: t('notifications.off') });
+    }
+  });
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'visible') {
+    refreshReminders();
+  }
+}
+
+onMounted(() => {
+  refreshReminders();
+  document.addEventListener('visibilitychange', onVisibilityChange);
+});
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+});
 
 watch(
   () => route.fullPath,

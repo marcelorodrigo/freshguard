@@ -554,6 +554,21 @@ export async function listTags(): Promise<Tag[]> {
   return body.data;
 }
 
+/** A batch that is about to expire, from `GET /api/v1/reminders`. */
+export interface Reminder {
+  id: string;
+  item: { id: string; name: string };
+  location: { id: string; name: string };
+  expires_at: string;
+  quantity: number;
+}
+
+/** Reads the batches inside their location's notification window. */
+export async function getReminders(): Promise<Reminder[]> {
+  const body = await request<{ data: Reminder[] }>('/api/v1/reminders');
+  return body.data;
+}
+
 /** Reads the five most expired batches for the dashboard. */
 export async function getRecentlyExpired(): Promise<ExpiredBatch[]> {
   const body = await request<{ data: ExpiredBatch[] }>(

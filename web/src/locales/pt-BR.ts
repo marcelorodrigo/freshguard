@@ -153,6 +153,9 @@ export const ptBR: MessageSchema = {
     createTitle: 'Criar Local',
     editTitle: 'Editar Local',
   },
+  notifications: {
+    off: 'As notificações estão desativadas para este aplicativo, então não há como lembrar você.',
+  },
   dashboard: {
     recentlyExpired: 'Vencidos Recentemente',
     empty: 'Parabéns, nenhum item vencido',

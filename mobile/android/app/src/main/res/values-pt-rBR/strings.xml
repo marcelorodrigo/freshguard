@@ -6,18 +6,62 @@
     <string name="setup_intro">Informe o endereço do seu servidor FreshGuard, por exemplo http://192.168.1.10:8080.</string>
     <string name="setup_hint">Endereço do servidor</string>
     <string name="setup_connect">Conectar</string>
+    <string name="setup_probing">Verificando o servidor…</string>
+    <string name="setup_retry">Tentar novamente</string>
+    <string name="setup_sign_in">Entrar aqui</string>
 
     <string name="setup_error_empty">Informe o endereço do servidor.</string>
     <string name="setup_error_malformed">Isso não parece um endereço de servidor.</string>
     <string name="setup_error_unsupported_scheme">Somente endereços http e https são suportados.</string>
 
+    <string name="setup_cleartext_title">Conexão sem criptografia</string>
+    <string name="setup_cleartext_body">Este servidor está na sua rede local e não é criptografado. Qualquer pessoa na mesma rede pode ler o que passa entre este aparelho e o servidor.</string>
+    <string name="setup_cleartext_continue">Usar mesmo assim</string>
+    <string name="setup_cleartext_cancel">Cancelar</string>
+
+    <string name="probe_no_network">O servidor não respondeu. Verifique se ele está no ar e se este aparelho está na mesma rede; esta tela tenta de novo quando uma rede aparecer.</string>
+    <string name="probe_untrusted">Este aparelho não confia no certificado do servidor. Corrija o certificado no servidor — o aplicativo não vai ignorá-lo.</string>
+    <string name="probe_not_freshguard">O endereço respondeu, mas não é um servidor FreshGuard.</string>
+    <string name="probe_login_wall">Este servidor pede que você entre antes de responder. Entre e conecte de novo.</string>
+
     <string name="load_error_title">Não foi possível acessar o servidor</string>
     <string name="load_error_body">Verifique se o servidor está no ar e se este aparelho está na mesma rede.</string>
     <string name="load_retry">Tentar novamente</string>
-    <string name="load_change_address">Alterar endereço</string>
+    <string name="load_change_address">Trocar servidor</string>
 
     <string name="shortcut_change_server_short">Alterar endereço</string>
     <string name="shortcut_change_server_long">Alterar o endereço do servidor</string>
 
     <string name="camera_denied">Permita o acesso à câmera para ler códigos ou digite o código.</string>
+
+    <string name="local_network_title">Permissão de dispositivos próximos</string>
+    <string name="local_network_body">O Android 17 exige esta permissão para que um aplicativo acesse um servidor na sua rede doméstica. O FreshGuard usa isso apenas para o endereço que você digitar.</string>
+    <string name="local_network_allow">Permitir</string>
+    <string name="local_network_denied">Sem esta permissão o aplicativo não alcança um servidor na sua rede local. Você pode concedê-la nas configurações e conectar de novo.</string>
+    <string name="local_network_settings">Abrir configurações</string>
+
+    <string name="setup_check_updates">Verificar atualizações</string>
+    <string name="update_available_title">Atualização disponível</string>
+    <string name="update_available_body">A versão %1$s está pronta para ser baixada.</string>
+    <string name="update_download">Baixar</string>
+    <string name="update_later">Depois</string>
+    <string name="update_downloading">Baixando %1$d%%</string>
+    <string name="update_ready_title">Atualização pronta</string>
+    <string name="update_ready_body">A versão %1$s foi baixada e verificada.</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_installing">O aplicativo vai fechar enquanto o Android instala a atualização.</string>
+    <string name="update_failed">Não foi possível instalar a atualização.</string>
+    <string name="update_retry">Tentar novamente</string>
+    <string name="update_needs_newer_android">Esta atualização precisa de um Android mais novo do que este aparelho.</string>
+    <string name="update_whats_new">Novidades</string>
+    <string name="update_no_update">Esta é a versão mais recente.</string>
+    <string name="update_unknown_sources_body">O Android só instala uma atualização se este aplicativo puder instalar pacotes. Conceda a permissão, volte, e a atualização continua.</string>
+
+    <string name="notification_channel_name">Estoque vencendo</string>
+    <string name="notification_channel_description">Um resumo diário do que está prestes a vencer.</string>
+    <plurals name="notification_digest_more">
+        <item quantity="one">e mais %1$d</item>
+        <item quantity="other">e mais %1$d</item>
+    </plurals>
+    <string name="notification_digest_title">Vencendo em %1$s</string>
 </resources>

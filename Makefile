@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android android-release clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -184,6 +184,12 @@ image-size: image
 # .github/workflows/android.yml; this target is the same command locally.
 android:
 	cd mobile/android && ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
+
+# What .github/workflows/android-release.yml runs. It needs the release keystore
+# in FRESHGUARD_KEYSTORE and the four signing values the workflow exports; with
+# no keystore the APK comes out unsigned and the job refuses to publish it.
+android-release:
+	cd mobile/android && ./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease
 
 clean:
 	rm -rf bin internal/web/dist coverage.out

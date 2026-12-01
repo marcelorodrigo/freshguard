@@ -82,7 +82,47 @@ The token has no expiration: minting it is a one-time step, not a rotation, so t
 
 ## Android is a separate train
 
-The APK ships on its own axis and nothing about it is automated: `android.yml` lints, tests and uploads a debug APK artifact, and stops there. `android-v*` is reserved for that train and nothing currently produces such a tag. `versionName` and `versionCode` stay as written in `mobile/android/app/build.gradle.kts`, untouched by a release, because the shell loads a server over the network rather than carrying one: the app's version and the server's version describe different things and have no reason to agree. Signing and reproducible APKs are v2 work.
+The APK ships on its own axis and its own tag prefix, because the app and the server are two artefacts with two lifetimes: the shell loads a server over the network rather than carrying one, so the APK version and the server version describe different things and have no reason to agree. A household may run app `0.2.0` against server `v0.0.1` and that is a normal, supported combination.
+
+`.github/workflows/android-release.yml` owns the whole train.
+
+**Trigger.** An `android-vX.Y.Z` tag, or `workflow_dispatch` with a `tag` input for a rehearsal. The job builds the tagged tree, not the default branch.
+
+**Version.** `versionName` is the tag without `v` and `versionCode` is `major*10000 + minor*100 + patch`, so `android-v0.2.1` is `0.2.1` / `201`. **Minor and patch are bounded to 0–99**, which is what keeps the mapping one-to-one: unbounded, `1.2.100` and `1.3.0` would both be `10300` and the newer tag would never be offered as an update. A tag that does not parse — including one with a three-digit minor or patch — fails the job instead of shipping a guess. No version file lives in the tree; a local build stays `0.0.0-dev` / `versionCode 1`.
+
+**Signing.** Four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The job decodes the keystore to a temporary path, builds, and deletes it. **There is no debug fallback.** Missing material fails the job, and no path publishes an unsigned or debug-signed APK — a release build without the keystore produces `app-release-unsigned.apk`, which the job refuses. `apksigner verify --print-certs` prints the signing certificate into the job summary so the key behind each release is visible, and `actions/attest-build-provenance` attests the APK.
+
+**Publish order.** This order is the feature, not an implementation detail:
+
+1. build and sign;
+2. create or update the `android-vX.Y.Z` release and upload `freshguard-X.Y.Z.apk` and its `.sha256`;
+3. **wait until both asset URLs actually download** — the release page accepts an upload before the CDN serves it, and a manifest written earlier would advertise a 404;
+4. write `latest.json` to the rolling pointer release.
+
+**The pointer release.** The manifest lives on a **fixed tag**, `android-latest`, whose single file is replaced on every publish:
+
+```
+https://github.com/marcelorodrigo/freshguard/releases/download/android-latest/latest.json
+```
+
+A fixed tag, because `releases/latest` resolves to the newest release of *any* train — a server release would shadow the Android one and its manifest would 404. The rolling file gives a stable URL with no API call and no rate limit, and each manifest's `url` is tag-pinned and immutable, so a stale manifest can be old but never wrong. The pointer release is created with `--latest=false` so it never becomes `releases/latest`.
+
+**The manifest schema.**
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `version` | string | the tag without `v`, as `versionName` |
+| `versionCode` | integer | `major*10000 + minor*100 + patch` |
+| `url` | string | tag-pinned, immutable APK URL |
+| `sha256` | string | lowercase hex digest of the APK |
+| `size` | integer | bytes, so the download can show progress and detect a short read |
+| `minSdk` | integer | 26; an older phone is told the update needs a newer Android |
+| `notesUrl` | string | the tag release's page |
+| `publishedAt` | string | RFC3339 UTC |
+
+**What the app does with it.** `docs/android.md` owns the flow: check on open and on demand, download silently, verify sha256 then zip integrity then signer identity, then one tap plus the system dialog. Unattended installation is not available to a normal app, and this document does not promise it.
+
+**Pull requests.** `android.yml` still runs lint, the unit tests and the debug APK artifact on every pull request that touches the Gradle tree, so the shell stays green without any signing material.
 
 ## The first release
 
