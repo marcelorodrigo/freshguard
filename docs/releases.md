@@ -12,7 +12,7 @@ order: 80
 
 release-please owns the version number. Nothing is tagged by hand: the Conventional Commit types that land on `master` decide the bump, a bot writes `CHANGELOG.md`, and a tag exists only when a human merges the pull request the bot opened. One owner for the decision and the artefact is the whole policy — a second route to a release is how a changelog starts disagreeing with the tags.
 
-This is a contract, not a snapshot of `master`: the two files it lives in are `release-please-config.json` and `.github/workflows/release-please.yml`, neither of which exists until the adoption commit that introduces them, and none of it is proven until `v0.0.1` exists.
+This is a contract, not a snapshot of `master`: the three files it lives in are `release-please-config.json`, `.release-please-manifest.json` and `.github/workflows/release-please.yml`, and none of it is proven until `v0.0.1` exists.
 
 `.github/workflows/pr-title.yml` checks the type on the input side and labels the pull request with the release it implies. It is advisory rather than a required check, so a title outside Conventional Commits still merges — it just never reaches the changelog. Squash-merging is why that input gate is sufficient: only the pull request title survives onto `master`, so the branch's own commit messages cannot contradict it.
 
@@ -64,7 +64,7 @@ A release build checks out the tagged tree rather than the default branch, so th
 `release-please-config.json` is manifest mode with `release-type: go`, which writes `CHANGELOG.md` and nothing else: no version file and no `package.json`, because the version lives in the tag, in the manifest and in the build argument, never in the tree.
 
 - Tags are `vX.Y.Z` with no component prefix (`include-component-in-tag: false`).
-- `bootstrap-sha` is the commit where history stops being considered, so the first changelog does not try to ingest the Laravel application.
+- `bootstrap-sha` is `a7e7e25`, the last commit before the Go rewrite began, so the first changelog covers the Go application and stops short of the Laravel one it replaced. It applies to the first release only.
 - `pull-request-title-pattern` is `chore(release): ${version}`; the default renders `chore(main): release <version>`, and this document names that title in three places, so the pattern has to say the same thing.
 - `changelog-sections` is written out in full, and that is not decoration: supplying the key **replaces** the preset's default sections instead of extending them, so a half-written list silently drops the rest.
 
