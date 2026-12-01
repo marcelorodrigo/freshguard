@@ -13,6 +13,7 @@ import {
   type UserSort,
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import ModalDialog from '../components/ModalDialog.vue';
 import { errorMessageKey, fieldErrorKey } from '../errorMessages';
 import { formatDateTime } from '../format';
 import { session } from '../session';
@@ -33,7 +34,6 @@ const columns = reactive({ created: false, updated: false });
 const formOpen = ref(false);
 const saving = ref(false);
 const editingID = ref<string | null>(null);
-const formDialog = ref<HTMLDialogElement | null>(null);
 const pendingDelete = ref<User | null>(null);
 
 const form = reactive({ name: '', email: '', password: '', is_admin: false });
@@ -85,7 +85,6 @@ watch(search, () => {
 });
 
 onMounted(() => {
-  syncFormDialog(formOpen.value);
   void load();
 });
 
@@ -120,30 +119,6 @@ function goTo(next: number): void {
   page.value = next;
   void load();
 }
-
-function syncFormDialog(open: boolean): void {
-  const element = formDialog.value;
-  if (element === null) {
-    return;
-  }
-
-  if (open) {
-    if (!element.open && typeof element.showModal === 'function') {
-      element.showModal();
-    } else if (!element.open) {
-      element.setAttribute('open', '');
-    }
-    return;
-  }
-
-  if (element.open && typeof element.close === 'function') {
-    element.close();
-  } else {
-    element.removeAttribute('open');
-  }
-}
-
-watch(formOpen, syncFormDialog);
 
 function resetFormErrors(): void {
   formErrors.name = '';
@@ -613,14 +588,12 @@ async function confirmDelete(): Promise<void> {
       </button>
     </div>
 
-    <dialog
-      ref="formDialog"
-      class="w-[min(32rem,calc(100vw-2rem))] rounded-2xl p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40"
+    <ModalDialog
+      :open="formOpen"
+      :transition="true"
+      class="max-w-lg"
       data-test="user-form"
       @close="handleFormClose"
-      @cancel.prevent="handleFormClose"
-      @keydown.esc.prevent="handleFormClose"
-      @click.self="handleFormClose"
     >
       <form
         class="p-6"
@@ -746,8 +719,10 @@ async function confirmDelete(): Promise<void> {
         >
           {{ formErrors.form }}
         </p>
+      </form>
 
-        <div class="mt-6 flex justify-end gap-3">
+      <template #footer>
+        <div class="flex justify-end gap-3">
           <button
             type="button"
             class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -765,8 +740,8 @@ async function confirmDelete(): Promise<void> {
             {{ saving ? t('common.saving') : t('common.save') }}
           </button>
         </div>
-      </form>
-    </dialog>
+      </template>
+    </ModalDialog>
 
     <ConfirmDialog
       :open="pendingDelete !== null"

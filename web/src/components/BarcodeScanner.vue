@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   QrcodeStream,
@@ -7,6 +7,8 @@ import {
   type DetectedBarcode,
   type EmittedError,
 } from 'vue-qrcode-reader';
+
+import ModalDialog from './ModalDialog.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -31,7 +33,6 @@ type CameraCapabilities = Partial<MediaTrackCapabilities> & { torch?: boolean };
 // The library defaults to QR codes only; packaged goods use these formats.
 const barcodeFormats: BarcodeFormat[] = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
 
-const dialog = ref<HTMLDialogElement | null>(null);
 const errorKey = ref<ErrorKey | ''>('');
 const handled = ref(false);
 const torchOn = ref(false);
@@ -44,36 +45,8 @@ function reset(): void {
   torchAvailable.value = false;
 }
 
-function sync(open: boolean): void {
-  const element = dialog.value;
-  if (element === null) {
-    return;
-  }
-
-  if (open) {
-    if (!element.open && typeof element.showModal === 'function') {
-      element.showModal();
-    } else if (!element.open) {
-      element.setAttribute('open', '');
-    }
-    return;
-  }
-
-  if (element.open && typeof element.close === 'function') {
-    element.close();
-  } else {
-    element.removeAttribute('open');
-  }
-}
-
 function close(): void {
   emit('close');
-}
-
-function handleNativeClose(): void {
-  if (props.open) {
-    close();
-  }
 }
 
 function onDetect(detectedCodes: DetectedBarcode[]): void {
@@ -117,60 +90,34 @@ function retryCamera(): void {
   errorKey.value = '';
 }
 
-onMounted(() => {
-  sync(props.open);
-});
-
 watch(() => props.open, (open) => {
   if (open) {
     reset();
   }
-  sync(open);
 });
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="w-[min(30rem,calc(100vw-2rem))] rounded-2xl p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40"
+  <ModalDialog
+    :open="open"
+    :transition="true"
+    closable
+    class="max-w-[30rem]"
     data-test="barcode-scanner"
     aria-labelledby="barcode-scanner-title"
-    @close="handleNativeClose"
-    @cancel.prevent="close"
-    @click.self="close"
-    @keydown.esc.prevent="close"
+    @close="close"
   >
     <div class="p-5">
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <h2
-            id="barcode-scanner-title"
-            class="text-lg font-semibold"
-          >
-            {{ t('barcode.scannerTitle') }}
-          </h2>
-          <p class="mt-1 text-sm text-slate-600">
-            {{ t('barcode.scannerHelp') }}
-          </p>
-        </div>
-        <button
-          type="button"
-          class="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-          :aria-label="t('common.close')"
-          data-test="barcode-scanner-close"
-          @click="close"
+      <div class="pe-10">
+        <h2
+          id="barcode-scanner-title"
+          class="text-lg font-semibold"
         >
-          <svg
-            class="size-5"
-            viewBox="0 0 20 20"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path
-              d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-            />
-          </svg>
-        </button>
+          {{ t('barcode.scannerTitle') }}
+        </h2>
+        <p class="mt-1 text-sm text-slate-600">
+          {{ t('barcode.scannerHelp') }}
+        </p>
       </div>
 
       <p
@@ -231,5 +178,5 @@ watch(() => props.open, (open) => {
         </button>
       </div>
     </div>
-  </dialog>
+  </ModalDialog>
 </template>
