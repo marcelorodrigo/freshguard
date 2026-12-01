@@ -1,0 +1,42 @@
+name: Release please
+
+# A merge into `master` is the only input: release-please reads the commits
+# since the last release, decides the bump from their Conventional Commit types
+# and opens — or updates — a `chore(release): X.Y.Z` pull request holding the
+# new `CHANGELOG.md` entry and the manifest bump. Nothing is tagged here: a tag
+# exists only when a human merges that pull request, which is the pipeline's
+# one judgement call. `docs/releases.md` is the contract.
+#
+# It runs on `RELEASE_PLEASE_TOKEN` rather than `GITHUB_TOKEN` because a pull
+# request authored by `GITHUB_TOKEN` triggers no `pull_request` workflows: the
+# required `make check` would never run, and with no bypass actor on a protected
+# branch that pull request could never merge.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+# A cancelled run leaves the open release pull request half-updated, so runs
+# queue behind each other instead of replacing one another.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # Pinned by SHA, like every other action in this repo. The inputs are
+      # spelled out rather than left to the defaults so that renaming either
+      # file is a visible change here.
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
