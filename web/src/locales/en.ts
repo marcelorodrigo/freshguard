@@ -159,6 +159,9 @@ export const en = {
     createTitle: 'Create Location',
     editTitle: 'Edit Location',
   },
+  notifications: {
+    off: 'Notifications are off for this app, so there is nothing to remind you with.',
+  },
   dashboard: {
     recentlyExpired: 'Recently Expired',
     empty: 'Congratulations, no expired items',
