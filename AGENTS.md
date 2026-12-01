@@ -37,6 +37,8 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
+| `make workflows` | `actionlint` over `.github/workflows`, pinned by version through `go run`; the `Workflows` job in `go.yml` runs it on every pull request. |
+| `make release-dry-run BRANCH=<pushed-branch>` | Prints the release pull request release-please would open for that branch, without creating anything. How a change to the release config is proven. |
 | `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
 | `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` and a JDK 17+; not part of `make check`. |
 | `make android-release` | The same with `assembleRelease`, signed from `FRESHGUARD_KEYSTORE` and the four signing values; what `.github/workflows/android-release.yml` runs. With no keystore the APK is unsigned and the release job refuses it. |
@@ -46,7 +48,7 @@ Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test
 
 Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make. Add a dependency with `go get module@version`, not by hand-editing `go.mod`.
 
-Run `make check` before every commit, and the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
+Run `make check` before every commit, `make workflows` when you touch `.github/workflows`, and the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
 
 ## Go conventions
 
