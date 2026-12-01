@@ -43,6 +43,8 @@ This is a contract, not a snapshot of `master`: the three files it lives in are 
 4. That merge makes the tag `vX.Y.Z` and the GitHub Release whose body is the changelog entry.
 5. Publishing the release fires the `release` event in `.github/workflows/docker.yml`, which checks out the tagged tree, builds once per architecture, assembles the manifest and pushes `marcelorodrigo/freshguard:vX.Y.Z` and `:latest`. The release's smoke test asserts that the binary reports the tag.
 
+Publishing a release also creates its tag, so the tag push is deliberately not a trigger: two triggers would build one release twice, once under the version and once under a short SHA. The `release` event is the only route to a versioned image; `workflow_dispatch` stays for a manual rebuild, and its `tag` input is the stamp.
+
 Tagging by hand is not another route to the same place: the image is built from the `release` event rather than a tag push, so a hand-made tag publishes nothing, and the next release proposal would be counted from a tag release-please never wrote.
 
 ## What the tag stamps
