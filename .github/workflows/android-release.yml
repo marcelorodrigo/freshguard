@@ -49,14 +49,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # versionName is the tag without `v`; versionCode is major*10000 +
-      # minor*100 + patch, which strictly increases as long as the tag does. A
-      # tag that does not parse fails here instead of shipping a guess.
+      # minor*100 + patch. Minor and patch are therefore bounded to 0-99 in the
+      # regex: `1.2.100` and `1.3.0` would otherwise share code 10300 and the
+      # newer one would never be offered as an update. A tag that does not parse
+      # fails here instead of shipping a guess.
       - name: Resolve the version from the tag
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
-          if ! printf '%s' "$TAG" | grep -Eq '^android-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+          if ! printf '%s' "$TAG" | grep -Eq \
+            '^android-v(0|[1-9][0-9]*)\.(0|[1-9]|[1-9][0-9])\.(0|[1-9]|[1-9][0-9])$'; then
             echo "::error::'$TAG' is not an android-vX.Y.Z tag"
             exit 1
           fi

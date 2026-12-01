@@ -1,7 +1,10 @@
 package app.freshguard.shell
 
 import android.webkit.CookieManager
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
@@ -31,7 +34,7 @@ class HttpProbeTransport : ProbeTransport {
 
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = readBounded(stream)
 
             return ProbeResponse(
                 status = status,
@@ -44,8 +47,43 @@ class HttpProbeTransport : ProbeTransport {
         }
     }
 
+    /**
+     * Reads at most [MAX_BYTES] and gives up after [BUDGET_MS] in total.
+     *
+     * A read timeout only bounds the wait for the *next* bytes, so a server that
+     * keeps dribbling would hold the shell's single worker forever. A health
+     * answer is around 120 bytes; anything past the cap is not one, and the
+     * classifier then reads it as "not a FreshGuard server".
+     */
+    private fun readBounded(stream: InputStream?): String {
+        if (stream == null) return ""
+
+        val body = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUDGET_MS)
+
+        stream.use { input ->
+            while (body.size() < MAX_BYTES) {
+                if (System.nanoTime() > deadline) {
+                    throw SocketTimeoutException("probe read exceeded its budget")
+                }
+                val read = input.read(buffer, 0, minOf(buffer.size, MAX_BYTES - body.size()))
+                if (read < 0) break
+                body.write(buffer, 0, read)
+            }
+        }
+
+        return body.toString("UTF-8")
+    }
+
     private companion object {
         /** Ten seconds for connect and again for the read, as the ticket asks. */
         val TIMEOUT_MS = TimeUnit.SECONDS.toMillis(10).toInt()
+
+        /** The whole read, however slowly the bytes arrive. */
+        val BUDGET_MS = TimeUnit.SECONDS.toMillis(10)
+
+        /** Far more than a health envelope, far less than a memory problem. */
+        const val MAX_BYTES = 64 * 1024
     }
 }

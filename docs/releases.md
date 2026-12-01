@@ -88,7 +88,7 @@ The APK ships on its own axis and its own tag prefix, because the app and the se
 
 **Trigger.** An `android-vX.Y.Z` tag, or `workflow_dispatch` with a `tag` input for a rehearsal. The job builds the tagged tree, not the default branch.
 
-**Version.** `versionName` is the tag without `v` and `versionCode` is `major*10000 + minor*100 + patch`, so `android-v0.2.1` is `0.2.1` / `201`, and the code strictly increases as long as the tag does. A tag that does not parse fails the job instead of shipping a guess. No version file lives in the tree; a local build stays `0.0.0-dev` / `versionCode 1`.
+**Version.** `versionName` is the tag without `v` and `versionCode` is `major*10000 + minor*100 + patch`, so `android-v0.2.1` is `0.2.1` / `201`. **Minor and patch are bounded to 0–99**, which is what keeps the mapping one-to-one: unbounded, `1.2.100` and `1.3.0` would both be `10300` and the newer tag would never be offered as an update. A tag that does not parse — including one with a three-digit minor or patch — fails the job instead of shipping a guess. No version file lives in the tree; a local build stays `0.0.0-dev` / `versionCode 1`.
 
 **Signing.** Four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The job decodes the keystore to a temporary path, builds, and deletes it. **There is no debug fallback.** Missing material fails the job, and no path publishes an unsigned or debug-signed APK — a release build without the keystore produces `app-release-unsigned.apk`, which the job refuses. `apksigner verify --print-certs` prints the signing certificate into the job summary so the key behind each release is visible, and `actions/attest-build-provenance` attests the APK.
 

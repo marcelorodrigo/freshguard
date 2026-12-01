@@ -81,6 +81,15 @@ class MainActivity : AppCompatActivity() {
     /** Set while a WebView is open on a login wall, so the load is proved again. */
     private var verifyAfterSignIn = false
 
+    /** The address the last probe was for: "Sign in here" belongs to it. */
+    private var loginWallUrl: String? = null
+
+    /** Bumped per probe, so a slower earlier attempt cannot answer for a newer one. */
+    private var probeAttempt = 0
+
+    /** Set while a default-network callback is registered, so it is registered once. */
+    private var retryArmed = false
+
     private var updateState: UpdateState = UpdateState.Idle
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -288,14 +297,18 @@ class MainActivity : AppCompatActivity() {
         binding.signIn.isVisible = false
         binding.openSettings.isVisible = false
         binding.progress.isVisible = true
-        binding.connect.isEnabled = false
+        loginWallUrl = null
 
+        val attempt = ++probeAttempt
         io.execute {
             val result = probe.probe(url)
             runOnUiThread {
+                // A newer address is already in flight: this answer is about an
+                // address the user has moved on from, so it must not save or open.
+                if (attempt != probeAttempt) return@runOnUiThread
+                if (setup !== binding) return@runOnUiThread
                 binding.connect.isEnabled = true
                 binding.progress.isVisible = false
-                if (setup !== binding) return@runOnUiThread
                 applyProbeResult(binding, url, result)
             }
         }
@@ -323,6 +336,7 @@ class MainActivity : AppCompatActivity() {
 
             ProbeResult.LoginWall -> {
                 showSetupMessage(binding, R.string.probe_login_wall)
+                loginWallUrl = url
                 binding.signIn.isVisible = true
             }
         }
@@ -335,17 +349,27 @@ class MainActivity : AppCompatActivity() {
         showWeb(url)
     }
 
-    /** A wall the user already passed answers with a cookie, so the probe is worth repeating. */
+    /**
+     * A wall the user already passed answers with a cookie, so the probe is worth
+     * repeating.
+     *
+     * This only applies to the address that produced the wall. If the field has
+     * been edited since, the new address goes through the whole flow — grant,
+     * cleartext confirmation, probe — rather than skipping it.
+     */
     private fun signIn(binding: ViewSetupBinding) {
         val parsed = ServerAddress.parse(binding.address.text.toString())
-        if (parsed !is ServerAddress.Valid) {
+        val checked = loginWallUrl
+        if (parsed !is ServerAddress.Valid || checked == null || parsed.url != checked) {
+            loginWallUrl = null
             connect(binding)
             return
         }
-        store.save(parsed.url)
+
+        store.save(checked)
         setupReturnUrl = null
         verifyAfterSignIn = true
-        showWeb(parsed.url)
+        showWeb(checked)
     }
 
     private fun showSetupMessage(binding: ViewSetupBinding, message: Int) {
@@ -358,16 +382,36 @@ class MainActivity : AppCompatActivity() {
      * the grant exists before the first packet: the probe, the WebView, and a
      * stored address on a fresh launch.
      *
-     * The system prompt says "Nearby devices" and nothing else, so the reason
-     * comes first: a server address and a devices permission read as a mistake.
+     * Whether the destination is local is decided by its resolved address, off
+     * the main thread, because that is what the permission follows. A public
+     * hostname that resolves into the LAN needs the grant just as much as
+     * `192.168.1.10` does.
      */
     @SuppressLint("InlinedApi")
     private fun ensureLocalNetwork(url: String, then: () -> Unit) {
-        if (!needsLocalNetwork(url)) {
+        if (!localNetworkGrantMissing()) {
             then()
             return
         }
 
+        io.execute {
+            val local = ServerAddress.isLocal(url)
+            runOnUiThread {
+                if (!local) {
+                    then()
+                    return@runOnUiThread
+                }
+                askForLocalNetwork(then)
+            }
+        }
+    }
+
+    /**
+     * The system prompt says "Nearby devices" and nothing else, so the reason
+     * comes first: a server address and a devices permission read as a mistake.
+     */
+    @SuppressLint("InlinedApi")
+    private fun askForLocalNetwork(then: () -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(R.string.local_network_title)
             .setMessage(R.string.local_network_body)
@@ -398,9 +442,9 @@ class MainActivity : AppCompatActivity() {
      * asking before the first `loadUrl` is the difference between a working app
      * and a blank page with no explanation.
      */
-    private fun needsLocalNetwork(url: String): Boolean {
+    @SuppressLint("InlinedApi")
+    private fun localNetworkGrantMissing(): Boolean {
         if (Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK) return false
-        if (!ServerAddress.isLocal(url)) return false
         return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
     }
@@ -418,13 +462,23 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * A network appearing is the one retry the user should not have to ask for.
-     * Registered only while the message is on screen.
+     *
+     * Registered once while the message is on screen: re-registering after every
+     * failed probe would fire immediately with the network that is already there
+     * and spin. The first `onAvailable` names exactly that network, so only a
+     * later transition — a network that actually arrived — triggers a retry.
      */
     private fun armNetworkRetry(binding: ViewSetupBinding, url: String) {
-        disarmNetworkRetry()
+        if (retryArmed) return
 
         val callback = object : ConnectivityManager.NetworkCallback() {
+            private var sawCurrentNetwork = false
+
             override fun onAvailable(network: Network) {
+                if (!sawCurrentNetwork) {
+                    sawCurrentNetwork = true
+                    return
+                }
                 runOnUiThread {
                     if (setup !== binding) return@runOnUiThread
                     binding.retry.isVisible = false
@@ -435,10 +489,14 @@ class MainActivity : AppCompatActivity() {
 
         val manager = getSystemService(ConnectivityManager::class.java) ?: return
         runCatching { manager.registerDefaultNetworkCallback(callback) }
-            .onSuccess { networkCallback = callback }
+            .onSuccess {
+                networkCallback = callback
+                retryArmed = true
+            }
     }
 
     private fun disarmNetworkRetry() {
+        retryArmed = false
         val callback = networkCallback ?: return
         networkCallback = null
         val manager = getSystemService(ConnectivityManager::class.java) ?: return
@@ -539,8 +597,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * The probe again, now with the cookie the wall set: a wall that was passed
-     * leaves a server that answers, and one that was not keeps its error panel.
+     * The probe again, now with the cookie the wall set.
+     *
+     * A wall that is still there is not a failure: the form stays on screen and
+     * the next navigation probes again. Only a server that stopped answering, or
+     * stopped being FreshGuard, replaces the page with the error panel.
      */
     private fun reProbe(binding: ViewWebBinding, url: String) {
         io.execute {
@@ -553,6 +614,7 @@ class MainActivity : AppCompatActivity() {
                         binding.errorPanel.isVisible = false
                         binding.webView.isVisible = true
                     }
+                    ProbeResult.LoginWall -> Unit
                     else -> showLoadError(binding)
                 }
             }

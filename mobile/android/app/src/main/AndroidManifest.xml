@@ -14,6 +14,12 @@
     <!-- Asked for lazily, inside the first non-empty schedule, on API 33+. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Without this declaration canRequestPackageInstalls() is false forever
+         and the app never appears in the per-app "Install unknown apps" list, so
+         the updater could never install anything. It grants nothing by itself:
+         the user still has to allow installs from this app. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Android 17 blocks local-network traffic by default. The WebView inherits
          this app's state and cannot prompt for it, so setup asks before the
          first page load. NEARBY_DEVICES group: an ordinary runtime grant. -->

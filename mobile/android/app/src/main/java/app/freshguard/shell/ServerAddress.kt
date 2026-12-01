@@ -132,14 +132,35 @@ sealed interface ServerAddress {
         /**
          * Whether a parsed address points inside the local network — the case
          * Android 17 wants `ACCESS_LOCAL_NETWORK` for before it will route it.
+         *
+         * The permission follows the address the packet goes to, not the
+         * spelling of the host, so `https://stock.example.com` that resolves to
+         * `192.168.1.10` counts. Literals and LAN suffixes answer without the
+         * resolver; anything else is looked up. Unknown hosts answer false: the
+         * probe reports the failure, and a grant would not have helped.
          */
-        fun isLocal(url: String): Boolean {
-            val host = try {
-                URI(url).host
-            } catch (e: URISyntaxException) {
-                null
-            } ?: return false
-            return isPrivate(bareHost(host))
+        fun isLocal(
+            url: String,
+            resolve: (String) -> List<InetAddress> = ::lookup,
+        ): Boolean {
+            val host = hostNameOf(url) ?: return false
+            if (isPrivate(host)) return true
+            return resolve(host).any {
+                it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress
+            }
+        }
+
+        /** Host of a parsed base URL, without brackets and lowercased. */
+        private fun hostNameOf(url: String): String? = try {
+            URI(url).host?.let { bareHost(it) }
+        } catch (e: URISyntaxException) {
+            null
+        }
+
+        private fun lookup(host: String): List<InetAddress> = try {
+            InetAddress.getAllByName(host).toList()
+        } catch (e: UnknownHostException) {
+            emptyList()
         }
 
         /** A base URL ends in a slash so relative links from the SPA resolve. */

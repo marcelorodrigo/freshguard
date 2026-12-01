@@ -25,12 +25,17 @@ class ApkInstaller(private val activity: Activity) {
      * screen, so the grant prompt never appears out of nowhere mid-install.
      */
     fun requestInstallPackagesPermission() {
-        Toast.makeText(activity, R.string.update_unknown_sources_body, Toast.LENGTH_LONG).show()
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            "package:${activity.packageName}".toUri(),
-        )
-        activity.startActivity(intent)
+        // Called from the updater's worker thread: a Toast needs a Looper, and an
+        // activity launch belongs on the main thread.
+        activity.runOnUiThread {
+            Toast.makeText(activity, R.string.update_unknown_sources_body, Toast.LENGTH_LONG).show()
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    "package:${activity.packageName}".toUri(),
+                ),
+            )
+        }
     }
 
     fun install(apk: File) {
@@ -42,12 +47,14 @@ class ApkInstaller(private val activity: Activity) {
             putExtra(Intent.EXTRA_RETURN_RESULT, true)
         }
 
-        try {
-            activity.startActivity(install)
-        } catch (e: ActivityNotFoundException) {
-            // A device without a package installer cannot be updated at all; the
-            // banner keeps offering the release notes instead of dying silently.
-            activity.startActivity(Intent(Intent.ACTION_VIEW, RELEASES_PAGE.toUri()))
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(install)
+            } catch (e: ActivityNotFoundException) {
+                // A device without a package installer cannot be updated at all;
+                // the banner keeps offering the release notes instead.
+                activity.startActivity(Intent(Intent.ACTION_VIEW, RELEASES_PAGE.toUri()))
+            }
         }
     }
 

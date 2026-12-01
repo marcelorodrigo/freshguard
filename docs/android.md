@@ -108,6 +108,8 @@ The app updates itself from its own release page, without a store.
 
 `url` is tag-pinned and immutable, so a stale manifest can be old but is never wrong. The fetch sends `Cache-Control: no-cache` and a per-minute query key: no API call, no token, no rate limit.
 
+`REQUEST_INSTALL_PACKAGES` is declared because `canRequestPackageInstalls()` answers false without it, and the app never appears in the per-app unknown-sources list — the updater could verify a perfect APK and still have nowhere to send it. The declaration grants nothing: the user still allows installs from this app once.
+
 **What happens, in order.** The check runs non-blocking after the SPA loads (and from a manual "Check for updates" on the setup screen). An update is offered only when the manifest's `versionCode` is greater than the installed one; a `minSdk` above the device says "this update needs a newer Android" instead of failing a download. The download goes to app-private storage with progress, and the file is **deleted** unless all three proofs pass, in this order:
 
 1. sha256 against the manifest;
@@ -129,6 +131,7 @@ The banner is dismissable and sits above the WebView; it never blocks the list. 
 | `RECEIVE_BOOT_COMPLETED` | re-arming the expiry alarms after a reboot | install time |
 | `POST_NOTIFICATIONS` | the daily digest | lazily, inside the first non-empty schedule, API 33+ |
 | `ACCESS_LOCAL_NETWORK` | reaching a household server on the LAN | on setup, before the first page load, API 37+ |
+| `REQUEST_INSTALL_PACKAGES` | being allowed to hand an update to the installer at all | install time; without it `canRequestPackageInstalls()` is false forever and the app never appears in the unknown-sources list |
 | `CAMERA` | the SPA's barcode scanner via `getUserMedia` | when the page asks, never at launch |
 
 No `SCHEDULE_EXACT_ALARM`, no background location, no contacts, no storage.
@@ -136,6 +139,8 @@ No `SCHEDULE_EXACT_ALARM`, no background location, no contacts, no storage.
 ### The `targetSdk` 37 caveat
 
 From API 37, local-network traffic is blocked by default. The failure mode is invisible: the WebView inherits the host app's permission state, there is no dialog the WebView can raise, and the page simply fails to load — a blank screen with no explanation.
+
+Whether a destination is "local" is decided by the **resolved address**, not the spelling of the host: a public hostname that resolves into the LAN needs the grant exactly as much as `192.168.1.10` does, so the check runs off the main thread and falls back to the resolver whenever the host is neither an IP literal nor a LAN suffix.
 
 So `ACCESS_LOCAL_NETWORK` (NEARBY_DEVICES group, an ordinary runtime grant) is asked for **before anything touches the network** — before the probe, not only before the first `loadUrl`, because the probe is LAN traffic too — with copy that explains why a server address wants "Nearby devices". It is asked for on every path that is about to talk to a local address, including a stored address on a fresh launch. Granting continues into the app; denying is a screen with an explanation and a link to the app settings, not a blank page. On API 36 and below the permission does not exist and nothing is asked; a user who upgrades the app does not re-onboard.
 

@@ -1,6 +1,8 @@
 package app.freshguard.shell
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerAddressTest {
@@ -112,5 +114,54 @@ class ServerAddressTest {
                 ServerAddress.parse(input),
             )
         }
+    }
+}
+
+class ServerAddressLocalTest {
+
+    private fun address(host: String, literal: Boolean = host.first().isDigit() || host.startsWith("[")) =
+        if (literal) host else "https://$host/"
+
+    @Test
+    fun `a private literal is local without asking the resolver`() {
+        var asked = false
+        val resolve: (String) -> List<java.net.InetAddress> = { asked = true; emptyList() }
+
+        assertTrue(ServerAddress.isLocal("http://192.168.1.10:8080/", resolve))
+        assertTrue(ServerAddress.isLocal("http://10.0.0.5/", resolve))
+        assertTrue(ServerAddress.isLocal("http://[fd00::1]:8080/", resolve))
+        assertTrue(ServerAddress.isLocal("http://localhost:8080/", resolve))
+        assertTrue(ServerAddress.isLocal("http://nas.local/", resolve))
+        assertFalse("the resolver was not needed", asked)
+    }
+
+    @Test
+    fun `a public hostname that resolves into the LAN is local`() {
+        val lan = listOf(java.net.InetAddress.getByName("192.168.1.10"))
+
+        assertTrue(ServerAddress.isLocal("https://stock.example.com/") { lan })
+    }
+
+    @Test
+    fun `a public hostname that resolves outside is not local`() {
+        val public = listOf(java.net.InetAddress.getByName("93.184.216.34"))
+
+        assertFalse(ServerAddress.isLocal("https://stock.example.com/") { public })
+    }
+
+    @Test
+    fun `a hostname that does not resolve is not local`() {
+        assertFalse(ServerAddress.isLocal("https://nowhere.example/") { emptyList() })
+    }
+
+    @Test
+    fun `the resolver sees the bare host`() {
+        var seen = ""
+        ServerAddress.isLocal("https://Stock.Example.com/freshguard/") { host ->
+            seen = host
+            emptyList()
+        }
+
+        assertEquals("stock.example.com", seen)
     }
 }

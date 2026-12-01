@@ -126,17 +126,35 @@ internal object WebOrigin {
         val authority = remainder.substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.isEmpty()) return null
 
-        val host = authority.substringBeforeLast(':', authority)
-            .removeSurrounding("[", "]")
-            .lowercase()
-        val port = authority.substringAfterLast(':', "").toIntOrNull() ?: defaultPort(scheme)
+        // A bracketed IPv6 literal carries colons of its own, so the host ends at
+        // `]` and only what follows it may be a port.
+        val bracketed = authority.startsWith("[")
+        val closing = authority.indexOf(']')
+        val host: String
+        val portText: String
+
+        if (bracketed) {
+            if (closing < 0) return null
+            host = authority.substring(1, closing).lowercase()
+            portText = authority.substring(closing + 1).removePrefix(":")
+        } else {
+            // Unbracketed, a second colon means an IPv6 literal, which no
+            // authority may carry: `http://fd00::1/` is not a URL.
+            if (authority.count { it == ':' } > 1) return null
+            host = authority.substringBeforeLast(':', authority).lowercase()
+            portText = authority.substringAfterLast(':', "")
+        }
+
+        if (host.isEmpty()) return null
+
+        val port = if (portText.isEmpty()) defaultPort(scheme) else portText.toIntOrNull() ?: return null
         if (port <= 0) return null
 
-        val bracketed = if (host.contains(':')) "[$host]" else host
+        val literal = if (host.contains(':')) "[$host]" else host
         return if (port == defaultPort(scheme)) {
-            "$scheme://$bracketed"
+            "$scheme://$literal"
         } else {
-            "$scheme://$bracketed:$port"
+            "$scheme://$literal:$port"
         }
     }
 

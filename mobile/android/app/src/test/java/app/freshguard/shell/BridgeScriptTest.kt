@@ -67,3 +67,31 @@ class BridgeScriptTest {
         assertNull(WebOrigin.normalize(null))
     }
 }
+
+class WebOriginTest {
+
+    @Test
+    fun `a bracketed IPv6 origin keeps its literal and drops the default port`() {
+        assertTrue(WebOrigin.normalize("http://[fd00::1]/") == "http://[fd00::1]")
+        assertTrue(WebOrigin.normalize("http://[fd00::1]:80/") == "http://[fd00::1]")
+        assertTrue(WebOrigin.normalize("https://[fd00::1]:443/") == "https://[fd00::1]")
+        assertTrue(WebOrigin.normalize("http://[fd00::1]:8080/") == "http://[fd00::1]:8080")
+        assertTrue(WebOrigin.normalize("https://[fd00::1]:8080/") == "https://[fd00::1]:8080")
+    }
+
+    @Test
+    fun `a bracket that never closes is not an origin`() {
+        assertNull(WebOrigin.normalize("http://[fd00::1/"))
+    }
+
+    @Test
+    fun `an unbracketed IPv6 literal is not an authority`() {
+        assertNull(WebOrigin.normalize("http://fd00::1/"))
+    }
+
+    @Test
+    fun `a port that is not a number is refused`() {
+        assertNull(WebOrigin.normalize("https://stock.example.com:abc/"))
+        assertNull(WebOrigin.normalize("https://stock.example.com:0/"))
+    }
+}
