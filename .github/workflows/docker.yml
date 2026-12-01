@@ -58,8 +58,12 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
       is_release: ${{ steps.resolve.outputs.is_release }}
     steps:
+      # A release builds the commit the tag names rather than whatever `master`
+      # has grown since. The event's own ref already points at the tag, and this
+      # says so out loud instead of relying on that.
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -77,22 +81,35 @@ jobs:
         run: |
           set -euo pipefail
 
+          # Two strings, deliberately separate: `version` is what the build is
+          # told it is, `tag` is what the image is published as. Only a release
+          # makes them the same number.
           case "${EVENT_NAME}" in
             release)
               # The tag, verbatim: no `v`-stripping and no parsing of the release
               # name, so the number in the changelog is the number in the image
               # and in its label, with nothing edited on the way in.
               version="${RELEASE_TAG}"
+              tag="${RELEASE_TAG}"
               is_release=true
               ;;
             workflow_dispatch)
               version="${INPUT_TAG}"
+              tag="${INPUT_TAG}"
+              is_release=false
+              ;;
+            push)
+              # `master` only, per the trigger above. The stamp names the commit
+              # it was built from; `latest` is the moving tag that points here.
+              version="$(git rev-parse --short HEAD)"
+              tag=latest
               is_release=false
               ;;
             *)
-              # Branch and pull-request builds keep the short commit, which is
-              # what makes `latest` identify its commit.
+              # A pull request is built and smoke-tested and never pushed, so it
+              # has no tag to publish under; `publish` cannot run for one.
               version="$(git rev-parse --short HEAD)"
+              tag=""
               is_release=false
               ;;
           esac
@@ -102,9 +119,12 @@ jobs:
             exit 1
           fi
 
-          printf 'version=%s\n' "${version}" >> "$GITHUB_OUTPUT"
-          printf 'is_release=%s\n' "${is_release}" >> "$GITHUB_OUTPUT"
-          echo "version: ${version}, release: ${is_release}"
+          {
+            printf 'version=%s\n' "${version}"
+            printf 'tag=%s\n' "${tag}"
+            printf 'is_release=%s\n' "${is_release}"
+          } >> "$GITHUB_OUTPUT"
+          echo "version: ${version}, tag: ${tag:-none}, release: ${is_release}"
 
   build:
     name: Build (${{ matrix.arch }})
@@ -300,11 +320,16 @@ jobs:
       - name: Publish multi-platform manifests
         env:
           IMAGE: marcelorodrigo/freshguard
-          TAG: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
           IS_RELEASE: ${{ needs.version.outputs.is_release }}
         run: |
           set -euo pipefail
           shopt -s nullglob
+
+          if [[ -z "${TAG}" ]]; then
+            echo "::error::No image tag for a ${GITHUB_EVENT_NAME} event."
+            exit 1
+          fi
 
           sources=()
           for digest_file in /tmp/digests/*; do
@@ -332,13 +357,14 @@ jobs:
         if: needs.version.outputs.is_release == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           {
             echo "### Docker Release Summary"
             echo ""
             echo "**Version:** \`${VERSION}\`"
             echo "**Images Pushed:**"
-            echo "- \`marcelorodrigo/freshguard:${VERSION}\` (linux/amd64, linux/arm64)"
+            echo "- \`marcelorodrigo/freshguard:${TAG}\` (linux/amd64, linux/arm64)"
             echo "- \`marcelorodrigo/freshguard:latest\` (linux/amd64, linux/arm64)"
             echo ""
             echo "**Platforms:** linux/amd64, linux/arm64"
