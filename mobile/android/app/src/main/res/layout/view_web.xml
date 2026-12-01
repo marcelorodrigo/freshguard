@@ -1,57 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
-    <WebView
-        android:id="@+id/web_view"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        <include
+            android:id="@+id/update_banner"
+            layout="@layout/view_update_banner" />
 
-    <!-- Scrollable so the buttons stay reachable in a short window or with
-         enlarged text. The WebView stays outside, so this never covers it. -->
-    <ScrollView
-        android:id="@+id/error_panel"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="?android:attr/colorBackground"
-        android:fillViewport="true"
-        android:visibility="gone">
-
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:padding="24dp">
+            android:layout_height="0dp"
+            android:layout_weight="1">
 
-            <TextView
+            <WebView
+                android:id="@+id/web_view"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/load_error_title"
-                android:textAppearance="?android:attr/textAppearanceLarge" />
+                android:layout_height="match_parent" />
 
-            <TextView
+            <!-- Scrollable so the buttons stay reachable in a short window or with
+                 enlarged text. The WebView sits behind it, so this never covers it
+                 without the panel being visible. -->
+            <ScrollView
+                android:id="@+id/error_panel"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/load_error_body"
-                android:textAppearance="?android:attr/textAppearanceMedium" />
+                android:layout_height="match_parent"
+                android:background="?android:attr/colorBackground"
+                android:fillViewport="true"
+                android:visibility="gone">
 
-            <Button
-                android:id="@+id/retry"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/load_retry" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="vertical"
+                    android:padding="24dp">
 
-            <Button
-                android:id="@+id/change_address"
-                style="?android:attr/borderlessButtonStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/load_change_address" />
-        </LinearLayout>
-    </ScrollView>
-</FrameLayout>
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/load_error_title"
+                        android:textAppearance="?android:attr/textAppearanceLarge" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/load_error_body"
+                        android:textAppearance="?android:attr/textAppearanceMedium" />
+
+                    <Button
+                        android:id="@+id/retry"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:text="@string/load_retry" />
+
+                    <Button
+                        android:id="@+id/change_address"
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/load_change_address" />
+                </LinearLayout>
+            </ScrollView>
+    </FrameLayout>
+</LinearLayout>

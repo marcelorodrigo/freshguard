@@ -11,9 +11,14 @@ android {
     defaultConfig {
         applicationId = "app.freshguard.shell"
         minSdk = 26
+        // 37 is where local-network traffic is gatekept; setup asks for the
+        // grant before the first page load (ticket #558).
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        // The release job overrides both from the `android-vX.Y.Z` tag:
+        // versionCode = major*10000 + minor*100 + patch. A local build stays
+        // 0.0.0-dev / 1 and is never published.
+        versionCode = (project.findProperty("freshguardVersionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("freshguardVersionName") as String?) ?: "0.0.0-dev"
     }
 
     buildTypes {
@@ -40,6 +45,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity)
+    implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
+    testImplementation(libs.json)
 }

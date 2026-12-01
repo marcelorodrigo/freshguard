@@ -4,41 +4,61 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import app.freshguard.shell.databinding.ActivityMainBinding
 import app.freshguard.shell.databinding.ViewSetupBinding
+import app.freshguard.shell.databinding.ViewUpdateBannerBinding
 import app.freshguard.shell.databinding.ViewWebBinding
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
- * The whole app: ask for a server address once, then stay out of the way while
- * the SPA runs inside a [WebView].
+ * The whole app: prove a server address, then host that server's own SPA and
+ * hand it the capabilities a browser does not have.
  *
- * There is no JavaScript bridge, no notification channel and no bundled web
- * assets (decision D12) — v2 adds the bridge, not this file.
+ * Kotlin grows only where a browser cannot go — the bridge, notifications, the
+ * updater and the release plumbing. Every screen the household uses is the
+ * server's own (decision D12 in `docs/REWRITE.md`).
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var content: ActivityMainBinding
     private lateinit var store: ServerAddressStore
+    private lateinit var probe: ServerProbe
+    private lateinit var reminders: ReminderCenter
+    private lateinit var upgrades: Updater
+
+    private val bridgeInstaller = ShellWebViewInstaller()
+    private val io: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var setup: ViewSetupBinding? = null
     private var web: ViewWebBinding? = null
@@ -48,6 +68,18 @@ class MainActivity : AppCompatActivity() {
 
     /** A page asking for the camera while we wait for the runtime permission. */
     private var pendingWebPermission: PermissionRequest? = null
+
+    /** The setup screen waiting on the local-network grant, with the address it was for. */
+    private var pendingLocalNetwork: Pair<ViewSetupBinding, String>? = null
+
+    /** The bridge call waiting on the notification permission. */
+    private var pendingNotifications: ((Boolean) -> Unit)? = null
+
+    /** A deep link the SPA route has to receive once the page loads. */
+    private var pendingPath: String? = null
+
+    private var updateState: UpdateState = UpdateState.Idle
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val cameraPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -62,6 +94,26 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.camera_denied, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private val localNetworkPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val pending = pendingLocalNetwork
+        pendingLocalNetwork = null
+        when {
+            pending == null -> Unit
+            granted -> startSession(pending.first, pending.second)
+            else -> showLocalNetworkDenied(pending.first)
+        }
+    }
+
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val waiting = pendingNotifications
+        pendingNotifications = null
+        waiting?.invoke(granted)
     }
 
     private val backCallback = object : OnBackPressedCallback(true) {
@@ -104,6 +156,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         store = ServerAddressStore(this)
+        probe = ServerProbe(HttpProbeTransport())
+        reminders = ReminderCenter.forContext(this)
+        upgrades = Updater(
+            source = UpdateSource(MANIFEST_URL),
+            verifier = UpdateVerifier(AndroidSignerIdentity(this)),
+            installs = ApkInstaller(this),
+            installedVersionCode = { installedVersionCode() },
+            installedSdk = { Build.VERSION.SDK_INT },
+            downloads = File(cacheDir, "updates"),
+            minuteKey = { System.currentTimeMillis() / 60_000 },
+            report = { state -> runOnUiThread { showUpdate(state) } },
+        )
+
         CookieManager.getInstance().setAcceptCookie(true)
         onBackPressedDispatcher.addCallback(this, backCallback)
 
@@ -112,16 +177,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTop: the launcher shortcut reuses this instance.
+        // singleTop: the launcher shortcut and the notification tap reuse this instance.
         setIntent(intent)
         open(intent)
     }
 
     /**
-     * The launcher shortcut asks for the address screen; anything else means
-     * "carry on where the stored address points".
+     * The launcher shortcut asks for the address screen, a notification tap asks
+     * for a route, and anything else means "carry on where the stored address
+     * points".
      */
     private fun open(intent: Intent?) {
+        pendingPath = intent?.getStringExtra(EXTRA_PATH)
         val saved = store.load()
         when {
             intent?.action == ACTION_CHANGE_SERVER -> showSetup(prefill = saved, returnTo = saved)
@@ -142,8 +209,17 @@ class MainActivity : AppCompatActivity() {
         binding.address.setText(prefill ?: store.load().orEmpty())
         binding.address.setSelection(binding.address.text.length)
         binding.error.isVisible = false
+        binding.progress.isVisible = false
+        binding.retry.isVisible = false
+        binding.signIn.isVisible = false
+        binding.openSettings.isVisible = false
+        binding.updateStatus.isVisible = false
 
         binding.connect.setOnClickListener { connect(binding) }
+        binding.retry.setOnClickListener { connect(binding) }
+        binding.signIn.setOnClickListener { signIn(binding) }
+        binding.openSettings.setOnClickListener { openAppSettings() }
+        binding.checkUpdates.setOnClickListener { checkForUpdates() }
         binding.address.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_GO) {
                 false
@@ -152,22 +228,159 @@ class MainActivity : AppCompatActivity() {
                 true
             }
         }
+
+        renderUpdate()
     }
 
     private fun connect(binding: ViewSetupBinding) {
         when (val parsed = ServerAddress.parse(binding.address.text.toString())) {
-            is ServerAddress.Invalid -> {
-                binding.error.setText(messageFor(parsed.reason))
-                binding.error.isVisible = true
-            }
-
+            is ServerAddress.Invalid -> showSetupMessage(binding, messageFor(parsed.reason))
             is ServerAddress.Valid -> {
                 hideKeyboard(binding.address.windowToken)
-                store.save(parsed.url)
-                setupReturnUrl = null
-                showWeb(parsed.url)
+                if (parsed.url.startsWith("http://")) {
+                    confirmCleartext(binding, parsed.url)
+                } else {
+                    probeAddress(binding, parsed.url)
+                }
             }
         }
+    }
+
+    /**
+     * A local server is usually plain http, which the shell accepts but never
+     * hides: the user says out loud that this is the trade.
+     */
+    private fun confirmCleartext(binding: ViewSetupBinding, url: String) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.setup_cleartext_title)
+            .setMessage(R.string.setup_cleartext_body)
+            .setPositiveButton(R.string.setup_cleartext_continue) { _, _ -> probeAddress(binding, url) }
+            .setNegativeButton(R.string.setup_cleartext_cancel, null)
+            .show()
+    }
+
+    /**
+     * Asking the server what it is, before the WebView loads anything. A wrong
+     * address, a stranger's server, an untrusted certificate and a login wall
+     * each get their own answer instead of one blank page.
+     */
+    private fun probeAddress(binding: ViewSetupBinding, url: String) {
+        binding.error.isVisible = false
+        binding.retry.isVisible = false
+        binding.signIn.isVisible = false
+        binding.openSettings.isVisible = false
+        binding.progress.isVisible = true
+        binding.connect.isEnabled = false
+
+        io.execute {
+            val result = probe.probe(url)
+            runOnUiThread {
+                binding.connect.isEnabled = true
+                binding.progress.isVisible = false
+                if (setup !== binding) return@runOnUiThread
+                applyProbeResult(binding, url, result)
+            }
+        }
+    }
+
+    // ACCESS_LOCAL_NETWORK is a compile-time String constant, so the reference is
+    // inlined and safe on every API level; the request itself is guarded by
+    // needsLocalNetwork(), which is API-37-only.
+    @SuppressLint("InlinedApi")
+    private fun applyProbeResult(binding: ViewSetupBinding, url: String, result: ProbeResult) {
+        when (result) {
+            is ProbeResult.Ok -> {
+                disarmNetworkRetry()
+                if (needsLocalNetwork(url)) {
+                    askForLocalNetwork(binding, url)
+                } else {
+                    startSession(binding, url)
+                }
+            }
+
+            ProbeResult.NoNetwork -> {
+                showSetupMessage(binding, R.string.probe_no_network)
+                binding.retry.isVisible = true
+                armNetworkRetry(binding, url)
+            }
+
+            ProbeResult.Untrusted -> {
+                showSetupMessage(binding, R.string.probe_untrusted)
+                binding.retry.isVisible = true
+            }
+
+            ProbeResult.NotFreshGuard -> showSetupMessage(binding, R.string.probe_not_freshguard)
+
+            ProbeResult.LoginWall -> {
+                showSetupMessage(binding, R.string.probe_login_wall)
+                binding.signIn.isVisible = true
+            }
+        }
+    }
+
+    private fun startSession(binding: ViewSetupBinding, url: String) {
+        disarmNetworkRetry()
+        store.save(url)
+        setupReturnUrl = null
+        showWeb(url)
+    }
+
+    /** A wall the user already passed answers with a cookie, so the probe is worth repeating. */
+    private fun signIn(binding: ViewSetupBinding) {
+        val url = ServerAddress.parse(binding.address.text.toString())
+        if (url !is ServerAddress.Valid) {
+            connect(binding)
+            return
+        }
+        store.save(url.url)
+        setupReturnUrl = null
+        showWeb(url.url)
+    }
+
+    private fun showSetupMessage(binding: ViewSetupBinding, message: Int) {
+        binding.error.setText(message)
+        binding.error.isVisible = true
+    }
+
+    /**
+     * The system prompt says "Nearby devices" and nothing else, so the reason
+     * comes first: a server address and a devices permission read as a mistake.
+     */
+    private fun askForLocalNetwork(binding: ViewSetupBinding, url: String) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.local_network_title)
+            .setMessage(R.string.local_network_body)
+            .setPositiveButton(R.string.local_network_allow) { _, _ ->
+                pendingLocalNetwork = binding to url
+                localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            }
+            .setNegativeButton(R.string.local_network_settings) { _, _ -> openAppSettings() }
+            .show()
+    }
+
+    private fun showLocalNetworkDenied(binding: ViewSetupBinding) {
+        showSetupMessage(binding, R.string.local_network_denied)
+        binding.openSettings.isVisible = true
+        binding.retry.isVisible = true
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:$packageName"))
+        startActivity(intent)
+    }
+
+    /**
+     * Android 17 blocks local-network traffic for an app that has not been
+     * granted `ACCESS_LOCAL_NETWORK`, and the WebView inherits the app's state:
+     * asking before the first `loadUrl` is the difference between a working app
+     * and a blank page with no explanation.
+     */
+    private fun needsLocalNetwork(url: String): Boolean {
+        if (Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK) return false
+        if (!ServerAddress.isLocal(url)) return false
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+            PackageManager.PERMISSION_GRANTED
     }
 
     private fun messageFor(reason: ServerAddress.Reason): Int = when (reason) {
@@ -179,6 +392,35 @@ class MainActivity : AppCompatActivity() {
     private fun hideKeyboard(token: IBinder) {
         getSystemService(InputMethodManager::class.java)
             ?.hideSoftInputFromWindow(token, 0)
+    }
+
+    /**
+     * A network appearing is the one retry the user should not have to ask for.
+     * Registered only while the message is on screen.
+     */
+    private fun armNetworkRetry(binding: ViewSetupBinding, url: String) {
+        disarmNetworkRetry()
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                runOnUiThread {
+                    if (setup !== binding) return@runOnUiThread
+                    binding.retry.isVisible = false
+                    probeAddress(binding, url)
+                }
+            }
+        }
+
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+            .onSuccess { networkCallback = callback }
+    }
+
+    private fun disarmNetworkRetry() {
+        val callback = networkCallback ?: return
+        networkCallback = null
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching { manager.unregisterNetworkCallback(callback) }
     }
 
     // endregion
@@ -211,6 +453,20 @@ class MainActivity : AppCompatActivity() {
                 // hide a working app; only the document itself matters.
                 if (request.isForMainFrame) showLoadError(binding)
             }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // The page's process died (memory, or a crashed renderer). The app
+                // is still here; show the same panel a failed load shows.
+                if (web === binding) showLoadError(binding)
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, loaded: String?) {
+                // The SPA has arrived: re-arm the alarms from what it handed over
+                // last time, then look for a new release without blocking it.
+                reminders.rearm()
+                checkForUpdates()
+            }
         }
 
         // Barcode scanning is the only thing the page asks the device for. A
@@ -236,6 +492,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        installBridge(binding, url)
+
         binding.retry.setOnClickListener {
             binding.errorPanel.isVisible = false
             binding.webView.isVisible = true
@@ -243,10 +501,60 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.changeAddress.setOnClickListener {
+            // The address is the session: a moved box must not keep the old one.
+            clearWebState()
             showSetup(prefill = url)
         }
 
-        binding.webView.loadUrl(url)
+        val target = pendingPath?.let { path ->
+            pendingPath = null
+            url.trimEnd('/') + "/" + path
+        } ?: url
+
+        binding.webView.loadUrl(target)
+        renderUpdate()
+    }
+
+    /**
+     * The bridge exists on the saved origin and nowhere else, and only when the
+     * WebView supports both halves of the contract. Otherwise the app is exactly
+     * the web app the browser serves.
+     */
+    private fun installBridge(binding: ViewWebBinding, url: String) {
+        val bridge = ShellBridge(
+            appVersion = installedVersionName(),
+            capabilities = mapOf(
+                NotificationsCapability.NAME to NotificationsCapability(
+                    center = reminders,
+                    store = ReminderStore(this),
+                    permission = notificationPermissionBridge(),
+                ),
+            ),
+            origin = url,
+        )
+
+        if (!bridgeInstaller.install(binding.webView, url, bridge)) {
+            // Nothing to do: the SPA reads `window.freshguardShell` as absent.
+        }
+    }
+
+    private fun notificationPermissionBridge(): NotificationPermission = object : NotificationPermission {
+        override fun granted(): Boolean = this@MainActivity.notificationsGranted()
+
+        override fun request(answer: (Boolean) -> Unit) {
+            if (!notificationsGated()) {
+                answer(true)
+                return
+            }
+            pendingNotifications = answer
+            runOnUiThread { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
+
+    private fun notificationsGranted(): Boolean {
+        if (!notificationsGated()) return true
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
     }
 
     private fun showLoadError(binding: ViewWebBinding) {
@@ -258,7 +566,18 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** Cookies, web storage and the cache, so a changed address starts clean. */
+    private fun clearWebState() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+        web?.webView?.clearCache(true)
+        web?.webView?.clearFormData()
+        web?.webView?.clearHistory()
+    }
+
     private fun teardownWeb() {
+        bridgeInstaller.remove()
         web?.webView?.let { view ->
             view.loadUrl("about:blank")
             // Detach before destroying: a WebView still in the hierarchy is a
@@ -268,6 +587,145 @@ class MainActivity : AppCompatActivity() {
         }
         web = null
     }
+
+    // endregion
+
+    // region updates
+
+    private fun checkForUpdates() {
+        if (updateState is UpdateState.Downloading) return
+        io.execute { upgrades.check() }
+    }
+
+    private fun showUpdate(state: UpdateState) {
+        if (state is UpdateState.Idle) return
+        updateState = state
+        renderUpdate()
+    }
+
+    private fun renderUpdate() {
+        val banner = setup?.updateBanner ?: web?.updateBanner
+        val status = setup?.updateStatus
+
+        if (banner == null) return
+        applyUpdate(banner, updateState, status)
+    }
+
+    @Suppress("CyclomaticComplexMethod")
+    private fun applyUpdate(
+        banner: ViewUpdateBannerBinding,
+        state: UpdateState,
+        status: android.widget.TextView?,
+    ) {
+        status?.isVisible = state is UpdateState.UpToDate
+        if (state is UpdateState.UpToDate) {
+            status?.setText(R.string.update_no_update)
+            banner.root.isVisible = false
+            return
+        }
+        if (state is UpdateState.Idle) {
+            banner.root.isVisible = false
+            return
+        }
+
+        banner.root.isVisible = true
+        banner.updateProgress.isVisible = state is UpdateState.Downloading
+        banner.updateNotes.isVisible = when (state) {
+            is UpdateState.Available, is UpdateState.Ready, is UpdateState.NeedsNewerAndroid,
+            is UpdateState.Failed -> true
+            else -> false
+        }
+        banner.updateDismiss.isVisible = state is UpdateState.Available ||
+            state is UpdateState.Ready ||
+            state is UpdateState.NeedsNewerAndroid
+
+        when (state) {
+            is UpdateState.Available -> {
+                banner.updateTitle.setText(R.string.update_available_title)
+                banner.updateBody.text = getString(R.string.update_available_body, state.manifest.version)
+                banner.updateAction.setText(R.string.update_download)
+                banner.updateAction.isVisible = true
+                banner.updateAction.setOnClickListener {
+                    io.execute { upgrades.download(state.manifest) }
+                }
+            }
+
+            is UpdateState.Downloading -> {
+                banner.updateTitle.setText(R.string.update_available_title)
+                banner.updateBody.text = getString(R.string.update_downloading, state.percent)
+                banner.updateProgress.progress = state.percent
+                banner.updateAction.isVisible = false
+            }
+
+            is UpdateState.Ready -> {
+                banner.updateTitle.setText(R.string.update_ready_title)
+                banner.updateBody.text = getString(R.string.update_ready_body, state.manifest.version)
+                banner.updateAction.setText(R.string.update_install)
+                banner.updateAction.isVisible = true
+                banner.updateAction.setOnClickListener {
+                    io.execute { upgrades.install(state.manifest, state.apk) }
+                }
+            }
+
+            is UpdateState.Installing -> {
+                banner.updateTitle.setText(R.string.update_ready_title)
+                banner.updateBody.setText(R.string.update_installing)
+                banner.updateAction.isVisible = false
+            }
+
+            is UpdateState.NeedsNewerAndroid -> {
+                banner.updateTitle.setText(R.string.update_available_title)
+                banner.updateBody.setText(R.string.update_needs_newer_android)
+                banner.updateAction.isVisible = false
+            }
+
+            is UpdateState.Failed -> {
+                banner.updateTitle.setText(R.string.update_failed)
+                banner.updateBody.text = state.manifest?.let {
+                    getString(R.string.update_available_body, it.version)
+                }.orEmpty()
+                banner.updateAction.setText(R.string.update_retry)
+                banner.updateAction.isVisible = state.manifest != null
+                banner.updateAction.setOnClickListener {
+                    state.manifest?.let { manifest -> io.execute { upgrades.download(manifest) } }
+                }
+            }
+
+            UpdateState.Idle, UpdateState.UpToDate, UpdateState.Installing -> Unit
+        }
+
+        val notes = when (state) {
+            is UpdateState.Available -> state.manifest.notesUrl
+            is UpdateState.Ready -> state.manifest.notesUrl
+            is UpdateState.NeedsNewerAndroid -> state.manifest.notesUrl
+            is UpdateState.Failed -> state.manifest?.notesUrl
+            else -> null
+        }
+        banner.updateNotes.setOnClickListener {
+            if (notes != null) startActivity(Intent(Intent.ACTION_VIEW, notes.toUri()))
+        }
+
+        banner.updateDismiss.setOnClickListener {
+            val ready = updateState as? UpdateState.Ready
+            ready?.let { upgrades.discard(it.apk) }
+            updateState = UpdateState.Idle
+            renderUpdate()
+        }
+    }
+
+    private fun installedVersionCode(): Int = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode.toInt()
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode
+        }
+    }.getOrDefault(0)
+
+    private fun installedVersionName(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName
+    }.getOrNull().orEmpty()
 
     // endregion
 
@@ -283,15 +741,31 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         web?.webView?.onResume()
+        // A permission change cannot be observed, but it always involves leaving
+        // the app, so resuming is where the alarms are rebuilt.
+        reminders.rearm()
     }
 
     override fun onDestroy() {
+        disarmNetworkRetry()
+        bridgeInstaller.remove()
         teardownWeb()
+        io.shutdownNow()
         super.onDestroy()
     }
 
     companion object {
         /** Started by the launcher shortcut; see `res/xml/shortcuts.xml`. */
         private const val ACTION_CHANGE_SERVER = "app.freshguard.shell.CHANGE_SERVER"
+
+        /** A route the SPA opens after a notification tap. */
+        const val EXTRA_PATH = "app.freshguard.shell.PATH"
+
+        /** The rolling pointer release: a fixed tag whose one file is replaced per publish. */
+        private const val MANIFEST_URL =
+            "https://github.com/marcelorodrigo/freshguard/releases/download/android-latest/latest.json"
+
+        /** API 37 is the first release that gatekeeps local-network traffic. */
+        private const val LOCAL_NETWORK_SDK = 37
     }
 }

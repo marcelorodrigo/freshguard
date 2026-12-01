@@ -129,6 +129,19 @@ sealed interface ServerAddress {
             return Valid("$scheme://$authority$port${basePath(uri.rawPath)}")
         }
 
+        /**
+         * Whether a parsed address points inside the local network — the case
+         * Android 17 wants `ACCESS_LOCAL_NETWORK` for before it will route it.
+         */
+        fun isLocal(url: String): Boolean {
+            val host = try {
+                URI(url).host
+            } catch (e: URISyntaxException) {
+                null
+            } ?: return false
+            return isPrivate(bareHost(host))
+        }
+
         /** A base URL ends in a slash so relative links from the SPA resolve. */
         private fun basePath(rawPath: String?): String {
             val path = rawPath.orEmpty()

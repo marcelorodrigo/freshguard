@@ -6,18 +6,62 @@
     <string name="setup_intro">Enter the address of your FreshGuard server, for example http://192.168.1.10:8080.</string>
     <string name="setup_hint">Server address</string>
     <string name="setup_connect">Connect</string>
+    <string name="setup_probing">Checking the server…</string>
+    <string name="setup_retry">Try again</string>
+    <string name="setup_sign_in">Sign in here</string>
 
     <string name="setup_error_empty">Enter the server address.</string>
     <string name="setup_error_malformed">That does not look like a server address.</string>
     <string name="setup_error_unsupported_scheme">Only http and https addresses are supported.</string>
 
+    <string name="setup_cleartext_title">Unencrypted connection</string>
+    <string name="setup_cleartext_body">This server is on your local network and is not encrypted. Anyone on the same network can read what passes between this phone and the server.</string>
+    <string name="setup_cleartext_continue">Use it anyway</string>
+    <string name="setup_cleartext_cancel">Cancel</string>
+
+    <string name="probe_no_network">The server did not answer. Check that it is running and that this phone is on the same network; this screen tries again when a network appears.</string>
+    <string name="probe_untrusted">This phone does not trust the server\'s certificate. Fix the certificate on the server — the app will not bypass it.</string>
+    <string name="probe_not_freshguard">That address answered, but it is not a FreshGuard server.</string>
+    <string name="probe_login_wall">This server asks you to sign in before it answers. Sign in and connect again.</string>
+
     <string name="load_error_title">Cannot reach the server</string>
     <string name="load_error_body">Check that the server is running and that this device is on the same network.</string>
     <string name="load_retry">Try again</string>
-    <string name="load_change_address">Change address</string>
+    <string name="load_change_address">Change server</string>
 
     <string name="shortcut_change_server_short">Change address</string>
     <string name="shortcut_change_server_long">Change the server address</string>
 
     <string name="camera_denied">Allow camera access to scan barcodes, or type the code in.</string>
+
+    <string name="local_network_title">Nearby devices permission</string>
+    <string name="local_network_body">Android 17 needs this permission before an app may talk to a server on your home network. FreshGuard uses it for the address you type and nothing else.</string>
+    <string name="local_network_allow">Allow</string>
+    <string name="local_network_denied">Without this permission the app cannot reach a server on your local network. You can grant it in the app settings and connect again.</string>
+    <string name="local_network_settings">Open settings</string>
+
+    <string name="setup_check_updates">Check for updates</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_body">Version %1$s is ready to download.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_ready_title">Update ready</string>
+    <string name="update_ready_body">Version %1$s is downloaded and verified.</string>
+    <string name="update_install">Install</string>
+    <string name="update_installing">The app will close while Android installs the update.</string>
+    <string name="update_failed">The update could not be installed.</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_needs_newer_android">This update needs a newer Android than this phone runs.</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_no_update">This is the newest version.</string>
+    <string name="update_unknown_sources_body">Android installs an update only if this app may install packages. Grant it, come back, and the update carries on.</string>
+
+    <string name="notification_channel_name">Expiring stock</string>
+    <string name="notification_channel_description">A daily digest of what is about to expire.</string>
+    <plurals name="notification_digest_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <string name="notification_digest_title">Expiring on %1$s</string>
 </resources>

@@ -4,6 +4,21 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The setup screen retries the probe when a network appears. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Expiry reminders are a daily local alarm; nothing survives a reboot
+         without this. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Asked for lazily, inside the first non-empty schedule, on API 33+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Android 17 blocks local-network traffic by default. The WebView inherits
+         this app's state and cannot prompt for it, so setup asks before the
+         first page load. NEARBY_DEVICES group: an ordinary runtime grant. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- Optional: the barcode camera is a convenience, not a requirement. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
@@ -11,7 +26,8 @@
         android:required="false" />
 
     <!-- The shell talks to a household server, which is usually plain http on a
-         LAN address. Cleartext is therefore expected here, not a mistake. -->
+         LAN address. Cleartext is therefore expected here, not a mistake, and
+         setup asks the user to confirm it before probing. -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -26,8 +42,7 @@
 
         <!-- Rotation must not recreate the activity: a recreated WebView reloads
              the app and loses whatever the user was doing. singleTop so the
-             launcher shortcut reaches onNewIntent instead of stacking a second
-             instance. -->
+             launcher shortcut and the notification tap reach onNewIntent. -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
@@ -43,6 +58,33 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- The digest an alarm fires. Not exported: only the alarm reaches it. -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+
+        <!-- Re-arms the alarms after a reboot or after an update replaced the app. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The updater hands the APK to the system installer as a content URI:
+             a file:// extra is refused from API 24 onwards. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>
