@@ -1,13 +1,18 @@
 name: Docker Publish
 
-# The image is built from `Dockerfile` plus the Go tree and the SPA sources,
-# and nothing else in the repo reaches it. Path filters do not apply to tag
-# pushes, so a release tag still publishes whatever the tree looks like.
+# The image is built from `Dockerfile` plus the Go tree and the SPA sources, and
+# nothing else in the repo reaches it, so the path filters below keep a docs-only
+# push from rebuilding it.
+#
+# Publishing is exactly once, and the `release` event is the only route to a
+# versioned image. A release creates its own tag, so keeping the tag-push
+# trigger as well would fire this workflow twice for one release and build the
+# same tree under two different stamps; dropping it also means a hand-made tag
+# publishes nothing. No path filter applies to a release, which is what makes it
+# publish the tree the tag names rather than the last thing `master` did.
 on:
   push:
     branches: [master]
-    tags:
-      - 'v*.*.*'
     paths:
       - 'cmd/**'
       - 'internal/**'
@@ -33,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Docker image tag'
+        description: 'Docker image tag, also stamped as the version'
         required: true
         default: 'manual'
         type: string
@@ -43,8 +48,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One source of truth for the stamp: the two jobs below must not resolve the
+  # version from different events, and only the release passes a tag verbatim.
+  version:
+    name: Resolve version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      is_release: ${{ steps.resolve.outputs.is_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 1
+          fetch-tags: false
+          show-progress: false
+
+      - name: Resolve version
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          case "${EVENT_NAME}" in
+            release)
+              # The tag, verbatim: no `v`-stripping and no parsing of the release
+              # name, so the number in the changelog is the number in the image
+              # and in its label, with nothing edited on the way in.
+              version="${RELEASE_TAG}"
+              is_release=true
+              ;;
+            workflow_dispatch)
+              version="${INPUT_TAG}"
+              is_release=false
+              ;;
+            *)
+              # Branch and pull-request builds keep the short commit, which is
+              # what makes `latest` identify its commit.
+              version="$(git rev-parse --short HEAD)"
+              is_release=false
+              ;;
+          esac
+
+          if [[ -z "${version}" ]]; then
+            echo "::error::No version for a ${EVENT_NAME} event."
+            exit 1
+          fi
+
+          printf 'version=%s\n' "${version}" >> "$GITHUB_OUTPUT"
+          printf 'is_release=%s\n' "${is_release}" >> "$GITHUB_OUTPUT"
+          echo "version: ${version}, release: ${is_release}"
+
   build:
     name: Build (${{ matrix.arch }})
+    needs: version
     strategy:
       fail-fast: true
       matrix:
@@ -60,9 +124,12 @@ jobs:
     permissions:
       contents: read
     steps:
+      # A release builds the commit the tag names, not whatever `master` has
+      # grown since; every other event keeps the default ref.
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.release.tag_name }}
           fetch-depth: 1
           fetch-tags: false
           show-progress: false
@@ -77,10 +144,6 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Compute version
-        id: version
-        run: echo "value=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Build and load (${{ matrix.arch }})
         uses: docker/build-push-action@v7
         with:
@@ -90,7 +153,7 @@ jobs:
           load: true
           platforms: ${{ matrix.platform }}
           tags: freshguard-smoke:${{ matrix.arch }}
-          build-args: VERSION=${{ steps.version.outputs.value }}
+          build-args: VERSION=${{ needs.version.outputs.version }}
           cache-from: type=gha,scope=freshguard-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=freshguard-${{ matrix.arch }}
 
@@ -111,7 +174,7 @@ jobs:
           set -euo pipefail
           IMAGE="freshguard-smoke:${{ matrix.arch }}"
           CONTAINER="freshguard-smoke-${{ matrix.arch }}"
-          VERSION="${{ steps.version.outputs.value }}"
+          VERSION="${{ needs.version.outputs.version }}"
           PORT="8088"
 
           docker run -d --name "$CONTAINER" -p "${PORT}:8080" "$IMAGE"
@@ -182,7 +245,7 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: ${{ matrix.platform }}
-          build-args: VERSION=${{ steps.version.outputs.value }}
+          build-args: VERSION=${{ needs.version.outputs.version }}
           outputs: type=image,name=marcelorodrigo/freshguard,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=freshguard-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=freshguard-${{ matrix.arch }}
@@ -211,39 +274,13 @@ jobs:
 
   publish:
     name: Publish manifest
-    needs: build
+    needs: [version, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
-      - name: Determine Docker tag
-        id: tag
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REF: ${{ github.ref }}
-          RELEASE_NAME: ${{ github.event.release.name }}
-        run: |
-          set -euo pipefail
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            printf 'tag=pr-%s\n' "$PR_NUMBER" >> "$GITHUB_OUTPUT"
-          elif [[ "$EVENT_NAME" == "push" && "$REF" =~ ^refs/tags/v[0-9] ]]; then
-            VERSION="${REF#refs/tags/}"
-            printf 'tag=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
-            printf 'is_release=true\n' >> "$GITHUB_OUTPUT"
-          elif [[ "$EVENT_NAME" == "release" ]]; then
-            VERSION="${RELEASE_NAME#v}"
-            printf 'tag=v%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
-            printf 'is_release=true\n' >> "$GITHUB_OUTPUT"
-          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            printf 'tag=%s\n' "$INPUT_TAG" >> "$GITHUB_OUTPUT"
-          else
-            printf 'tag=latest\n' >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Download image digests
         uses: actions/download-artifact@v8
         with:
@@ -263,8 +300,8 @@ jobs:
       - name: Publish multi-platform manifests
         env:
           IMAGE: marcelorodrigo/freshguard
-          TAG: ${{ steps.tag.outputs.tag }}
-          IS_RELEASE: ${{ steps.tag.outputs.is_release }}
+          TAG: ${{ needs.version.outputs.version }}
+          IS_RELEASE: ${{ needs.version.outputs.is_release }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -292,14 +329,16 @@ jobs:
           docker buildx imagetools inspect "${IMAGE}:${TAG}"
 
       - name: Publish release summary
-        if: steps.tag.outputs.is_release == 'true' && success()
+        if: needs.version.outputs.is_release == 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           {
             echo "### Docker Release Summary"
             echo ""
-            echo "**Version:** \`${{ steps.tag.outputs.tag }}\`"
+            echo "**Version:** \`${VERSION}\`"
             echo "**Images Pushed:**"
-            echo "- \`marcelorodrigo/freshguard:${{ steps.tag.outputs.tag }}\` (linux/amd64, linux/arm64)"
+            echo "- \`marcelorodrigo/freshguard:${VERSION}\` (linux/amd64, linux/arm64)"
             echo "- \`marcelorodrigo/freshguard:latest\` (linux/amd64, linux/arm64)"
             echo ""
             echo "**Platforms:** linux/amd64, linux/arm64"
