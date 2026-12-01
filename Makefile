@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android android-release clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity workflows budgets size rss cold audit release-dry-run image image-size android android-release clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -104,6 +104,22 @@ staticcheck:
 complexity:
 	$(GO) run github.com/uudashr/gocognit/cmd/gocognit -test -exact-recursion -over 15 cmd internal
 
+# actionlint is a program this repository runs, not a module it imports, so it
+# is pinned here by version and fetched on demand. `go run module@version`
+# builds in a throwaway module, which is why GOFLAGS is emptied on the line: the
+# export above would otherwise apply -mod=readonly to a module that is not this
+# one. Nothing installs `actionlint` on PATH, and nothing is skipped when it is
+# absent — a failed fetch fails the target.
+ACTIONLINT_VERSION := v1.7.7
+
+# The one file type this project writes that nothing else reads: `make check`
+# covers Go and the SPA, so `.github/workflows` needs its own gate. Both the
+# workflows and this repository run it (`.github/workflows/go.yml`); the runner
+# labels actionlint does not ship yet are declared in `.github/actionlint.yaml`,
+# so a `runner-label` finding here is a real one.
+workflows:
+	GOFLAGS= $(GO) run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+
 budgets: size rss cold
 
 size: server
@@ -164,6 +180,32 @@ cold: server
 audit:
 	$(GO) run golang.org/x/vuln/cmd/govulncheck ./...
 	cd web && $(PNPM) audit --prod --audit-level moderate
+
+# Proves a change to the release config without opening anything. release-please
+# reads `release-please-config.json` and `.release-please-manifest.json` from the
+# branch it is pointed at and prints the pull request it would open — title,
+# branch, full body — which is why the input has to be pushed: a local tree is
+# invisible to it. The version is the one `release-please-action@v5.0.0` bundles,
+# so the rehearsal runs the code the real run runs. `docs/releases.md` says when
+# to reach for it.
+RELEASE_PLEASE_VERSION := 17.6.0
+REPO_URL               := https://github.com/marcelorodrigo/freshguard
+
+release-dry-run:
+	@if [ -z "$(BRANCH)" ]; then \
+		echo "usage: make release-dry-run BRANCH=<pushed-branch>"; \
+		exit 1; \
+	fi
+	@token="$${RELEASE_PLEASE_TOKEN:-$$(gh auth token 2>/dev/null || true)}"; \
+	if [ -z "$$token" ]; then \
+		echo "release-dry-run: no token: set RELEASE_PLEASE_TOKEN or run gh auth login"; \
+		exit 1; \
+	fi; \
+	npx --yes release-please@$(RELEASE_PLEASE_VERSION) release-pr \
+		--dry-run \
+		--repo-url=$(REPO_URL) \
+		--target-branch=$(BRANCH) \
+		--token="$$token"
 
 image:
 	$(DOCKER) build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
