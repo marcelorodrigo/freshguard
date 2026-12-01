@@ -19,11 +19,17 @@ fail() {
 }
 
 # A stub JDK whose `java -version` reports <version>.
+#
+# Written with echo and double quotes on purpose: printf escapes such as \x27
+# are bash extensions, and /bin/sh is dash on the CI runner, where they left a
+# stub that printed no version at all.
 fake_jdk() {
   home="$fixtures/$1"
   mkdir -p "$home/bin"
-  printf '#!/bin/sh\nprintf \x27openjdk version "%%s" 2026-01-01\\n\x27 \x27%s\x27 >&2\n' "$2" \
-    > "$home/bin/java"
+  {
+    echo '#!/bin/sh'
+    echo "echo 'openjdk version \"$2\" 2026-01-01' >&2"
+  } > "$home/bin/java"
   chmod +x "$home/bin/java"
 }
 

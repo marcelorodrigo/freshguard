@@ -190,10 +190,17 @@ android:
 
 # The shell helpers the Android build depends on, each with a table test: the
 # tag-to-versionCode mapping (a collision there silently withholds updates
-# forever) and the JDK discovery below.
+# forever) and the JDK discovery. CI's /bin/sh is dash, so where dash exists the
+# same tests run under it too: a bashism in a fixture shows up on the runner and
+# nowhere else otherwise.
 android-helpers:
 	sh .github/scripts/android-version.test.sh
 	sh mobile/android/find-java-home.test.sh
+	@if command -v dash >/dev/null 2>&1; then \
+		echo "android-helpers: the same tests under dash"; \
+		dash .github/scripts/android-version.test.sh; \
+		dash mobile/android/find-java-home.test.sh; \
+	fi
 
 # What .github/workflows/android-release.yml runs. It needs the release keystore
 # in FRESHGUARD_KEYSTORE and the four signing values the workflow exports; with
