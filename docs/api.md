@@ -279,7 +279,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
   "location":{"id":"0190…","name":"Fridge"},"expires_at":"2026-02-01","quantity":2}]}
 ```
 
-The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is the dashboard's list. A location with `expiration_notify_days = 0` never produces a row.
+The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is the dashboard's list. A location with `expiration_notify_days = 0` notifies only on the day the batch expires: the window is `today..today + expiration_notify_days`.
 
 ### Users (admin)
 

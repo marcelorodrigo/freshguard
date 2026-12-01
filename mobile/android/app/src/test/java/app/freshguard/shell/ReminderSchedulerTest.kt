@@ -165,7 +165,6 @@ class NotificationsCapabilityTest {
             scheduler = ReminderScheduler(alarms, { now }, now.zone),
             postDigest = { _, _ -> },
         ),
-        store = store,
         permission = permission,
     )
 

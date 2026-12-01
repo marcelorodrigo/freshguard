@@ -69,14 +69,17 @@ class MainActivity : AppCompatActivity() {
     /** A page asking for the camera while we wait for the runtime permission. */
     private var pendingWebPermission: PermissionRequest? = null
 
-    /** The setup screen waiting on the local-network grant, with the address it was for. */
-    private var pendingLocalNetwork: Pair<ViewSetupBinding, String>? = null
+    /** What to do once the local-network grant is answered. */
+    private var pendingLocalNetworkAction: (() -> Unit)? = null
 
     /** The bridge call waiting on the notification permission. */
     private var pendingNotifications: ((Boolean) -> Unit)? = null
 
     /** A deep link the SPA route has to receive once the page loads. */
     private var pendingPath: String? = null
+
+    /** Set while a WebView is open on a login wall, so the load is proved again. */
+    private var verifyAfterSignIn = false
 
     private var updateState: UpdateState = UpdateState.Idle
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -99,12 +102,12 @@ class MainActivity : AppCompatActivity() {
     private val localNetworkPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val pending = pendingLocalNetwork
-        pendingLocalNetwork = null
+        val action = pendingLocalNetworkAction
+        pendingLocalNetworkAction = null
         when {
-            pending == null -> Unit
-            granted -> startSession(pending.first, pending.second)
-            else -> showLocalNetworkDenied(pending.first)
+            action == null -> Unit
+            granted -> action()
+            else -> setup?.let { showLocalNetworkDenied(it) }
         }
     }
 
@@ -193,13 +196,25 @@ class MainActivity : AppCompatActivity() {
         when {
             intent?.action == ACTION_CHANGE_SERVER -> showSetup(prefill = saved, returnTo = saved)
             saved == null -> showSetup()
-            else -> showWeb(saved)
+            else -> startStored(saved)
         }
+    }
+
+    /**
+     * A stored address is proved again on every launch, from the setup screen:
+     * the probe is one request, and a server that moved, a certificate that
+     * expired or a stranger on the same address must not load a page the user
+     * cannot interpret. The local-network grant comes first because the probe is
+     * itself LAN traffic.
+     */
+    private fun startStored(url: String) {
+        val binding = showSetup(prefill = url)
+        ensureLocalNetwork(url) { probeAddress(binding, url) }
     }
 
     // region setup
 
-    private fun showSetup(prefill: String? = null, returnTo: String? = null) {
+    private fun showSetup(prefill: String? = null, returnTo: String? = null): ViewSetupBinding {
         teardownWeb()
         content.content.removeAllViews()
         setupReturnUrl = returnTo
@@ -230,6 +245,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         renderUpdate()
+        return binding
     }
 
     private fun connect(binding: ViewSetupBinding) {
@@ -237,10 +253,12 @@ class MainActivity : AppCompatActivity() {
             is ServerAddress.Invalid -> showSetupMessage(binding, messageFor(parsed.reason))
             is ServerAddress.Valid -> {
                 hideKeyboard(binding.address.windowToken)
-                if (parsed.url.startsWith("http://")) {
-                    confirmCleartext(binding, parsed.url)
-                } else {
-                    probeAddress(binding, parsed.url)
+                ensureLocalNetwork(parsed.url) {
+                    if (parsed.url.startsWith("http://")) {
+                        confirmCleartext(binding, parsed.url)
+                    } else {
+                        probeAddress(binding, parsed.url)
+                    }
                 }
             }
         }
@@ -283,19 +301,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ACCESS_LOCAL_NETWORK is a compile-time String constant, so the reference is
-    // inlined and safe on every API level; the request itself is guarded by
-    // needsLocalNetwork(), which is API-37-only.
-    @SuppressLint("InlinedApi")
     private fun applyProbeResult(binding: ViewSetupBinding, url: String, result: ProbeResult) {
         when (result) {
             is ProbeResult.Ok -> {
                 disarmNetworkRetry()
-                if (needsLocalNetwork(url)) {
-                    askForLocalNetwork(binding, url)
-                } else {
-                    startSession(binding, url)
-                }
+                startSession(binding, url)
             }
 
             ProbeResult.NoNetwork -> {
@@ -327,14 +337,15 @@ class MainActivity : AppCompatActivity() {
 
     /** A wall the user already passed answers with a cookie, so the probe is worth repeating. */
     private fun signIn(binding: ViewSetupBinding) {
-        val url = ServerAddress.parse(binding.address.text.toString())
-        if (url !is ServerAddress.Valid) {
+        val parsed = ServerAddress.parse(binding.address.text.toString())
+        if (parsed !is ServerAddress.Valid) {
             connect(binding)
             return
         }
-        store.save(url.url)
+        store.save(parsed.url)
         setupReturnUrl = null
-        showWeb(url.url)
+        verifyAfterSignIn = true
+        showWeb(parsed.url)
     }
 
     private fun showSetupMessage(binding: ViewSetupBinding, message: Int) {
@@ -343,18 +354,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * Every path that is about to talk to a LAN address comes through here, so
+     * the grant exists before the first packet: the probe, the WebView, and a
+     * stored address on a fresh launch.
+     *
      * The system prompt says "Nearby devices" and nothing else, so the reason
      * comes first: a server address and a devices permission read as a mistake.
      */
-    private fun askForLocalNetwork(binding: ViewSetupBinding, url: String) {
+    @SuppressLint("InlinedApi")
+    private fun ensureLocalNetwork(url: String, then: () -> Unit) {
+        if (!needsLocalNetwork(url)) {
+            then()
+            return
+        }
+
         AlertDialog.Builder(this)
             .setTitle(R.string.local_network_title)
             .setMessage(R.string.local_network_body)
             .setPositiveButton(R.string.local_network_allow) { _, _ ->
-                pendingLocalNetwork = binding to url
+                pendingLocalNetworkAction = then
                 localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
             }
             .setNegativeButton(R.string.local_network_settings) { _, _ -> openAppSettings() }
+            .setOnCancelListener { setup?.let { showLocalNetworkDenied(it) } }
             .show()
     }
 
@@ -466,6 +488,7 @@ class MainActivity : AppCompatActivity() {
                 // last time, then look for a new release without blocking it.
                 reminders.rearm()
                 checkForUpdates()
+                if (verifyAfterSignIn) reProbe(binding, url)
             }
         }
 
@@ -516,6 +539,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * The probe again, now with the cookie the wall set: a wall that was passed
+     * leaves a server that answers, and one that was not keeps its error panel.
+     */
+    private fun reProbe(binding: ViewWebBinding, url: String) {
+        io.execute {
+            val result = probe.probe(url)
+            runOnUiThread {
+                if (web !== binding) return@runOnUiThread
+                when (result) {
+                    is ProbeResult.Ok -> {
+                        verifyAfterSignIn = false
+                        binding.errorPanel.isVisible = false
+                        binding.webView.isVisible = true
+                    }
+                    else -> showLoadError(binding)
+                }
+            }
+        }
+    }
+
+    /**
      * The bridge exists on the saved origin and nowhere else, and only when the
      * WebView supports both halves of the contract. Otherwise the app is exactly
      * the web app the browser serves.
@@ -526,35 +570,28 @@ class MainActivity : AppCompatActivity() {
             capabilities = mapOf(
                 NotificationsCapability.NAME to NotificationsCapability(
                     center = reminders,
-                    store = ReminderStore(this),
                     permission = notificationPermissionBridge(),
                 ),
             ),
             origin = url,
         )
 
-        if (!bridgeInstaller.install(binding.webView, url, bridge)) {
-            // Nothing to do: the SPA reads `window.freshguardShell` as absent.
-        }
+        // When this returns false the SPA reads `window.freshguardShell` as
+        // absent and behaves exactly like the web app it already is.
+        bridgeInstaller.install(binding.webView, url, bridge)
     }
 
     private fun notificationPermissionBridge(): NotificationPermission = object : NotificationPermission {
-        override fun granted(): Boolean = this@MainActivity.notificationsGranted()
+        override fun granted(): Boolean = NotificationAccess.granted(this@MainActivity)
 
         override fun request(answer: (Boolean) -> Unit) {
-            if (!notificationsGated()) {
+            if (!NotificationAccess.gated()) {
                 answer(true)
                 return
             }
             pendingNotifications = answer
-            runOnUiThread { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-    }
-
-    private fun notificationsGranted(): Boolean {
-        if (!notificationsGated()) return true
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
     }
 
     private fun showLoadError(binding: ViewWebBinding) {
@@ -592,6 +629,26 @@ class MainActivity : AppCompatActivity() {
 
     // region updates
 
+    private val updateActions = object : UpdateActions {
+        override fun download(manifest: UpdateManifest) {
+            io.execute { upgrades.download(manifest) }
+        }
+
+        override fun install(manifest: UpdateManifest, apk: File) {
+            io.execute { upgrades.install(manifest, apk) }
+        }
+
+        override fun openNotes(url: String) {
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+        }
+
+        override fun dismiss(ready: UpdateState.Ready?) {
+            ready?.let { upgrades.discard(it.apk) }
+            updateState = UpdateState.Idle
+            renderUpdate()
+        }
+    }
+
     private fun checkForUpdates() {
         if (updateState is UpdateState.Downloading) return
         io.execute { upgrades.check() }
@@ -604,113 +661,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderUpdate() {
-        val banner = setup?.updateBanner ?: web?.updateBanner
-        val status = setup?.updateStatus
-
-        if (banner == null) return
-        applyUpdate(banner, updateState, status)
-    }
-
-    @Suppress("CyclomaticComplexMethod")
-    private fun applyUpdate(
-        banner: ViewUpdateBannerBinding,
-        state: UpdateState,
-        status: android.widget.TextView?,
-    ) {
-        status?.isVisible = state is UpdateState.UpToDate
-        if (state is UpdateState.UpToDate) {
-            status?.setText(R.string.update_no_update)
-            banner.root.isVisible = false
-            return
-        }
-        if (state is UpdateState.Idle) {
-            banner.root.isVisible = false
-            return
-        }
-
-        banner.root.isVisible = true
-        banner.updateProgress.isVisible = state is UpdateState.Downloading
-        banner.updateNotes.isVisible = when (state) {
-            is UpdateState.Available, is UpdateState.Ready, is UpdateState.NeedsNewerAndroid,
-            is UpdateState.Failed -> true
-            else -> false
-        }
-        banner.updateDismiss.isVisible = state is UpdateState.Available ||
-            state is UpdateState.Ready ||
-            state is UpdateState.NeedsNewerAndroid
-
-        when (state) {
-            is UpdateState.Available -> {
-                banner.updateTitle.setText(R.string.update_available_title)
-                banner.updateBody.text = getString(R.string.update_available_body, state.manifest.version)
-                banner.updateAction.setText(R.string.update_download)
-                banner.updateAction.isVisible = true
-                banner.updateAction.setOnClickListener {
-                    io.execute { upgrades.download(state.manifest) }
-                }
-            }
-
-            is UpdateState.Downloading -> {
-                banner.updateTitle.setText(R.string.update_available_title)
-                banner.updateBody.text = getString(R.string.update_downloading, state.percent)
-                banner.updateProgress.progress = state.percent
-                banner.updateAction.isVisible = false
-            }
-
-            is UpdateState.Ready -> {
-                banner.updateTitle.setText(R.string.update_ready_title)
-                banner.updateBody.text = getString(R.string.update_ready_body, state.manifest.version)
-                banner.updateAction.setText(R.string.update_install)
-                banner.updateAction.isVisible = true
-                banner.updateAction.setOnClickListener {
-                    io.execute { upgrades.install(state.manifest, state.apk) }
-                }
-            }
-
-            is UpdateState.Installing -> {
-                banner.updateTitle.setText(R.string.update_ready_title)
-                banner.updateBody.setText(R.string.update_installing)
-                banner.updateAction.isVisible = false
-            }
-
-            is UpdateState.NeedsNewerAndroid -> {
-                banner.updateTitle.setText(R.string.update_available_title)
-                banner.updateBody.setText(R.string.update_needs_newer_android)
-                banner.updateAction.isVisible = false
-            }
-
-            is UpdateState.Failed -> {
-                banner.updateTitle.setText(R.string.update_failed)
-                banner.updateBody.text = state.manifest?.let {
-                    getString(R.string.update_available_body, it.version)
-                }.orEmpty()
-                banner.updateAction.setText(R.string.update_retry)
-                banner.updateAction.isVisible = state.manifest != null
-                banner.updateAction.setOnClickListener {
-                    state.manifest?.let { manifest -> io.execute { upgrades.download(manifest) } }
-                }
-            }
-
-            UpdateState.Idle, UpdateState.UpToDate, UpdateState.Installing -> Unit
-        }
-
-        val notes = when (state) {
-            is UpdateState.Available -> state.manifest.notesUrl
-            is UpdateState.Ready -> state.manifest.notesUrl
-            is UpdateState.NeedsNewerAndroid -> state.manifest.notesUrl
-            is UpdateState.Failed -> state.manifest?.notesUrl
-            else -> null
-        }
-        banner.updateNotes.setOnClickListener {
-            if (notes != null) startActivity(Intent(Intent.ACTION_VIEW, notes.toUri()))
-        }
-
-        banner.updateDismiss.setOnClickListener {
-            val ready = updateState as? UpdateState.Ready
-            ready?.let { upgrades.discard(it.apk) }
-            updateState = UpdateState.Idle
-            renderUpdate()
-        }
+        UpdateBanner(this, updateActions).render(
+            banner = setup?.updateBanner ?: web?.updateBanner,
+            status = setup?.updateStatus,
+            state = updateState,
+        )
     }
 
     private fun installedVersionCode(): Int = runCatching {
@@ -747,6 +702,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // A caller waiting on a permission prompt that died with this activity
+        // must still get an answer rather than a promise that never settles.
+        pendingNotifications?.invoke(false)
+        pendingNotifications = null
+        pendingLocalNetworkAction = null
         disarmNetworkRetry()
         bridgeInstaller.remove()
         teardownWeb()

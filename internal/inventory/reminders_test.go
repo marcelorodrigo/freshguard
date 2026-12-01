@@ -98,6 +98,30 @@ func TestRemindersWindowBoundaries(t *testing.T) {
 	}
 }
 
+func TestRemindersZeroDayWindowMeansToday(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.addNotifyingLocation(t, "loc-fridge", "Fridge", 0)
+
+	item := createItem(t, env, ItemInput{Name: "Bread"})
+	for _, expires := range []string{"2026-01-24", "2026-01-25"} {
+		if _, err := env.service.CreateBatch(context.Background(), item.ID, BatchInput{
+			LocationID: "loc-fridge", ExpiresAt: expires, Quantity: 1,
+		}); err != nil {
+			t.Fatalf("CreateBatch(%s): %v", expires, err)
+		}
+	}
+
+	got, err := env.service.Reminders(context.Background())
+	if err != nil {
+		t.Fatalf("Reminders: %v", err)
+	}
+	if len(got) != 1 || got[0].ExpiresAt != "2026-01-24" {
+		t.Fatalf("rows = %+v, want only the batch expiring today", got)
+	}
+}
+
 func TestRemindersCapAndOrder(t *testing.T) {
 	t.Parallel()
 

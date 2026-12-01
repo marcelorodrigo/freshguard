@@ -57,17 +57,14 @@ fun interface ProbeTransport {
  * SPA, so anything it checks here is something the SPA would otherwise show as
  * a mystery.
  */
-class ServerProbe(
-    private val transport: ProbeTransport,
-    private val healthPath: String = HEALTH_PATH,
-) {
+class ServerProbe(private val transport: ProbeTransport) {
 
     fun probe(baseUrl: String): ProbeResult {
         val base = runCatching { URI(baseUrl) }.getOrNull() ?: return ProbeResult.NotFreshGuard
         return probe(healthUrl(baseUrl), base, hops = 0)
     }
 
-    private fun healthUrl(baseUrl: String): String = baseUrl.trimEnd('/') + healthPath
+    private fun healthUrl(baseUrl: String): String = baseUrl.trimEnd('/') + HEALTH_PATH
 
     private fun probe(url: String, base: URI, hops: Int): ProbeResult {
         val response = try {
@@ -98,7 +95,7 @@ class ServerProbe(
         val target = resolve(url, location) ?: return ProbeResult.NotFreshGuard
         if (!sameOrigin(base, target)) return ProbeResult.NotFreshGuard
 
-        if (!target.path.orEmpty().endsWith(healthPath)) return ProbeResult.LoginWall
+        if (!target.path.orEmpty().endsWith(HEALTH_PATH)) return ProbeResult.LoginWall
         if (hops >= MAX_HOPS) return ProbeResult.LoginWall
 
         return probe(target.toString(), base, hops + 1)
@@ -146,16 +143,9 @@ class ServerProbe(
         return runCatching { URI(baseUrl).resolve(location.trim()) }.getOrNull()
     }
 
-    private fun sameOrigin(left: URI, right: URI): Boolean {
-        val leftPort = if (left.port > 0) left.port else defaultPort(left.scheme)
-        val rightPort = if (right.port > 0) right.port else defaultPort(right.scheme)
-        return left.scheme.equals(right.scheme, ignoreCase = true) &&
-            left.host.equals(right.host, ignoreCase = true) &&
-            leftPort == rightPort
-    }
-
-    private fun defaultPort(scheme: String?): Int =
-        if (scheme.equals("https", ignoreCase = true)) 443 else 80
+    /** The bridge's own rule, so "same origin" means one thing in this app. */
+    private fun sameOrigin(left: URI, right: URI): Boolean =
+        WebOrigin.same(left.toString(), right.toString())
 
     private companion object {
         const val HEALTH_PATH = "/api/v1/health"

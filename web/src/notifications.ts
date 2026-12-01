@@ -10,31 +10,26 @@
  */
 
 import { getReminders, type Reminder } from './api';
-import { shell } from './shell';
+import {
+  has,
+  scheduleNotifications,
+  NOTIFICATIONS,
+  type ReminderDigest,
+  type ReminderDigestDay,
+  type ReminderDigestEntry,
+} from './shell';
 
 /** How many days ahead a digest is written. */
 export const DIGEST_DAYS = 7;
 
-/** The bridge method the shell exposes for this. */
-export const SCHEDULE_METHOD = 'scheduleNotifications';
-
 /** One line of a digest, named the way the notification says it. */
-export interface DigestEntry {
-  item: string;
-  location: string;
-  quantity: number;
-}
+export type DigestEntry = ReminderDigestEntry;
 
 /** One day's digest. */
-export interface DigestDay {
-  date: string;
-  entries: DigestEntry[];
-}
+export type DigestDay = ReminderDigestDay;
 
 /** The whole schedule: replaced wholesale on every handover, never merged. */
-export interface Digest {
-  days: DigestDay[];
-}
+export type Digest = ReminderDigest;
 
 /** What a handover came to, so the profile screen can say when notifications are off. */
 export type SyncOutcome = 'granted' | 'denied' | 'unavailable';
@@ -101,15 +96,12 @@ export function buildDigest(
 export async function syncNotifications(
   today: string = localDate(),
 ): Promise<SyncOutcome> {
-  const current = shell();
-  if (current === null || !current.capabilities.includes('notifications')) {
+  if (!has(NOTIFICATIONS)) {
     return 'unavailable';
   }
 
   try {
-    const digest = buildDigest(await getReminders(), today);
-    const answer = await current.call(SCHEDULE_METHOD, digest);
-    return answer === 'granted' ? 'granted' : 'denied';
+    return await scheduleNotifications(buildDigest(await getReminders(), today));
   } catch {
     // A refused call, a dropped connection: nothing was scheduled, and the next
     // load tries again.

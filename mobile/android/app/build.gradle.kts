@@ -7,7 +7,7 @@ plugins {
 // The release keystore lives in CI secrets and nowhere else. When the material
 // is absent this variant stays unsigned, and the release job refuses to publish
 // an unsigned APK rather than falling back to a debug key nobody can update
-// over (decision A8 in issue #548).
+// over (docs/releases.md, "Android is a separate train").
 val releaseKeystore: String? = System.getenv("FRESHGUARD_KEYSTORE")
 val releaseKeystorePassword: String? = System.getenv("FRESHGUARD_KEYSTORE_PASSWORD")
 val releaseKeyAlias: String? = System.getenv("FRESHGUARD_KEY_ALIAS")

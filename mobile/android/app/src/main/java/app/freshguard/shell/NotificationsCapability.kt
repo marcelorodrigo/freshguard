@@ -1,5 +1,27 @@
 package app.freshguard.shell
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+
+/**
+ * Whether this Android version gatekeeps notifications, and whether it has
+ * granted ours. One place, because three callers ask the same question.
+ */
+internal object NotificationAccess {
+
+    /** API 33 gatekeeps `POST_NOTIFICATIONS`; everything older grants it at install. */
+    fun gated(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    fun granted(context: Context): Boolean {
+        if (!gated()) return true
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+}
+
 /**
  * Asks for `POST_NOTIFICATIONS` lazily: only inside the first non-empty
  * schedule, and only on the Android versions that gate it.
@@ -20,7 +42,6 @@ interface NotificationPermission {
  */
 class NotificationsCapability(
     private val center: ReminderCenter,
-    private val store: ScheduleStore,
     private val permission: NotificationPermission,
 ) : BridgeCapability {
 
@@ -35,7 +56,7 @@ class NotificationsCapability(
 
         // Nothing to remind about is not a reason to ask for anything.
         if (schedule.isEmpty) {
-            store.save(NotificationSchedule.EMPTY, emptyList())
+            center.clear()
             answer(DENIED)
             return
         }

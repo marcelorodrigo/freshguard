@@ -1,14 +1,12 @@
 package app.freshguard.shell
 
-import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import java.time.LocalDate
@@ -59,15 +57,13 @@ class ReminderNotifications(private val context: Context) {
 
         // Posting without POST_NOTIFICATIONS throws from API 33, and a user who
         // switched the app's notifications off expects nothing either.
-        if (notificationsGated() &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!NotificationAccess.granted(context)) return
 
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
+        // NotificationAccess.granted above is the runtime check lint asks for;
+        // it cannot follow it across the helper.
+        @SuppressLint("MissingPermission")
         manager.notify(date.toEpochDay().toInt(), notification)
     }
 

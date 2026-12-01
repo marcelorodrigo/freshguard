@@ -10,6 +10,12 @@
 /** The envelope generation this build knows how to speak. */
 export const BRIDGE_VERSION = 1;
 
+/** The capability that schedules expiry digests, when the shell offers it. */
+export const NOTIFICATIONS = 'notifications';
+
+/** The bridge method behind [NOTIFICATIONS]. */
+export const SCHEDULE_METHOD = 'scheduleNotifications';
+
 /** Exactly what the shell freezes onto `window.freshguardShell`. */
 export interface FreshGuardShell {
   readonly bridge: number;
@@ -47,6 +53,45 @@ export function shell(): FreshGuardShell | null {
 export function has(capability: string): boolean {
   const current = shell();
   return current !== null && current.capabilities.includes(capability);
+}
+
+/** One line of a digest, as the notification will say it. */
+export interface ReminderDigestEntry {
+  item: string;
+  location: string;
+  quantity: number;
+}
+
+/** One day's digest; a day with no entries is not sent at all. */
+export interface ReminderDigestDay {
+  date: string;
+  entries: ReminderDigestEntry[];
+}
+
+/** The whole schedule, replaced wholesale on every handover. */
+export interface ReminderDigest {
+  days: ReminderDigestDay[];
+}
+
+/** The shell's answer: whether it may post the digests. */
+export type NotificationAnswer = 'granted' | 'denied';
+
+/**
+ * Hands the phone a digest schedule.
+ *
+ * Call it only behind `has(NOTIFICATIONS)`: without the capability there is no
+ * method to call, and a refusal throws rather than pretending.
+ */
+export async function scheduleNotifications(
+  digest: ReminderDigest,
+): Promise<NotificationAnswer> {
+  const current = shell();
+  if (current === null) {
+    throw new Error('freshguard: no shell to schedule notifications with');
+  }
+
+  const answer = await current.call(SCHEDULE_METHOD, digest);
+  return answer === 'granted' ? 'granted' : 'denied';
 }
 
 /**

@@ -2,9 +2,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BRIDGE_VERSION, has, outdated, shell } from './shell';
+import {
+  BRIDGE_VERSION,
+  NOTIFICATIONS,
+  has,
+  outdated,
+  scheduleNotifications,
+  shell,
+} from './shell';
 
 /**
  * The bridge wire contract, written here and asserted by
@@ -143,6 +150,39 @@ describe('has()', () => {
     expect(has('notifications')).toBe(true);
     expect(has('camera')).toBe(false);
     expect(has('')).toBe(false);
+  });
+});
+
+describe('scheduleNotifications()', () => {
+  const digest = {
+    days: [
+      {
+        date: '2026-02-01',
+        entries: [{ item: 'Milk', location: 'Fridge', quantity: 2 }],
+      },
+    ],
+  };
+
+  it('hands the digest over under the notifications method', async () => {
+    const call = vi.fn().mockResolvedValue('granted');
+    install({ ...SHELL_OBJECT, capabilities: [NOTIFICATIONS], call });
+
+    await expect(scheduleNotifications(digest)).resolves.toBe('granted');
+    expect(call).toHaveBeenCalledWith('scheduleNotifications', digest);
+  });
+
+  it('reads anything but granted as denied', async () => {
+    install({
+      ...SHELL_OBJECT,
+      capabilities: [NOTIFICATIONS],
+      call: vi.fn().mockResolvedValue('whatever'),
+    });
+
+    await expect(scheduleNotifications(digest)).resolves.toBe('denied');
+  });
+
+  it('refuses in a browser instead of pretending', async () => {
+    await expect(scheduleNotifications(digest)).rejects.toThrow();
   });
 });
 

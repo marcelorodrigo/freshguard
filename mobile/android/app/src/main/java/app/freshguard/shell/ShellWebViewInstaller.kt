@@ -20,21 +20,15 @@ import androidx.webkit.WebViewFeature
  * When the WebView is too old for either half of the contract, nothing is
  * installed and the app behaves like the plain web app it already is.
  */
-class ShellWebViewInstaller(private val log: (String) -> Unit = {}) {
+class ShellWebViewInstaller {
 
     private var script: ScriptHandler? = null
 
     /** Returns true when the page will see the bridge. */
     fun install(webView: WebView, baseUrl: String, bridge: ShellBridge): Boolean {
         val origin = WebOrigin.normalize(baseUrl) ?: return false
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            log("bridge: WEB_MESSAGE_LISTENER unsupported")
-            return false
-        }
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            log("bridge: DOCUMENT_START_SCRIPT unsupported")
-            return false
-        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
 
         val rules = setOf(origin)
 

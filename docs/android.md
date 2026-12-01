@@ -34,7 +34,7 @@ The SPA asks the device for things a browser cannot do through one contract, ver
 
 `window.freshguardShell` is defined non-writable and non-configurable, so a page script cannot replace it, and `capabilities` is frozen too. `call(method, args)` returns a promise.
 
-**The envelope.** Inbound `{id, method, args}`; outbound `{id, result}` on success or `{id, error}` on failure. `id` is a string the page generates. A fire-and-forget call carries no `id` and is never answered; a call *with* an `id` is always answered, because a promise that never settles is a hang the page cannot see. Every refusal is a rule token — `unknown_method`, `invalid_message`, `invalid_args`, `failed` — never prose: the SPA localizes.
+**The envelope.** Inbound `{id, method, args}`; outbound `{id, result}` on success or `{id, error}` on failure. `id` is a string the page generates. A fire-and-forget call carries no `id` and is never answered; a call *with* an `id` is always answered, because a promise that never settles is a hang the page cannot see. Every refusal is a rule token — `unknown_method`, `invalid_message`, `failed` — never prose: the SPA localizes. (A capability drops unreadable rows from its arguments rather than refusing the whole call, so there is no `invalid_args`: a phone that refuses to remind at all is worse than one that reminds about six of seven batches.)
 
 **The rules on every message.** Main frame only, normalised origin equality (`scheme://host:port`, default port spelled out), then the method must exist and its arguments must validate. The platform listener filters by origin as a convenience; the bridge re-checks both, and that re-check is what the tests exercise.
 
@@ -60,6 +60,8 @@ cd web && UPDATE_SHELL_FIXTURES=1 pnpm vitest run src/shell.test.ts
 
 Setup asks for one address, parses it (`ServerAddress`), and then probes `GET <origin>/api/v1/health` — 10 s connect, 10 s read, redirects not followed, the WebView's cookies attached so an already-signed-in session passes a wall it has already paid for.
 
+The probe runs on **every launch**, including when an address is already stored: the setup screen appears with the address filled in, says "Checking the server…", and either hands over to the SPA or shows the outcome below. That is one local request, and it is what keeps a moved server, an expired certificate or a stranger on the same LAN address from loading a page nobody can interpret.
+
 A plain-`http` address is only inferred for loopback, private ranges, `.local`/`.localhost`/`.lan`-style hosts and single labels; anything else defaults to `https`. Because cleartext on a LAN is a real trade, the shell asks the user to confirm it explicitly before probing.
 
 | Outcome | Rule | What the user gets |
@@ -67,12 +69,12 @@ A plain-`http` address is only inferred for loopback, private ranges, `.local`/`
 | `OK` | 200, `status: "ok"`, a non-blank `version` | the address is saved and the SPA loads; `setup_required` decides between the SPA's setup and login screens |
 | `NO_NETWORK` | DNS, connect, refuse or timeout anywhere in the cause chain | the message, a retry, and an automatic retry when a network appears |
 | `UNTRUSTED` | TLS handshake or certificate failure, anywhere in the cause chain | "certificate not trusted" — never bypassed |
-| `NOT_FRESHGUARD` | a body that is not the health envelope, a non-health same-origin redirect, a JSON 401/403, or any other status | "this is not a FreshGuard server" |
-| `LOGIN_WALL` | a same-origin redirect to another path, or a 401/403 with an HTML body | "Sign in here" opens the WebView on that origin, so the probe can be repeated with the cookie the wall sets |
+| `NOT_FRESHGUARD` | a body that is not the health envelope, a redirect off this origin (a captive portal, a stranger's site), a JSON 401/403, or any other status | "this is not a FreshGuard server" |
+| `LOGIN_WALL` | a redirect to another path on the same origin, or a 401/403 with an HTML body | "Sign in here" opens the WebView on that origin; the probe then runs again — with the cookie the wall just set — as the page finishes loading |
 
 A redirect that still lands on a health path is followed **once**, because an http→https upgrade or a reverse proxy rewriting the prefix is the same household server. Anything else that redirects is classified, never chased.
 
-**No credential is stored.** Kotlin saves the origin and nothing else; the session cookie is the login. It survives process death because `CookieManager.flush()` runs in `onPause`, and it slides for 30 days like any browser session. "Change server" clears cookies, web storage, cache, form data and history *before* returning to setup, so a moved box does not keep a stale session.
+**No credential is stored.** Kotlin saves the base URL — the origin plus any base path — and nothing else; the session cookie is the login. It survives process death because `CookieManager.flush()` runs in `onPause`, and it slides for 30 days like any browser session. "Change server" clears cookies, web storage, cache, form data and history *before* returning to setup, so a moved box does not keep a stale session.
 
 ## Expiry reminders
 
@@ -135,7 +137,7 @@ No `SCHEDULE_EXACT_ALARM`, no background location, no contacts, no storage.
 
 From API 37, local-network traffic is blocked by default. The failure mode is invisible: the WebView inherits the host app's permission state, there is no dialog the WebView can raise, and the page simply fails to load — a blank screen with no explanation.
 
-So setup asks for `ACCESS_LOCAL_NETWORK` (NEARBY_DEVICES group, an ordinary runtime grant) **before the first `loadUrl`**, with copy that explains why a server address wants "Nearby devices". Granting retries immediately and lands in the app. Denying is a screen with an explanation and a link to the app settings, not a blank page. On API 36 and below the permission does not exist and nothing is asked; a user who upgrades the app does not re-onboard.
+So `ACCESS_LOCAL_NETWORK` (NEARBY_DEVICES group, an ordinary runtime grant) is asked for **before anything touches the network** — before the probe, not only before the first `loadUrl`, because the probe is LAN traffic too — with copy that explains why a server address wants "Nearby devices". It is asked for on every path that is about to talk to a local address, including a stored address on a fresh launch. Granting continues into the app; denying is a screen with an explanation and a link to the app settings, not a blank page. On API 36 and below the permission does not exist and nothing is asked; a user who upgrades the app does not re-onboard.
 
 ## Building it
 

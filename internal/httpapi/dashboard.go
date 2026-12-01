@@ -7,7 +7,8 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 )
 
-// itemRef names the item a dashboard row belongs to.
+// itemRef names the item or location a row belongs to: the dashboard needs the
+// item, reminders need both.
 type itemRef struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`

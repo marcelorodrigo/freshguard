@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
-import android.os.Build
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
@@ -71,7 +70,11 @@ class ReminderCenter(
      */
     fun rearm(): List<String> = replace(store.schedule())
 
-    fun post(date: LocalDate, entries: List<ReminderEntry>) = postDigest(date, entries)
+    /** Posts the digest for a day from the stored schedule; the alarm carries no payload. */
+    fun postStored(date: LocalDate) = postDigest(date, store.schedule().entriesOn(date))
+
+    /** Forgets every alarm, which is what a denied permission or an empty schedule means. */
+    fun clear(): List<String> = replace(NotificationSchedule.EMPTY)
 
     companion object {
         fun forContext(context: Context, clock: () -> ZonedDateTime = { ZonedDateTime.now() }): ReminderCenter =
@@ -82,6 +85,3 @@ class ReminderCenter(
             )
     }
 }
-
-/** True when this phone runs an Android that gatekeeps notifications. */
-internal fun notificationsGated(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

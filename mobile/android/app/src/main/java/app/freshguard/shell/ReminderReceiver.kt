@@ -14,8 +14,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val identity = intent.dataString ?: return
         val date = PlannedAlarm.dateOf(identity) ?: return
 
-        val center = ReminderCenter.forContext(context)
-        center.post(date, ReminderStore(context).schedule().entriesOn(date))
+        ReminderCenter.forContext(context).postStored(date)
     }
 
     companion object {
