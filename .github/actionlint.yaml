@@ -1,0 +1,8 @@
+# `ubuntu-26.04` is a GitHub-hosted runner label, but it is newer than the list
+# actionlint ships, so without this file every workflow here reports a
+# `runner-label` warning and a real finding hides among the noise. Declaring it
+# as a custom label is actionlint's documented escape hatch for exactly this.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm

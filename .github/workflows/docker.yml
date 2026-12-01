@@ -294,13 +294,15 @@ jobs:
       - name: Publish release summary
         if: steps.tag.outputs.is_release == 'true' && success()
         run: |
-          echo "### Docker Release Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** \`${{ steps.tag.outputs.tag }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "**Images Pushed:**" >> $GITHUB_STEP_SUMMARY
-          echo "- \`marcelorodrigo/freshguard:${{ steps.tag.outputs.tag }}\` (linux/amd64, linux/arm64)" >> $GITHUB_STEP_SUMMARY
-          echo "- \`marcelorodrigo/freshguard:latest\` (linux/amd64, linux/arm64)" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Platforms:** linux/amd64, linux/arm64" >> $GITHUB_STEP_SUMMARY
-          echo "**Smoke tests:** ✅ Verified (health, embedded SPA, version, non-root, state across restart)" >> $GITHUB_STEP_SUMMARY
-          echo "**Status:** ✅ Ready for deployment" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "### Docker Release Summary"
+            echo ""
+            echo "**Version:** \`${{ steps.tag.outputs.tag }}\`"
+            echo "**Images Pushed:**"
+            echo "- \`marcelorodrigo/freshguard:${{ steps.tag.outputs.tag }}\` (linux/amd64, linux/arm64)"
+            echo "- \`marcelorodrigo/freshguard:latest\` (linux/amd64, linux/arm64)"
+            echo ""
+            echo "**Platforms:** linux/amd64, linux/arm64"
+            echo "**Smoke tests:** ✅ Verified (health, embedded SPA, version, non-root, state across restart)"
+            echo "**Status:** ✅ Ready for deployment"
+          } >> "$GITHUB_STEP_SUMMARY"
