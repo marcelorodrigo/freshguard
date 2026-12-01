@@ -146,7 +146,7 @@ jobs:
           apk="mobile/android/app/build/outputs/apk/release/app-release.apk"
           cp "$apk" "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk"
 
-          digest="$(shasum -a 256 "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk" | cut -d' ' -f1)"
+          digest="$(sha256sum "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk" | cut -d' ' -f1)"
           printf '%s  %s\n' "$digest" "freshguard-$VERSION_NAME.apk" \
             > "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk.sha256"
 
