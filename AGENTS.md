@@ -25,6 +25,8 @@ docs/                the spec set: rewrite, architecture, schema, api, import, d
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. Update `docs/architecture.md` when adding a package.
 
+List the Android tree with `git ls-files mobile/android`: `app/build` holds thousands of generated intermediates and is ignored.
+
 ## Commands
 
 | Command | Does |
@@ -38,15 +40,16 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
 | `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
-| `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` and a JDK 17+; not part of `make check`. |
+| `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK (platform/build-tools 37) and a JDK 17–25; not part of `make check`. The SDK comes from `ANDROID_HOME` or `mobile/android/local.properties` (`sdk.dir`, machine-local and ignored), and the JDK from `mobile/android/find-java-home.sh`, so no per-shell export is needed. |
 | `make android-release` | The same with `assembleRelease`, signed from `FRESHGUARD_KEYSTORE` and the four signing values; what `.github/workflows/android-release.yml` runs. With no keystore the APK is unsigned and the release job refuses it. |
+| `make android-helpers` | The table tests for the two shell helpers the Android build depends on: the tag-to-versionCode mapping (`.github/scripts/android-version.sh`) and the JDK discovery. CI runs it before building. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
 Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/session.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
 
 Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make. Add a dependency with `go get module@version`, not by hand-editing `go.mod`.
 
-Run `make check` before every commit, and the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
+While iterating, run the narrow check for what you touched — `go test ./internal/x`, `cd web && pnpm vitest run src/y.test.ts`, `make android`. Run `make check` once before the push, together with the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
 
 ## Go conventions
 
@@ -77,6 +80,8 @@ Run `make check` before every commit, and the shipping gate (`make budgets`, `ma
 - The bridge is one origin and the main frame only. `window.freshguardShell` is frozen at document start, `capabilities` names what exists, and every call answers — an unknown method gets an error token rather than a promise that never settles. When the WebView is too old or the page is on another origin, the object is **absent** and the app is the plain web app.
 - Nothing parses JSON by hand twice: the bridge envelope, the update manifest and the reminder schedule each have one parser with its own tests. The wire fixtures are written by `web/src/shell.test.ts` and asserted by the Kotlin test, so neither side invents its own envelope.
 - Pure logic is `android.webkit`-free and unit-tested on the JVM; the platform glue that cannot be tested is thin and named after what it touches (`HttpProbeTransport`, `ApkInstaller`, `AndroidSignerIdentity`).
+- A permission is declared before it is used: `AndroidManifestTest` fails when the code names a `Manifest.permission` the manifest lacks, or calls an API whose permission cannot be named in the call (`canRequestPackageInstalls`, `registerDefaultNetworkCallback`). A missing declaration compiles, lints and tests green and then answers `false` at runtime.
+- A URL or origin parser gets a round-trip property test, not three examples (`WebOriginTest`): for every shape, the result must parse as a `URI` whose scheme, host and port are the ones asked for. Example-based tests pin the shapes someone thought of; the shape space is what ships.
 - Anything stored is the server origin and the last reminder schedule. **No credential, ever**: the session cookie is the login and lives in the WebView's own cookie jar, flushed in `onPause`.
 - Signing is CI-only. `make android-release` reads `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD`, `FRESHGUARD_VERSION_NAME` and `FRESHGUARD_VERSION_CODE`; without them the release variant is unsigned, and nothing publishes an unsigned or debug-signed APK.
 - Strings live in `res/values/strings.xml` and `res/values-pt-rBR/strings.xml`; both locales ship, and a new string belongs in both in the same commit.

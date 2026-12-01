@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android android-release clean clean-data
+.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity budgets size rss cold audit image image-size android android-release android-helpers clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -182,14 +182,27 @@ image-size: image
 # The shell is deliberately outside `make check`: it needs the Android SDK and
 # a JDK 17–25, which a Go/web checkout does not. CI builds it in
 # .github/workflows/android.yml; this target is the same command locally.
+android: ANDROID_JAVA_HOME := $(shell sh mobile/android/find-java-home.sh)
+
 android:
-	cd mobile/android && ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
+	@echo "android: JDK $(if $(ANDROID_JAVA_HOME),$(ANDROID_JAVA_HOME),not found, so Gradle uses its default)"
+	cd mobile/android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug
+
+# The shell helpers the Android build depends on, each with a table test: the
+# tag-to-versionCode mapping (a collision there silently withholds updates
+# forever) and the JDK discovery below.
+android-helpers:
+	sh .github/scripts/android-version.test.sh
+	sh mobile/android/find-java-home.test.sh
 
 # What .github/workflows/android-release.yml runs. It needs the release keystore
 # in FRESHGUARD_KEYSTORE and the four signing values the workflow exports; with
 # no keystore the APK comes out unsigned and the job refuses to publish it.
+android-release: ANDROID_JAVA_HOME := $(shell sh mobile/android/find-java-home.sh)
+
 android-release:
-	cd mobile/android && ./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease
+	@echo "android-release: JDK $(if $(ANDROID_JAVA_HOME),$(ANDROID_JAVA_HOME),not found, so Gradle uses its default)"
+	cd mobile/android && JAVA_HOME="$(ANDROID_JAVA_HOME)" ./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease
 
 clean:
 	rm -rf bin internal/web/dist coverage.out

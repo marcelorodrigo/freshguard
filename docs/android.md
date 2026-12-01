@@ -148,7 +148,8 @@ So `ACCESS_LOCAL_NETWORK` (NEARBY_DEVICES group, an ordinary runtime grant) is a
 
 | Command | Does |
 | --- | --- |
-| `make android` | lint, unit tests and the debug APK. Needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` and a JDK 17–25 |
+| `make android` | lint, unit tests and the debug APK. Needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` or in `local.properties`, and a JDK 17–25, which `mobile/android/find-java-home.sh` finds so no shell export is needed |
+| `make android-helpers` | the table tests for the tag-to-versionCode mapping and the JDK discovery; CI runs it before building |
 | `make android-release` | the same with `assembleRelease`, reading `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD` and the version from `FRESHGUARD_VERSION_NAME`/`FRESHGUARD_VERSION_CODE`. With no keystore the APK comes out unsigned and the release job refuses it |
 
 Neither is part of `make check`: the Go/web gate does not carry an Android SDK. `docs/releases.md` owns the release train.
