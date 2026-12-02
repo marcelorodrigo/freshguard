@@ -57,7 +57,15 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
-          resolved="$(sh .github/scripts/android-version.sh "$TAG")"
+          script=.github/scripts/android-version.sh
+          if [ ! -f "$script" ]; then
+            # A rehearsal may name a tag cut before the helper existed. The tag's
+            # tree is silent then, so take the helper from the run's own commit
+            # (the dispatched ref); the mapping is deterministic either way.
+            script="$RUNNER_TEMP/android-version.sh"
+            git show "$GITHUB_SHA:.github/scripts/android-version.sh" > "$script"
+          fi
+          resolved="$(sh "$script" "$TAG")"
           version="${resolved% *}"
           code="${resolved#* }"
 
