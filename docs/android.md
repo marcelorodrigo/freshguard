@@ -148,7 +148,10 @@ So `ACCESS_LOCAL_NETWORK` (NEARBY_DEVICES group, an ordinary runtime grant) is a
 
 | Command | Does |
 | --- | --- |
-| `make android` | lint, unit tests and the debug APK. Needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` and a JDK 17–25 |
+| `make android` | lint, unit tests and the debug APK. Needs the Android SDK (platform/build-tools 37) on `ANDROID_HOME` or in `local.properties`, and a JDK 17–25, which `mobile/android/find-java-home.sh` finds so no shell export is needed |
+| `make android-helpers` | the table tests for the tag-to-versionCode mapping and the JDK discovery; CI runs it before building |
 | `make android-release` | the same with `assembleRelease`, reading `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD` and the version from `FRESHGUARD_VERSION_NAME`/`FRESHGUARD_VERSION_CODE`. With no keystore the APK comes out unsigned and the release job refuses it |
 
 Neither is part of `make check`: the Go/web gate does not carry an Android SDK. `docs/releases.md` owns the release train.
+
+For the helper to pick it, a JDK 17–25 outside those paths has to be named. `mobile/android/find-java-home.sh` prefers `GRADLE_JAVA_HOME`, then `JAVA_HOME`, then the sdkman candidates (`~/.sdkman/candidates/java`) and the macOS bundles in `/Library/Java/JavaVirtualMachines`; `FRESHGUARD_JAVA_ROOTS` replaces that whole list — both roots, colon-separated — rather than the last one. The helper never reads `/usr/lib/jvm` or `PATH`. When it finds nothing it prints nothing, `make android` passes an empty `JAVA_HOME`, and the Gradle wrapper falls back to `java` on `PATH`: a JDK 17–25 there builds without being named, and anything else reaches Gradle as the launcher JVM instead of being caught by the helper. Point `JAVA_HOME` at a supported home — `GRADLE_JAVA_HOME` wins when both are set, which is the way to build one target on a different JDK — and `make android` uses it without any other export.

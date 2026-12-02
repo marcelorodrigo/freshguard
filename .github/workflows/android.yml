@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'mobile/android/**'
+      - '.github/scripts/**'
       - 'Makefile'
       - '.github/workflows/android.yml'
   push:
@@ -21,6 +22,7 @@ on:
       - master
     paths:
       - 'mobile/android/**'
+      - '.github/scripts/**'
       - 'Makefile'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -56,6 +58,10 @@ jobs:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
       # Caches ~/.gradle (wrapper distribution and dependencies) between runs.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # The tag-to-versionCode mapping has no APK to fail in, and the JDK
+      # discovery has no build to fail in, so both are tested on their own first.
+      - name: Test the build helpers
+        run: make android-helpers
       # The same command a laptop runs, so the two cannot drift apart.
       - name: Lint, test and assemble
         run: make android

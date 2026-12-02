@@ -102,7 +102,7 @@ The APK ships on its own axis and its own tag prefix, because the app and the se
 
 `.github/workflows/android-release.yml` owns the whole train.
 
-**Trigger.** An `android-vX.Y.Z` tag, or `workflow_dispatch` with a `tag` input for a rehearsal. The job builds the tagged tree, not the default branch.
+**Trigger.** An `android-vX.Y.Z` tag, or `workflow_dispatch` with a `tag` input for a rehearsal. The job builds the tagged tree, not the default branch. A rehearsal tag cut before `.github/scripts/android-version.sh` existed still resolves: the version step falls back to the helper in the dispatched commit, because that tag's own tree does not carry it. The mapping is the same in every commit, so the rehearsal stamps what a release would.
 
 **Version.** `versionName` is the tag without `v` and `versionCode` is `major*10000 + minor*100 + patch`, so `android-v0.2.1` is `0.2.1` / `201`. **Minor and patch are bounded to 0–99**, which is what keeps the mapping one-to-one: unbounded, `1.2.100` and `1.3.0` would both be `10300` and the newer tag would never be offered as an update. A tag that does not parse — including one with a three-digit minor or patch — fails the job instead of shipping a guess. No version file lives in the tree; a local build stays `0.0.0-dev` / `versionCode 1`.
 
