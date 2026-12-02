@@ -1,9 +1,11 @@
 package app.freshguard.shell
 
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 
 /**
  * The manifest has to declare what the code asks the platform for.
@@ -21,18 +23,39 @@ class AndroidManifestTest {
         .firstOrNull { File(it, MANIFEST).isFile }
         ?: error("no $MANIFEST above ${File("").absolutePath}")
 
-    private val manifest: String = File(module, MANIFEST).readText()
+    private val manifest: File = File(module, MANIFEST)
 
     private val sources: String = File(module, "src/main/java")
         .walkTopDown()
         .filter { it.isFile && it.extension == "kt" }
         .joinToString("\n") { it.readText() }
 
-    private val declared: Set<String> =
-        Regex("""android:name="android\.permission\.([A-Z_]+)"""")
-            .findAll(manifest)
-            .map { it.groupValues[1] }
-            .toSet()
+    /**
+     * Every active `<uses-permission>` name, in document order and with repeats,
+     * because the duplicate test needs the repeats. Parsed rather than matched
+     * as text: a commented-out declaration is a comment node, so it cannot make
+     * this list say the app declares something it does not.
+     */
+    private val declaredNames: List<String> = run {
+        val document = DocumentBuilderFactory.newInstance()
+            .apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(manifest)
+
+        val elements = document.getElementsByTagName("uses-permission")
+        (0 until elements.length).mapNotNull { index ->
+            val element = elements.item(index) as? Element ?: return@mapNotNull null
+            val name = element.getAttributeNS(ANDROID_NAMESPACE, "name")
+                .ifBlank { element.getAttribute("android:name") }
+            name.takeIf { it.isNotBlank() }
+        }
+    }
+
+    /** The permissions the source scan is compared against, without the prefix. */
+    private val declared: Set<String> = declaredNames
+        .filter { it.startsWith(PERMISSION_PREFIX) }
+        .map { it.removePrefix(PERMISSION_PREFIX) }
+        .toSet()
 
     /**
      * Calls whose permission the platform implies rather than names, so the
@@ -68,15 +91,12 @@ class AndroidManifestTest {
 
     @Test
     fun `no permission is declared twice`() {
-        val all = Regex("""android:name="android\.permission\.([A-Z_]+)"""")
-            .findAll(manifest)
-            .map { it.groupValues[1] }
-            .toList()
-
-        assertEquals(all.size, all.toSet().size)
+        assertEquals(declaredNames.size, declaredNames.toSet().size)
     }
 
     private companion object {
         const val MANIFEST = "src/main/AndroidManifest.xml"
+        const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
+        const val PERMISSION_PREFIX = "android.permission."
     }
 }
