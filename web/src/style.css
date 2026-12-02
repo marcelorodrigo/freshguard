@@ -13,6 +13,13 @@
   Both branches are declared here; the dark branch stays unreachable until a
   `.dark` class lands on the root element. Values are references into
   Tailwind's own palette, so a palette refresh moves them too.
+
+  Two conventions the names assume. `surface` is the page and its controls;
+  `surface-raised` is anything that floats above them — cards, tables,
+  popovers, dialogs — so a surface nested in another has somewhere to go once
+  the branches differ. And a token pair is allowed to collapse in one scheme:
+  both surface tokens are white here, and `line-muted` equals `line` in the
+  dark branch; keeping the pair named is what lets the two branches part.
 */
 @variant dark (&:where(.dark, .dark *));
 
