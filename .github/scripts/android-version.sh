@@ -26,6 +26,17 @@ major="${version%%.*}"
 rest="${version#*.}"
 minor="${rest%%.*}"
 patch="${rest#*.}"
+
+# Bound the major before multiplying. Shell arithmetic wraps at the machine word
+# size, and a wrapped code can come out negative — which would sail through the
+# upper-bound guard below. 210000 is the largest major that can fit the limit at
+# all (210000*10000 = 2.1e9); the guard below still rejects the minor and patch
+# that would push its code over.
+if [ "${#major}" -gt 6 ] || [ "$major" -gt 210000 ]; then
+  echo "android-version: major above 210000 cannot fit an Android versionCode: '${tag}'" >&2
+  exit 1
+fi
+
 code=$((major * 10000 + minor * 100 + patch))
 
 # Android's versionCode is a signed 32-bit int, and Google Play caps it lower

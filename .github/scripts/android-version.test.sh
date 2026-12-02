@@ -65,6 +65,15 @@ before android-v1.2.3 android-v1.2.4
 before android-v1.9.9 android-v2.0.0
 before android-v0.0.1 android-v0.0.2
 
+# The major is bounded before the multiplication: a wrapped code would otherwise
+# come out negative and slip past the upper-bound guard. 210000 is the last major
+# that fits (210000*10000 = 2.1e9); anything above it is refused, however long.
+expect android-v210000.0.0 "210000.0.0 2100000000"
+expect android-v209999.99.99 "209999.99.99 2099999999"
+reject android-v210001.0.0
+reject android-v1000000000000000.0.0
+reject android-v99999999999999999999.0.0
+
 # Refusals: the collision the regex exists to prevent, and shapes that are not tags.
 reject android-v1.2.100
 reject android-v1.100.0
