@@ -155,7 +155,7 @@ async function handleSignOut(): Promise<void> {
       @submit.prevent="submit"
       @keydown.enter.prevent="submit"
     >
-      <div class="rounded-xl border border-slate-200 bg-white p-5">
+      <div class="rounded-xl border border-line bg-surface-raised p-5">
         <h2 class="text-base font-semibold">
           {{ t('users.profileInformation') }}
         </h2>
@@ -164,7 +164,7 @@ async function handleSignOut(): Promise<void> {
           <div>
             <label
               for="profile-name"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.name') }}
             </label>
@@ -175,12 +175,12 @@ async function handleSignOut(): Promise<void> {
               required
               maxlength="255"
               autocomplete="name"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="profile-name"
             >
             <p
               v-if="errors.name"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.name }}
             </p>
@@ -189,7 +189,7 @@ async function handleSignOut(): Promise<void> {
           <div>
             <label
               for="profile-email"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.email') }}
             </label>
@@ -200,12 +200,12 @@ async function handleSignOut(): Promise<void> {
               required
               maxlength="255"
               autocomplete="email"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="profile-email"
             >
             <p
               v-if="errors.email"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.email }}
             </p>
@@ -213,11 +213,11 @@ async function handleSignOut(): Promise<void> {
         </div>
       </div>
 
-      <div class="rounded-xl border border-slate-200 bg-white p-5">
+      <div class="rounded-xl border border-line bg-surface-raised p-5">
         <h2 class="text-base font-semibold">
           {{ t('profile.passwordSection') }}
         </h2>
-        <p class="mt-1 text-sm text-slate-500">
+        <p class="mt-1 text-sm text-ink-subtle">
           {{ t('profile.passwordHelp') }}
         </p>
 
@@ -225,7 +225,7 @@ async function handleSignOut(): Promise<void> {
           <div>
             <label
               for="profile-current-password"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('profile.currentPassword') }}
             </label>
@@ -234,12 +234,12 @@ async function handleSignOut(): Promise<void> {
               v-model="form.current_password"
               type="password"
               autocomplete="current-password"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="profile-current-password"
             >
             <p
               v-if="errors.current_password"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.current_password }}
             </p>
@@ -248,7 +248,7 @@ async function handleSignOut(): Promise<void> {
           <div>
             <label
               for="profile-new-password"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('auth.newPassword') }}
             </label>
@@ -259,12 +259,12 @@ async function handleSignOut(): Promise<void> {
               minlength="8"
               maxlength="255"
               autocomplete="new-password"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="profile-new-password"
             >
             <p
               v-if="errors.password"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.password }}
             </p>
@@ -273,7 +273,7 @@ async function handleSignOut(): Promise<void> {
           <div>
             <label
               for="profile-password-confirmation"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('auth.confirmPassword') }}
             </label>
@@ -284,12 +284,12 @@ async function handleSignOut(): Promise<void> {
               minlength="8"
               maxlength="255"
               autocomplete="new-password"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="profile-password-confirmation"
             >
             <p
               v-if="errors.password_confirmation"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.password_confirmation }}
             </p>
@@ -299,7 +299,7 @@ async function handleSignOut(): Promise<void> {
 
       <p
         v-if="errors.form"
-        class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
         role="alert"
         data-test="profile-error"
       >
@@ -308,7 +308,7 @@ async function handleSignOut(): Promise<void> {
 
       <button
         type="button"
-        class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+        class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="saving"
         data-test="profile-save"
         @click="submit"
@@ -317,7 +317,7 @@ async function handleSignOut(): Promise<void> {
       </button>
     </form>
 
-    <div class="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+    <div class="mt-6 rounded-xl border border-line bg-surface-raised p-5">
       <h2 class="text-base font-semibold">
         {{ t('profile.language') }}
       </h2>
@@ -325,7 +325,7 @@ async function handleSignOut(): Promise<void> {
         <button
           type="button"
           class="rounded-lg border px-3 py-1.5 text-sm font-medium"
-          :class="locale === 'en' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
+          :class="locale === 'en' ? 'border-accent-line bg-accent-surface text-accent-strong' : 'border-line-strong text-ink-strong hover:bg-surface-sunken'"
           data-test="profile-language-en"
           @click="changeLocale('en')"
         >
@@ -334,7 +334,7 @@ async function handleSignOut(): Promise<void> {
         <button
           type="button"
           class="rounded-lg border px-3 py-1.5 text-sm font-medium"
-          :class="locale === 'pt-BR' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
+          :class="locale === 'pt-BR' ? 'border-accent-line bg-accent-surface text-accent-strong' : 'border-line-strong text-ink-strong hover:bg-surface-sunken'"
           data-test="profile-language-pt"
           @click="changeLocale('pt-BR')"
         >
@@ -344,7 +344,7 @@ async function handleSignOut(): Promise<void> {
 
       <button
         type="button"
-        class="mt-5 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+        class="mt-5 rounded-lg border border-danger-line px-4 py-2 text-sm font-medium text-danger-strong hover:bg-danger-surface"
         data-test="profile-sign-out"
         @click="handleSignOut"
       >

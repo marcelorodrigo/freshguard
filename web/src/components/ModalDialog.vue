@@ -70,7 +70,7 @@ watch(() => props.open, sync);
   <dialog
     ref="dialog"
     :class="[
-      'open:flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40',
+      'open:flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-raised p-0 text-ink shadow-2xl backdrop:bg-overlay',
       transition
         ? 'scale-95 opacity-0 transition-[opacity,scale,display,overlay] transition-discrete duration-200 ease-out open:scale-100 open:opacity-100 starting:open:scale-95 starting:open:opacity-0 backdrop:opacity-0 backdrop:transition-opacity open:backdrop:opacity-100 starting:open:backdrop:opacity-0'
         : '',
@@ -83,7 +83,7 @@ watch(() => props.open, sync);
     <button
       v-if="closable"
       type="button"
-      class="absolute end-4 top-4 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+      class="absolute end-4 top-4 rounded p-1 text-ink-subtle hover:bg-surface-muted hover:text-ink-strong"
       :aria-label="t('common.close')"
       data-test="modal-close"
       @click="requestClose"

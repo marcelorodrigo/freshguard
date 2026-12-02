@@ -9,13 +9,13 @@ const toasts = useToasts();
 function toneClass(level: ToastLevel): string {
   switch (level) {
     case 'success':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-900';
+      return 'border-accent-line bg-accent-surface text-accent-ink';
     case 'warning':
-      return 'border-amber-200 bg-amber-50 text-amber-900';
+      return 'border-warn-line bg-warn-surface text-warn-ink';
     case 'error':
-      return 'border-red-200 bg-red-50 text-red-900';
+      return 'border-danger-line bg-danger-surface text-danger-ink';
     case 'info':
-      return 'border-sky-200 bg-sky-50 text-sky-900';
+      return 'border-info-line bg-info-surface text-info-ink';
   }
 }
 </script>

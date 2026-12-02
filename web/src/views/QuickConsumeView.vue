@@ -42,10 +42,10 @@ const showEmpty = computed(
 );
 
 const expiryClasses: Record<ExpiryStatus, string> = {
-  none: 'text-slate-400',
-  past: 'text-red-600',
-  soon: 'text-amber-500',
-  later: 'text-emerald-600',
+  none: 'text-ink-subtle',
+  past: 'text-danger',
+  soon: 'text-warn-muted',
+  later: 'text-accent-muted',
 };
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -195,7 +195,7 @@ onBeforeUnmount(cancelDebounce);
       </label>
       <div class="relative">
         <svg
-          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle"
           viewBox="0 0 20 20"
           fill="currentColor"
           aria-hidden="true"
@@ -212,12 +212,12 @@ onBeforeUnmount(cancelDebounce);
           type="search"
           autocomplete="off"
           :placeholder="t('quickConsume.searchPlaceholder')"
-          class="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-10 text-sm focus:border-emerald-500 focus:outline-none"
+          class="w-full rounded-lg border border-line-strong bg-surface py-2 pr-3 pl-10 text-sm focus:border-accent-focus focus:outline-none"
           data-test="quick-consume-search"
         >
       </div>
       <p
-        class="mt-2 text-xs text-slate-500"
+        class="mt-2 text-xs text-ink-subtle"
         data-test="quick-consume-help"
       >
         {{ t('quickConsume.searchHelp') }}
@@ -226,7 +226,7 @@ onBeforeUnmount(cancelDebounce);
 
     <p
       v-if="failure"
-      class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      class="mt-4 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
       data-test="quick-consume-error"
     >
@@ -235,7 +235,7 @@ onBeforeUnmount(cancelDebounce);
 
     <p
       v-else-if="loading"
-      class="mt-4 text-sm text-slate-500"
+      class="mt-4 text-sm text-ink-subtle"
       data-test="quick-consume-loading"
     >
       {{ t('common.loading') }}
@@ -243,26 +243,26 @@ onBeforeUnmount(cancelDebounce);
 
     <div
       v-else-if="showEmpty"
-      class="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
+      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
       data-test="quick-consume-empty"
     >
-      <p class="font-medium text-slate-700">
+      <p class="font-medium text-ink-strong">
         {{ t('quickConsume.emptyTitle') }}
       </p>
-      <p class="mt-1 text-sm text-slate-500">
+      <p class="mt-1 text-sm text-ink-subtle">
         {{ t('quickConsume.emptyBody') }}
       </p>
     </div>
 
     <div
       v-else-if="!canSearch"
-      class="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
+      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
       data-test="quick-consume-initial"
     >
-      <p class="font-medium text-slate-700">
+      <p class="font-medium text-ink-strong">
         {{ t('quickConsume.initialTitle') }}
       </p>
-      <p class="mt-1 text-sm text-slate-500">
+      <p class="mt-1 text-sm text-ink-subtle">
         {{ t('quickConsume.initialBody') }}
       </p>
     </div>
@@ -274,12 +274,12 @@ onBeforeUnmount(cancelDebounce);
       <li
         v-for="result in results"
         :key="result.id"
-        class="rounded-xl border border-slate-200 bg-white"
+        class="rounded-xl border border-line bg-surface-raised"
         data-test="search-result"
         :data-item-id="result.id"
       >
         <h2
-          class="px-4 pt-4 text-lg font-bold text-slate-900"
+          class="px-4 pt-4 text-lg font-bold text-ink"
           data-test="result-name"
           :title="result.description"
         >
@@ -287,37 +287,37 @@ onBeforeUnmount(cancelDebounce);
         </h2>
 
         <div class="mt-2 overflow-x-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50">
+          <table class="min-w-full divide-y divide-line text-sm">
+            <thead class="bg-surface-sunken">
               <tr>
                 <th
                   scope="col"
-                  class="px-4 py-2 text-left font-semibold text-slate-600"
+                  class="px-4 py-2 text-left font-semibold text-ink-muted"
                 >
                   {{ t('quickConsume.location') }}
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-2 text-left font-semibold text-slate-600"
+                  class="px-4 py-2 text-left font-semibold text-ink-muted"
                 >
                   {{ t('quickConsume.expires') }}
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-2 text-left font-semibold text-slate-600"
+                  class="px-4 py-2 text-left font-semibold text-ink-muted"
                 >
                   {{ t('quickConsume.qty') }}
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-2 text-right font-semibold text-slate-600"
+                  class="px-4 py-2 text-right font-semibold text-ink-muted"
                 >
                   <span class="sr-only">{{ t('common.actions') }}</span>
                 </th>
               </tr>
             </thead>
 
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-line-muted">
               <tr
                 v-for="batch in result.batches"
                 :key="batch.id"
@@ -406,7 +406,7 @@ onBeforeUnmount(cancelDebounce);
                 <td class="px-4 py-2 text-right">
                   <button
                     type="button"
-                    class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
+                    class="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-on-danger hover:bg-danger-strong"
                     data-test="consume-batch"
                     @click="askConsume(result, batch)"
                   >

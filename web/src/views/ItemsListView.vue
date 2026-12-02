@@ -170,7 +170,7 @@ async function confirmDelete(): Promise<void> {
       </h1>
       <RouterLink
         :to="{ name: 'item-new' }"
-        class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+        class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="new-item"
       >
         <svg
@@ -199,25 +199,25 @@ async function confirmDelete(): Promise<void> {
         v-model="search"
         type="search"
         :placeholder="t('items.searchPlaceholder')"
-        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none sm:max-w-sm"
+        class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
         data-test="items-search"
       >
 
       <div class="flex items-center gap-2">
         <details class="relative">
           <summary
-            class="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
           >
             {{ t('common.columns') }}
           </summary>
           <div
-            class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-2 shadow-lg"
+            class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg"
           >
             <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
               <input
                 v-model="columns.description"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
               >
               {{ t('common.description') }}
             </label>
@@ -225,7 +225,7 @@ async function confirmDelete(): Promise<void> {
               <input
                 v-model="columns.tags"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
               >
               {{ t('common.tags') }}
             </label>
@@ -233,7 +233,7 @@ async function confirmDelete(): Promise<void> {
               <input
                 v-model="columns.barcode"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
               >
               {{ t('common.barcode') }}
             </label>
@@ -241,7 +241,7 @@ async function confirmDelete(): Promise<void> {
               <input
                 v-model="columns.created"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
               >
               {{ t('common.created') }}
             </label>
@@ -249,7 +249,7 @@ async function confirmDelete(): Promise<void> {
               <input
                 v-model="columns.updated"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
               >
               {{ t('common.updated') }}
             </label>
@@ -259,7 +259,7 @@ async function confirmDelete(): Promise<void> {
         <button
           v-if="selected.length > 0"
           type="button"
-          class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700"
+          class="rounded-lg bg-danger px-3 py-2 text-sm font-semibold text-on-danger hover:bg-danger-strong"
           data-test="bulk-delete"
           @click="askBulkDelete"
         >
@@ -270,7 +270,7 @@ async function confirmDelete(): Promise<void> {
 
     <p
       v-if="failure"
-      class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      class="mt-4 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
       data-test="items-error"
     >
@@ -279,10 +279,10 @@ async function confirmDelete(): Promise<void> {
 
     <div
       v-if="!loading && items.length > 0"
-      class="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white"
+      class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
     >
-      <table class="min-w-full divide-y divide-slate-200 text-sm">
-        <thead class="bg-slate-50">
+      <table class="min-w-full divide-y divide-line text-sm">
+        <thead class="bg-surface-sunken">
           <tr>
             <th class="w-10 px-3 py-3 text-left">
               <label
@@ -294,12 +294,12 @@ async function confirmDelete(): Promise<void> {
               <input
                 id="select-all-items"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
                 :checked="allSelected"
                 @change="toggleAll"
               >
             </th>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -308,7 +308,7 @@ async function confirmDelete(): Promise<void> {
                 {{ t('common.name') }} {{ sortMark('name') }}
               </button>
             </th>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -317,7 +317,7 @@ async function confirmDelete(): Promise<void> {
                 {{ t('common.quantity') }} {{ sortMark('quantity') }}
               </button>
             </th>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -328,25 +328,25 @@ async function confirmDelete(): Promise<void> {
             </th>
             <th
               v-if="columns.description"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               {{ t('common.description') }}
             </th>
             <th
               v-if="columns.tags"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               {{ t('common.tags') }}
             </th>
             <th
               v-if="columns.barcode"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               {{ t('common.barcode') }}
             </th>
             <th
               v-if="columns.created"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               <button
                 type="button"
@@ -358,7 +358,7 @@ async function confirmDelete(): Promise<void> {
             </th>
             <th
               v-if="columns.updated"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               <button
                 type="button"
@@ -368,22 +368,22 @@ async function confirmDelete(): Promise<void> {
                 {{ t('common.updated') }} {{ sortMark('updated_at') }}
               </button>
             </th>
-            <th class="px-3 py-3 text-right font-semibold text-slate-600">
+            <th class="px-3 py-3 text-right font-semibold text-ink-muted">
               {{ t('common.actions') }}
             </th>
           </tr>
         </thead>
 
-        <tbody class="divide-y divide-slate-100">
+        <tbody class="divide-y divide-line-muted">
           <tr
             v-for="item in items"
             :key="item.id"
-            class="hover:bg-slate-50"
+            class="hover:bg-surface-sunken"
           >
             <td class="px-3 py-3">
               <input
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
                 :checked="selected.includes(item.id)"
                 :aria-label="item.name"
                 @change="toggleOne(item.id)"
@@ -392,7 +392,7 @@ async function confirmDelete(): Promise<void> {
             <td class="px-3 py-3 font-medium">
               <RouterLink
                 :to="{ name: 'item-edit', params: { id: item.id } }"
-                class="text-emerald-700 hover:underline"
+                class="text-accent hover:underline"
               >
                 {{ item.name }}
               </RouterLink>
@@ -405,7 +405,7 @@ async function confirmDelete(): Promise<void> {
             </td>
             <td
               v-if="columns.description"
-              class="max-w-64 truncate px-3 py-3 text-slate-600"
+              class="max-w-64 truncate px-3 py-3 text-ink-muted"
             >
               {{ item.description }}
             </td>
@@ -417,7 +417,7 @@ async function confirmDelete(): Promise<void> {
                 <span
                   v-for="tag in item.tags"
                   :key="tag"
-                  class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800"
+                  class="rounded-full bg-accent-surface px-2 py-0.5 text-xs font-medium text-accent-strong"
                 >
                   {{ tag }}
                 </span>
@@ -425,7 +425,7 @@ async function confirmDelete(): Promise<void> {
             </td>
             <td
               v-if="columns.barcode"
-              class="px-3 py-3 whitespace-nowrap text-slate-600"
+              class="px-3 py-3 whitespace-nowrap text-ink-muted"
             >
               {{ item.barcode }}
             </td>
@@ -445,13 +445,13 @@ async function confirmDelete(): Promise<void> {
               <div class="flex justify-end gap-2">
                 <RouterLink
                   :to="{ name: 'item-edit', params: { id: item.id } }"
-                  class="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                  class="rounded px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-muted"
                 >
                   {{ t('common.edit') }}
                 </RouterLink>
                 <button
                   type="button"
-                  class="rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                  class="rounded px-2 py-1 text-xs font-medium text-danger-strong hover:bg-danger-surface"
                   @click="askDelete(item)"
                 >
                   {{ t('common.delete') }}
@@ -465,31 +465,31 @@ async function confirmDelete(): Promise<void> {
 
     <p
       v-if="loading"
-      class="mt-4 text-sm text-slate-500"
+      class="mt-4 text-sm text-ink-subtle"
     >
       {{ t('common.loading') }}
     </p>
 
     <div
       v-else-if="failure === '' && items.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center"
+      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
       data-test="items-empty"
     >
       <template v-if="search.trim() !== ''">
-        <p class="font-medium text-slate-700">
+        <p class="font-medium text-ink-strong">
           {{ t('items.noMatches') }}
         </p>
       </template>
       <template v-else>
-        <p class="font-medium text-slate-700">
+        <p class="font-medium text-ink-strong">
           {{ t('items.emptyTitle') }}
         </p>
-        <p class="mt-1 text-sm text-slate-500">
+        <p class="mt-1 text-sm text-ink-subtle">
           {{ t('items.emptyBody') }}
         </p>
         <RouterLink
           :to="{ name: 'item-new' }"
-          class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          class="mt-4 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         >
           {{ t('items.new') }}
         </RouterLink>
@@ -498,13 +498,13 @@ async function confirmDelete(): Promise<void> {
 
     <div
       v-if="!loading && meta.total > 0"
-      class="mt-4 flex items-center justify-between text-sm text-slate-600"
+      class="mt-4 flex items-center justify-between text-sm text-ink-muted"
     >
       <p>{{ pageLabel }}</p>
       <div class="flex gap-2">
         <button
           type="button"
-          class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium disabled:opacity-40"
+          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
           :disabled="meta.page <= 1"
           @click="goTo(meta.page - 1)"
         >
@@ -512,7 +512,7 @@ async function confirmDelete(): Promise<void> {
         </button>
         <button
           type="button"
-          class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium disabled:opacity-40"
+          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
           :disabled="meta.pages === 0 || meta.page >= meta.pages"
           @click="goTo(meta.page + 1)"
         >
