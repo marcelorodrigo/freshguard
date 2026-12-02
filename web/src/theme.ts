@@ -13,6 +13,13 @@ export const THEME_STORAGE_KEY = 'freshguard.theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
+/**
+ * The in-page broadcast `setTheme` sends, so an installed subscription can keep
+ * the live preference without the module holding it: the value lives in the
+ * closure `installTheme` returns, and this event is the only way in.
+ */
+const THEME_EVENT = 'freshguard:theme';
+
 /** Reads the preference a previous visit stored, when storage is available. */
 export function storedTheme(): Theme | null {
   try {
@@ -35,13 +42,6 @@ export function storedTheme(): Theme | null {
 export function initialTheme(): Theme {
   return storedTheme() ?? 'system';
 }
-
-/**
- * The preference the page is painted with: the stored one where storage works,
- * and the in-page choice where it does not. The media listener needs it,
- * because storage cannot be relied on to give a pinned choice back.
- */
-let applied: Theme = 'system';
 
 /** Whether the device asks for a dark scheme; false where there is no browser. */
 export function systemPrefersDark(): boolean {
@@ -82,13 +82,18 @@ export function applyTheme(theme: Theme): void {
 
 /** Applies a preference and remembers it, as far as the browser allows. */
 export function setTheme(theme: Theme): void {
-  applied = theme;
   applyTheme(theme);
 
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
     // The switch still works for this page; persistence is best effort.
+  }
+
+  // Told, not read back: a browser that blocks storage would otherwise answer
+  // `system` for a choice the person at the screen just made.
+  if (typeof document !== 'undefined') {
+    document.dispatchEvent(new CustomEvent<Theme>(THEME_EVENT, { detail: theme }));
   }
 }
 
@@ -98,24 +103,32 @@ export function setTheme(theme: Theme): void {
  * or a test — proves the subscription is gone.
  */
 export function installTheme(): () => void {
-  applied = initialTheme();
+  // The preference — not the resolved scheme — is what this closure keeps, so a
+  // device flip re-resolves `system` live while an explicit choice survives a
+  // browser that refuses to persist it. Nothing about it is module state, so two
+  // installs cannot fight over it.
+  let applied: Theme = initialTheme();
   applyTheme(applied);
 
   const query = darkQuery();
-  if (query === null) {
+  if (query === null || typeof document === 'undefined') {
     return () => {};
   }
 
-  // The preference — not the resolved scheme — is what the listener keeps, so a
-  // device flip re-resolves `system` live while an explicit choice survives a
-  // browser that refuses to persist it.
-  const onChange = (): void => {
+  const onDeviceChange = (): void => {
     applyTheme(applied);
   };
 
-  query.addEventListener('change', onChange);
+  const onChoice = (event: Event): void => {
+    applied = (event as CustomEvent<Theme>).detail;
+    applyTheme(applied);
+  };
+
+  query.addEventListener('change', onDeviceChange);
+  document.addEventListener(THEME_EVENT, onChoice);
 
   return () => {
-    query.removeEventListener('change', onChange);
+    query.removeEventListener('change', onDeviceChange);
+    document.removeEventListener(THEME_EVENT, onChoice);
   };
 }
