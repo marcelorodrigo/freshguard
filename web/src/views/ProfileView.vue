@@ -7,6 +7,7 @@ import { ApiError, updateMe, type ProfilePatch } from '../api';
 import { errorMessageKey, fieldErrorKey } from '../errorMessages';
 import { setLocale, type Locale } from '../i18n';
 import { session, signOut } from '../session';
+import { initialTheme, setTheme, THEMES, type Theme } from '../theme';
 import { pushToast } from '../toast';
 
 const { t, locale } = useI18n();
@@ -30,6 +31,13 @@ const errors = reactive({
 });
 
 const saving = ref(false);
+
+/** The catalogue key a preference reads; the return type keeps `vue-tsc` honest. */
+function themeLabelKey(theme: Theme): 'theme.system' | 'theme.light' | 'theme.dark' {
+  return `theme.${theme}`;
+}
+
+const theme = ref<Theme>(initialTheme());
 
 function validateName(): string {
   const name = form.name.trim();
@@ -132,6 +140,11 @@ async function submit(): Promise<void> {
 
 function changeLocale(next: Locale): void {
   setLocale(next);
+}
+
+function changeTheme(next: Theme): void {
+  setTheme(next);
+  theme.value = next;
 }
 
 async function handleSignOut(): Promise<void> {
@@ -339,6 +352,24 @@ async function handleSignOut(): Promise<void> {
           @click="changeLocale('pt-BR')"
         >
           {{ t('language.ptBR') }}
+        </button>
+      </div>
+
+      <h2 class="mt-5 text-base font-semibold">
+        {{ t('profile.appearance') }}
+      </h2>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button
+          v-for="option in THEMES"
+          :key="option"
+          type="button"
+          class="rounded-lg border px-3 py-1.5 text-sm font-medium"
+          :class="theme === option ? 'border-accent-line bg-accent-surface text-accent-strong' : 'border-line-strong text-ink-strong hover:bg-surface-sunken'"
+          :aria-pressed="theme === option"
+          :data-test="`profile-theme-${option}`"
+          @click="changeTheme(option)"
+        >
+          {{ t(themeLabelKey(option)) }}
         </button>
       </div>
 

@@ -4,6 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -11,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -516,6 +520,8 @@ class MainActivity : AppCompatActivity() {
         val binding = ViewWebBinding.inflate(layoutInflater, content.content, true)
         web = binding
 
+        paintWebBackground()
+
         with(binding.webView.settings) {
             javaScriptEnabled = true
             // The SPA keeps the locale preference in localStorage.
@@ -661,6 +667,25 @@ class MainActivity : AppCompatActivity() {
         binding.webView.isVisible = false
     }
 
+    /**
+     * Before the first byte arrives the WebView paints its own background, and
+     * a `uiMode` flip does not recreate the activity to repaint the window. One
+     * resolved colour, applied to both at creation and again on a flip, keeps
+     * the frame and the page the same instead of a white rectangle on a dark
+     * device.
+     */
+    private fun paintWebBackground() {
+        val background = themeColor(android.R.attr.colorBackground)
+        window.setBackgroundDrawable(ColorDrawable(background))
+        web?.webView?.setBackgroundColor(background)
+    }
+
+    /** Resolves a theme attribute to the colour it paints right now. */
+    private fun themeColor(attribute: Int): Int {
+        val value = TypedValue()
+        return if (theme.resolveAttribute(attribute, value, true)) value.data else Color.TRANSPARENT
+    }
+
     private fun holdsCameraPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -761,6 +786,17 @@ class MainActivity : AppCompatActivity() {
         // A permission change cannot be observed, but it always involves leaving
         // the app, so resuming is where the alarms are rebuilt.
         reminders.rearm()
+    }
+
+    /**
+     * `uiMode` is in the activity's handled list, so a system theme flip does not
+     * recreate the activity and reload the WebView — the page re-themes itself
+     * from its own `system` preference. What survives untouched is the native
+     * frame, so it is repainted from the theme the flip resolved to.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        paintWebBackground()
     }
 
     override fun onDestroy() {

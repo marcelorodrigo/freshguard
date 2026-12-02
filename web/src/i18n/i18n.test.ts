@@ -46,6 +46,26 @@ describe('locale persistence', () => {
     expect(initialLocale()).toBe('en');
   });
 
+  it('answers null when the storage getter itself throws', () => {
+    // The i18n instance is built at import; a throwing accessor must not be able
+    // to stop the app from mounting.
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+
+    try {
+      expect(storedLocale()).toBeNull();
+    } finally {
+      if (original !== undefined) {
+        Object.defineProperty(window, 'localStorage', original);
+      }
+    }
+  });
+
   it('falls back to the browser locale when storage is empty', () => {
     localStorage.clear();
 

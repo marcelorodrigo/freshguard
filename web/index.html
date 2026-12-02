@@ -4,6 +4,29 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>FreshGuard</title>
+    <!--
+      Blocking classic script: the scheme has to be on the root element before
+      the first paint, and a module would run too late. It cannot import
+      `src/theme.ts`, so it repeats the storage key and the literals by hand;
+      `src/themeDocument.test.ts` is what makes that drift a failing test.
+    -->
+    <script>
+      (function () {
+        var theme = 'system';
+        try {
+          theme = localStorage.getItem('freshguard.theme') || 'system';
+        } catch {
+          // Private modes can block storage; the device preference still works.
+        }
+        if (theme !== 'light' && theme !== 'dark') theme = 'system';
+        var dark =
+          theme === 'dark' ||
+          (theme === 'system' &&
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

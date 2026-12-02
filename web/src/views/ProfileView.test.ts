@@ -6,6 +6,8 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import { ApiError, updateMe, type User } from '../api';
 import { en } from '../locales/en';
+import { ptBR } from '../locales/pt-BR';
+import { THEME_STORAGE_KEY } from '../theme';
 import { session, signOut } from '../session';
 import { pushToast } from '../toast';
 import ProfileView from './ProfileView.vue';
@@ -40,7 +42,7 @@ let user: User;
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(): Promise<void> {
+async function mountView(locale: 'en' | 'pt-BR' = 'en'): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -52,7 +54,11 @@ async function mountView(): Promise<void> {
   await router.push('/profile');
   await router.isReady();
 
-  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const i18n = createI18n({
+    legacy: false,
+    locale,
+    messages: { en, 'pt-BR': ptBR },
+  });
   wrapper = mount(ProfileView, { global: { plugins: [router, i18n] } });
   await flushPromises();
 }
@@ -68,6 +74,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   wrapper?.unmount();
+  localStorage.clear();
+  document.documentElement.classList.remove('dark');
 });
 
 describe('ProfileView', () => {
@@ -179,5 +187,61 @@ describe('ProfileView', () => {
 
     expect(signOut).toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe('login');
+  });
+});
+
+describe('ProfileView theme control', () => {
+  it('offers all three preferences and marks the active one', async () => {
+    await mountView();
+
+    for (const theme of ['system', 'light', 'dark']) {
+      const pressed = wrapper
+        .find(`[data-test="profile-theme-${theme}"]`)
+        .attributes('aria-pressed');
+
+      expect(pressed).toBe(theme === 'system' ? 'true' : 'false');
+    }
+  });
+
+  it('remembers a chosen theme and repaints the document', async () => {
+    await mountView();
+
+    await wrapper.find('[data-test="profile-theme-dark"]').trigger('click');
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(
+      wrapper.find('[data-test="profile-theme-dark"]').attributes('aria-pressed'),
+    ).toBe('true');
+    for (const theme of ['system', 'light']) {
+      expect(
+        wrapper.find(`[data-test="profile-theme-${theme}"]`).attributes('aria-pressed'),
+      ).toBe('false');
+    }
+  });
+
+  it('goes back to the device preference', async () => {
+    await mountView();
+    await wrapper.find('[data-test="profile-theme-dark"]').trigger('click');
+
+    await wrapper.find('[data-test="profile-theme-system"]').trigger('click');
+
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('speaks both locales', async () => {
+    await mountView('pt-BR');
+
+    expect(wrapper.text()).toContain(ptBR.profile.appearance);
+    expect(wrapper.find('[data-test="profile-theme-system"]').text()).toBe(
+      ptBR.theme.system,
+    );
+    expect(wrapper.find('[data-test="profile-theme-light"]').text()).toBe(
+      ptBR.theme.light,
+    );
+    expect(wrapper.find('[data-test="profile-theme-dark"]').text()).toBe(
+      ptBR.theme.dark,
+    );
   });
 });
