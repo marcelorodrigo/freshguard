@@ -532,7 +532,7 @@ async function confirmDelete(): Promise<void> {
                 <button
                   v-else
                   type="button"
-                  class="cursor-not-allowed rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-subtle"
+                  class="cursor-not-allowed rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-faint"
                   :title="t('users.selfDeleteTooltip')"
                   :aria-label="t('users.selfDeleteTooltip')"
                   disabled

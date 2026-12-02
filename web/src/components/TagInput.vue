@@ -131,7 +131,7 @@ function onBlur(): void {
           @mousedown.prevent="add(tag.name)"
         >
           <span>{{ tag.name }}</span>
-          <span class="text-xs text-ink-subtle">{{ tag.item_count }}</span>
+          <span class="text-xs text-ink-faint">{{ tag.item_count }}</span>
         </button>
       </li>
     </ul>

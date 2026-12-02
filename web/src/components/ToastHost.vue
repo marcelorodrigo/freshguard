@@ -9,11 +9,11 @@ const toasts = useToasts();
 function toneClass(level: ToastLevel): string {
   switch (level) {
     case 'success':
-      return 'border-accent-line bg-accent-surface text-accent-ink';
+      return 'border-accent-line-soft bg-accent-surface text-accent-ink-strong';
     case 'warning':
       return 'border-warn-line bg-warn-surface text-warn-ink';
     case 'error':
-      return 'border-danger-line bg-danger-surface text-danger-ink';
+      return 'border-danger-line bg-danger-surface text-danger-ink-strong';
     case 'info':
       return 'border-info-line bg-info-surface text-info-ink';
   }

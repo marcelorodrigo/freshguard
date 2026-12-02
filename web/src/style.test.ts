@@ -17,21 +17,26 @@ import { describe, expect, it } from 'vitest';
   the drift the gate exists to catch.
 */
 
-/** Every palette family Tailwind ships, so a new raw colour cannot slip in. */
+/** Every palette family Tailwind 4.3 ships, so a new raw colour cannot slip in. */
 const PALETTE =
-  'white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+  'white|black|slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
-/** The utility roots that paint a colour. */
+/** The utility roots that paint a colour, including the offset variants. */
 const ROOTS =
-  'bg|text|border|ring|divide|outline|placeholder|from|via|to|fill|stroke|decoration|caret|accent|shadow';
+  'bg|text|border|ring|divide|outline|placeholder|from|via|to|fill|stroke|decoration|caret|accent|shadow|inset-ring|inset-shadow|text-shadow';
+
+/** The roots that take a side before the colour: `border-t-red-500`, `divide-y-red-500`. */
+const SIDES = 'border|divide';
 
 /**
  * A shade suffix — `50` … `900`, plus `950` — with an optional alpha, or one of
- * the two nameless colours. Variants such as `hover:` and `focus-within:` are
- * allowed to precede it, since only the colour name is forbidden.
+ * the two nameless colours. Variants (`hover:`, `focus-within:`), a side
+ * (`border-t-`), an offset (`ring-offset-`) and the important modifier — on
+ * either end — are all allowed to surround it, since only the colour name is
+ * forbidden.
  */
 const RAW_COLOUR = new RegExp(
-  `(?:^|[\\s"'\`:])(?:${ROOTS})-(?:(?:${PALETTE})(?:-(?:50|[1-9]00|950))?)(?:/\\d{1,3})?(?=[\\s"'\`]|$)`,
+  `(?:^|[\\s"'\`:!])(?:(?:${ROOTS})(?:-offset)?|(?:${SIDES})-[trblxyse])-(?:(?:${PALETTE})(?:-(?:50|[1-9]00|950))?)(?:/\\d{1,3})?!?(?=[\\s"'\`]|$)`,
 );
 
 /** A `dark:` variant, which the tickets reserve for what a token cannot say. */
@@ -61,12 +66,47 @@ function offendingLines(pattern: RegExp): string[] {
   );
 }
 
+/** Shapes the gate must catch, and semantic shapes it must leave alone. */
+const MATCHES: [className: string, caught: boolean][] = [
+  ['bg-white', true],
+  ['text-white', true],
+  ['bg-slate-50', true],
+  ['text-slate-700', true],
+  ['bg-slate-900/40', true],
+  ['bg-mauve-500', true],
+  ['bg-taupe-950', true],
+  ['border-t-red-500', true],
+  ['divide-y-slate-200', true],
+  ['ring-offset-sky-200', true],
+  ['text-shadow-amber-500', true],
+  ['bg-red-500!', true],
+  ['hover:!bg-red-500', true],
+  ['focus:border-emerald-500', true],
+  ['bg-surface', false],
+  ['bg-surface-raised', false],
+  ['text-ink-strong', false],
+  ['border-line-strong', false],
+  ['bg-accent-surface', false],
+  ['hover:bg-surface-inverse-hover', false],
+  ['bg-surface!', false],
+  ['focus:border-accent-focus', false],
+  ['border-y-2', false],
+  ['text-sm', false],
+  ['bg-transparent', false],
+  ['text-current', false],
+  ['size-10', false],
+];
+
 describe('colour tokens', () => {
   it('walks the tree it claims to guard', () => {
     // Without this, a broken walk would make both gates below pass vacuously.
     expect(vueFiles(SOURCE_ROOT).map((file) => relative(SOURCE_ROOT, file))).toEqual(
       expect.arrayContaining(['App.vue', 'components/AppShell.vue', 'views/DashboardView.vue']),
     );
+  });
+
+  it.each(MATCHES)('reads %s as a raw palette colour: %s', (className, caught) => {
+    expect(RAW_COLOUR.test(`class="${className}"`)).toBe(caught);
   });
 
   it('keeps every screen on the semantic tokens', () => {

@@ -116,7 +116,7 @@ async function handleSignOut(): Promise<void> {
           {{ t('nav.dashboard') }}
         </RouterLink>
 
-        <p class="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-ink-subtle uppercase">
+        <p class="px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-ink-faint uppercase">
           {{ t('nav.inventory') }}
         </p>
         <RouterLink
@@ -181,7 +181,7 @@ async function handleSignOut(): Promise<void> {
             >
               <span class="max-w-40 truncate">{{ user?.name }}</span>
               <svg
-                class="size-4 text-ink-subtle"
+                class="size-4 text-ink-faint"
                 viewBox="0 0 20 20"
                 fill="currentColor"
                 aria-hidden="true"
@@ -217,7 +217,7 @@ async function handleSignOut(): Promise<void> {
               </div>
 
               <div class="border-b border-line-muted px-4 py-3">
-                <p class="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
+                <p class="text-xs font-semibold tracking-wide text-ink-faint uppercase">
                   {{ t('profile.language') }}
                 </p>
                 <button

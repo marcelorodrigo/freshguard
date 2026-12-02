@@ -144,7 +144,7 @@ watch(() => props.open, (open) => {
           @camera-on="onCameraOn"
         />
         <div
-          class="pointer-events-none absolute inset-x-6 top-1/2 border-y-2 border-accent-focus/80"
+          class="pointer-events-none absolute inset-x-6 top-1/2 border-y-2 border-accent-highlight/80"
           aria-hidden="true"
         />
       </div>
@@ -170,7 +170,7 @@ watch(() => props.open, (open) => {
         </button>
         <button
           type="button"
-          class="ml-auto rounded-lg bg-surface-inverse px-4 py-2 text-sm font-semibold text-on-accent hover:bg-surface-inverse"
+          class="ml-auto rounded-lg bg-surface-inverse px-4 py-2 text-sm font-semibold text-on-accent hover:bg-surface-inverse-hover"
           data-test="barcode-scanner-done"
           @click="close"
         >

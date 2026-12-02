@@ -42,9 +42,9 @@ const showEmpty = computed(
 );
 
 const expiryClasses: Record<ExpiryStatus, string> = {
-  none: 'text-ink-subtle',
+  none: 'text-ink-faint',
   past: 'text-danger',
-  soon: 'text-warn-muted',
+  soon: 'text-warn-ink-soft',
   later: 'text-accent-muted',
 };
 
@@ -195,7 +195,7 @@ onBeforeUnmount(cancelDebounce);
       </label>
       <div class="relative">
         <svg
-          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle"
+          class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-faint"
           viewBox="0 0 20 20"
           fill="currentColor"
           aria-hidden="true"

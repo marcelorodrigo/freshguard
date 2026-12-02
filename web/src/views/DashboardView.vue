@@ -58,7 +58,7 @@ async function openItem(itemID: string): Promise<void> {
       <span>{{ failure }}</span>
       <button
         type="button"
-        class="rounded border border-danger-line px-2 py-1 font-medium hover:bg-danger-surface-strong"
+        class="rounded border border-danger-line-strong px-2 py-1 font-medium hover:bg-danger-surface-strong"
         data-test="dashboard-retry"
         @click="load"
       >
