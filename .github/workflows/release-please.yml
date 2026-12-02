@@ -34,7 +34,9 @@ jobs:
     steps:
       # Pinned by SHA, like every other action in this repo. The inputs are
       # spelled out rather than left to the defaults so that renaming either
-      # file is a visible change here.
+      # file is a visible change here. The Makefile's `release-dry-run` rehearses
+      # the proposal with `RELEASE_PLEASE_VERSION`, the CLI version this action
+      # bundles (v5.0.0 → 17.6.0): bump the two together.
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
