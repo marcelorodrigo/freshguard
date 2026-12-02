@@ -42,8 +42,35 @@ const RAW_COLOUR = new RegExp(
 /** A `dark:` variant, which the tickets reserve for what a token cannot say. */
 const DARK_VARIANT = /\bdark:/;
 
+/** A paint utility inside a line of markup, with or without a variant prefix. */
+const UTILITY =
+  /(?:[a-z[\]&=_-]+:)*(?:bg|text|border|ring|divide|outline|placeholder|from|via|to|fill|stroke|decoration|caret|accent|shadow|inset-ring|inset-shadow|text-shadow)-([a-z][a-z0-9/!-]*)/g;
+
 /** The source tree this test guards, resolved from the test file itself. */
 const SOURCE_ROOT = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The tokens `style.css` declares. A utility whose name starts like one of these
+ * families but is not one of them is a typo: Tailwind emits nothing for it, no
+ * tool fails, and the element silently loses its colour.
+ */
+function declaredTokens(): Set<string> {
+  const css = readFileSync(join(SOURCE_ROOT, 'style.css'), 'utf8');
+  const block = /@theme inline \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  return new Set([...block.matchAll(/--color-([a-z-]+):/g)].flatMap((match) => match[1] ?? []));
+}
+
+/** A typo of a token: same family stem, no such token. */
+function unknownToken(utility: string, tokens: ReadonlySet<string>): boolean {
+  const suffix = UTILITY.exec(utility)?.[1];
+  UTILITY.lastIndex = 0;
+  if (suffix === undefined) {
+    return false;
+  }
+  const bare = suffix.replace(/[/!].*$/, '');
+  const family = bare.split('-')[0] ?? '';
+  return tokens.has(bare) === false && [...tokens].some((token) => token.startsWith(`${family}-`));
+}
 
 function vueFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -111,6 +138,29 @@ describe('colour tokens', () => {
 
   it('keeps every screen on the semantic tokens', () => {
     expect(offendingLines(RAW_COLOUR)).toEqual([]);
+  });
+
+  it.each([
+    ['bg-surface-raisde', true],
+    ['text-ink-strongg', true],
+    ['border-accent-linee', true],
+    ['hover:bg-surface-sunken', false],
+    ['bg-surface', false],
+    ['text-sm', false],
+    ['bg-transparent', false],
+    ['border-dashed', false],
+    ['shadow-lg', false],
+  ])('reads %s as a token typo: %s', (className, typo) => {
+    expect(unknownToken(className, declaredTokens())).toBe(typo);
+  });
+
+  it('names a token the stylesheet no longer declares', () => {
+    const tokens = declaredTokens();
+    const offenders = offendingLines(UTILITY).filter((line) =>
+      [...line.matchAll(UTILITY)].some((match) => unknownToken(match[0], tokens)),
+    );
+
+    expect(offenders).toEqual([]);
   });
 
   it('needs no dark: variant, because the tokens carry both schemes', () => {

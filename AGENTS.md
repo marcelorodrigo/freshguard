@@ -36,6 +36,8 @@ List the Android tree with `git ls-files mobile/android`: `app/build` holds thou
 | `make server` | Build one stripped, static `bin/freshguard` — after `make web`, because the SPA is embedded. |
 | `make test` | `go test ./...` and the web tests. |
 | `make check` | gofmt, vet, staticcheck, gocognit, vue-tsc, ESLint, the Vite build, then one Go/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
+| `make check-web` | The SPA half of that — `vue-tsc`, ESLint, Vitest — for a loop that touches only `web/`. |
+| `make token-parity BASE=<ref>` | Builds the SPA CSS at `BASE` (default `master`) and at the working tree, resolves every renamed palette utility through the token chain, and fails if a pair paints a different colour. How a colour-token sweep proves "nothing changed". |
 | `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
@@ -71,6 +73,8 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 - Vue 3.5 single-file components with `<script setup lang="ts">`. TypeScript is strict (`noUncheckedIndexedAccess`): no `any`, no `@ts-ignore`, no non-null `!` to silence a real null case.
 - pnpm only (`pnpm install`, `pnpm add`, `pnpm run …`); never npm or yarn. The lockfile `web/pnpm-lock.yaml` is committed, and `packageManager` pins the version. `make` targets run `pnpm install --frozen-lockfile` when `web/node_modules` is missing.
 - Tailwind 4 utilities in the markup. Components are hand-written SFCs in `web/src/components`; there is no component-library dependency (despite D13 mentioning reka-ui/shadcn-vue, `reka-ui` is not installed).
+- Colour is a token, never a palette utility: `bg-surface`, `text-ink-strong`, `border-line-strong`, `focus:border-accent-focus`, declared in `web/src/style.css`. `web/src/style.test.ts` fails on a raw palette name, a `dark:` variant, or a token the stylesheet does not declare.
+- Tailwind scans every file under `web/`, tests included, so a class name spelled out in a test reaches the bundle. `style.css` pins `@source not "./**/*.test.ts"`; a new fixture file needs the same treatment.
 - Every user-facing string goes through `vue-i18n` (`en` and `pt-BR`, `pt-BR` typed against the `en` schema). A missing key is a `vue-tsc` failure. The API answers rule tokens, never prose.
 - The API lives behind `web/src/api.ts`; screens call one function each and never `fetch` directly.
 - Tests: Vitest + Vue Test Utils, API module mocked with `vi.mock`. Assert rendered text with `[data-test="…"]` hooks, not CSS classes or snapshots. Colocated `*.test.ts` files are the only ones Vitest picks up.

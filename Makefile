@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check gotest web-test web-static cover fmt fmt-check vet staticcheck complexity workflows budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
+.PHONY: dev web server test check check-web gotest web-test web-static cover fmt fmt-check vet staticcheck complexity token-parity workflows budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -75,6 +75,21 @@ cover: web/node_modules
 
 web-static: web/node_modules
 	cd web && $(PNPM) run type-check && $(PNPM) run lint
+
+# The SPA half of `make check`, for a loop that only touches `web/`. `make check`
+# stays the gate: it also builds the bundle `make server` embeds and leaves the
+# coverage reports Sonar reads.
+check-web: web/node_modules
+	cd web && $(PNPM) run type-check && $(PNPM) run lint && $(PNPM) run test
+
+# A token sweep claims the screen looks identical, which no unit test can see.
+# This builds the SPA twice — at `BASE` and at the working tree — resolves every
+# renamed palette utility through the token chain on each side, and fails when a
+# pair paints a different colour. The comparison is `web/src/tokenParity.ts`,
+# tested beside it; the base build runs in a throwaway worktree, so neither the
+# working tree nor `internal/web/dist` is touched. `BASE` defaults to master.
+token-parity: web/node_modules
+	node web/scripts/token-parity.mjs --base $(or $(BASE),master)
 
 # Static checks first so they fail fast, then the SPA build, then the suites run
 # once, with coverage, because Sonar reads the reports this gate leaves behind.
