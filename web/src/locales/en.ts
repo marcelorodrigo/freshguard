@@ -244,6 +244,7 @@ export const en = {
   profile: {
     title: 'Profile',
     language: 'Language',
+    appearance: 'Appearance',
     currentPassword: 'Current password',
     passwordSection: 'Change password',
     passwordHelp: 'Leave both fields empty to keep your current password.',
@@ -264,6 +265,11 @@ export const en = {
   language: {
     en: 'English',
     ptBR: 'Português do Brasil',
+  },
+  theme: {
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
   },
   errors: {
     title: 'Server unreachable',

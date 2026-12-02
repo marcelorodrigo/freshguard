@@ -238,6 +238,7 @@ export const ptBR: MessageSchema = {
   profile: {
     title: 'Perfil',
     language: 'Idioma',
+    appearance: 'Aparência',
     currentPassword: 'Senha atual',
     passwordSection: 'Alterar senha',
     passwordHelp: 'Deixe os dois campos vazios para manter sua senha atual.',
@@ -258,6 +259,11 @@ export const ptBR: MessageSchema = {
   language: {
     en: 'English',
     ptBR: 'Português do Brasil',
+  },
+  theme: {
+    system: 'Sistema',
+    light: 'Claro',
+    dark: 'Escuro',
   },
   errors: {
     title: 'Servidor inacessível',

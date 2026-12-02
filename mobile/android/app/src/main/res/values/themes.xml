@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.FreshGuard" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- DayNight: the native screens follow the device, exactly as the SPA's
+         `system` preference does. The window paints its own background from the
+         theme so the frame before the first draw is not a white flash on a dark
+         device, which is the same promise the head script in `web/index.html`
+         makes for the web content. -->
+    <style name="Theme.FreshGuard" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">?android:attr/colorBackground</item>
+    </style>
 </resources>

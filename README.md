@@ -40,7 +40,7 @@ Nothing needs to be installed on the host: the image contains the binary and not
 | Locations | A tree you can edit; delete is refused while stock lives there. |
 | Quick Consume | Tiered search that consumes a batch in one step. |
 | Members | Administrators create accounts and set temporary passwords. |
-| Profile | Name, email, password, language. |
+| Profile | Name, email, password, language, theme. |
 
 ## Configuration
 
