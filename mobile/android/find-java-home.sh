@@ -18,8 +18,10 @@ usable() {
   home="$1"
   [ -n "$home" ] && [ -x "$home/bin/java" ] || return 1
 
-  version="$("$home/bin/java" -version 2>&1 | head -1 |
-    sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p')"
+  # Matched anywhere in the output, not on the first line: a launcher with
+  # JDK_JAVA_OPTIONS set prints a "Picked up" reminder before the version.
+  version="$("$home/bin/java" -version 2>&1 |
+    sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -1)"
   [ -n "$version" ] || return 1
 
   [ "$version" -ge "$MIN" ] && [ "$version" -le "$MAX" ]

@@ -28,6 +28,8 @@ fake_jdk() {
   mkdir -p "$home/bin"
   {
     echo '#!/bin/sh'
+    # A real launcher announces JDK_JAVA_OPTIONS before the version line.
+    echo '[ -n "${JDK_JAVA_OPTIONS:-}" ] && echo "NOTE: Picked up JDK_JAVA_OPTIONS: $JDK_JAVA_OPTIONS" >&2'
     echo "echo 'openjdk version \"$2\" 2026-01-01' >&2"
   } > "$home/bin/java"
   chmod +x "$home/bin/java"
@@ -60,6 +62,10 @@ expect "" "$fixtures/empty"
 # The explicit variables win, GRADLE_JAVA_HOME first.
 expect "$twentyone" "$fixtures" GRADLE_JAVA_HOME="$twentyone" JAVA_HOME="$nineteen"
 expect "$nineteen" "$fixtures" JAVA_HOME="$nineteen"
+
+# A JDK_JAVA_OPTIONS reminder comes first on a real launcher; the version line
+# after it is still read, so the explicit choice is not quietly thrown away.
+expect "$twentyone" "$fixtures" JAVA_HOME="$twentyone" JDK_JAVA_OPTIONS=-Xmx1g
 
 # No explicit choice: the first usable candidate in the search path.
 expect "$nineteen" "$fixtures"
