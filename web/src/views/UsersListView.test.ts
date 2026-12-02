@@ -235,7 +235,7 @@ describe('UsersListView', () => {
 
   it('reports the last-administrator rule with the ported copy', async () => {
     vi.mocked(deleteUser).mockRejectedValue(
-      new ApiError(409, 'last_admin', 'the last administrator cannot be deleted'),
+      new ApiError(409, '/problems/last-admin', 'Last Administrator'),
     );
     await mountView();
 

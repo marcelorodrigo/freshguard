@@ -25,7 +25,7 @@ import { isValidBarcode, prefillFields, type Prefill } from '../barcode';
 import BarcodeScanner from '../components/BarcodeScanner.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import TagInput from '../components/TagInput.vue';
-import { errorMessageKey, fieldErrorKey } from '../errorMessages';
+import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { formatDate, formatDateTime } from '../format';
 import { pushToast } from '../toast';
 
@@ -295,7 +295,7 @@ async function runLookup(raw: string): Promise<void> {
       return;
     }
 
-    if (error instanceof ApiError && error.code === 'invalid_barcode') {
+    if (isProblem(error, '/problems/invalid-barcode')) {
       notifyInvalidBarcode();
       return;
     }
@@ -360,7 +360,7 @@ async function submit(): Promise<void> {
     pushToast({ level: 'success', title: t('items.updated') });
   } catch (error) {
     if (error instanceof ApiError) {
-      for (const [field, rule] of Object.entries(error.fields)) {
+      for (const { field, rule } of error.violations) {
         if (field in errors) {
           errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
         }
@@ -511,7 +511,7 @@ async function saveBatch(): Promise<void> {
     }
   } catch (error) {
     if (error instanceof ApiError) {
-      for (const [field, rule] of Object.entries(error.fields)) {
+      for (const { field, rule } of error.violations) {
         if (field in batchErrors) {
           batchErrors[field as keyof typeof batchErrors] = t(fieldErrorKey(rule));
         }

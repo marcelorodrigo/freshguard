@@ -1,6 +1,6 @@
 ---
 title: HTTP API
-summary: "The v1 REST surface: conventions, auth, every route with its payload, and the error envelope."
+summary: "The v1 REST surface: conventions, auth, every route with its payload, and the RFC 9457 problems every failure returns."
 audience: developer
 section: Reference
 specs: []
@@ -16,7 +16,8 @@ JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shel
 
 - Requests and responses are `application/json; charset=utf-8`. Requests with a body must send `Content-Type: application/json`.
 - Success bodies are either a resource object or `{"data": [...], "meta": {...}}` for collections.
-- Errors are `{"error": {"code": "...", "message": "...", "fields": {...}}}`; `fields` is present only for `invalid_input` and holds **rule tokens**, not prose: `{"name": "required", "expires_at": "date"}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists` and `cycle`.
+- Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
+- Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
 - Collection queries: `?page=1&per_page=10` (max 100, default 10, matching the Filament table), `?sort=<field>&dir=asc|desc`, `?q=<term>`.
 - Collection responses: `{"data": [...], "meta": {"page": 1, "per_page": 10, "total": 42, "pages": 5}}`.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
@@ -30,11 +31,11 @@ JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shel
 | Session | `fg_session` cookie, `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS | 30-day sliding TTL. |
 | Bearer token | — | **Not built and not planned** (D20). Nothing consumes the API outside the SPA: the Android shell uses the WebView session and reads reminders over it, so a token would be a credential at rest protecting nothing. |
 
-Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. A request without it is `403 forbidden` / `bad_origin`.
+Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. A request without it is `403` `/problems/bad-origin`.
 
-`must_reset = 1` blocks everything except `GET /api/v1/me`, `PATCH /api/v1/me` and `DELETE /api/v1/session` with `403 must_reset`. Signing out stays reachable: a flagged account must not be trapped in the session it cannot use.
+`must_reset = 1` blocks everything except `GET /api/v1/me`, `PATCH /api/v1/me` and `DELETE /api/v1/session` with `403` `/problems/password-change-required`. Signing out stays reachable: a flagged account must not be trapped in the session it cannot use.
 
-Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket. Exceeding one is `429 rate_limited`.
+Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket. Exceeding one is `429` `/problems/rate-limited`.
 
 ## Routes
 
@@ -75,7 +76,7 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | POST | `/api/v1/users/{id}/password` | admin | Set a temporary password (`must_reset = 1`). |
 | GET | `/api/v1/barcode/{code}` | session | Open Food Facts lookup for form prefill. |
 
-Anything else under `/api/*` is `404 not_found` as JSON; anything else is the SPA.
+Anything else under `/api/*` is `404` `/problems/not-found`; anything else is the SPA.
 
 ## Resources
 
@@ -123,7 +124,7 @@ Never authenticated and never rate-limited. Reads only the user count. `setup_re
 
 ### `POST /api/v1/setup`
 
-Only while `users` is empty; otherwise `409 conflict`.
+Only while `users` is empty; otherwise `409` `/problems/conflict`.
 
 ```json
 {"name":"Marcelo","email":"m@example.com","password":"correct horse battery staple"}
@@ -137,7 +138,7 @@ Only while `users` is empty; otherwise `409 conflict`.
 {"email":"m@example.com","password":"…"}
 ```
 
-`200` `{"user": {…}}` + `Set-Cookie`. `401 unauthorized` for a wrong email or password (same body for both, no user enumeration). `403 must_reset` is not returned here — the user is logged in and the SPA shows the change-password screen.
+`200` `{"user": {…}}` + `Set-Cookie`. `401` `/problems/unauthorized` for a wrong email or password (same body for both, no user enumeration). `403` `/problems/password-change-required` is not returned here — the user is logged in and the SPA shows the change-password screen.
 
 ### `DELETE /api/v1/session`
 
@@ -151,11 +152,11 @@ Only while `users` is empty; otherwise `409 conflict`.
 {"name":"Marcelo","email":"m@example.com","current_password":"…","password":"…"}
 ```
 
-A missing `current_password` is `422 invalid_input` with `{"current_password":"required"}`; a wrong one is `{"current_password":"mismatch"}`. Email collisions are `422 invalid_input` with `{"email":"unique"}`.
+A missing `current_password` is `422` `/problems/invalid-input` with `violations: [{"field":"current_password","rule":"required"}]`; a wrong one is the same type with `mismatch`. Email collisions are `422` `/problems/invalid-input` with `[{"field":"email","rule":"unique"}]`.
 
 ### `GET|POST /api/v1/password-resets/{token}`
 
-`GET` → `200 {"email":"m@example.com"}` or `404 not_found` (unknown, used or expired). `POST {"password":"…"}` → `204`, marks the token used, clears `must_reset`, and deletes every other reset token and session of that user.
+`GET` → `200 {"email":"m@example.com"}` or `404` `/problems/not-found` (unknown, used or expired). `POST {"password":"…"}` → `204`, marks the token used, clears `must_reset`, and deletes every other reset token and session of that user.
 
 ### Items
 
@@ -201,11 +202,11 @@ A missing `current_password` is `422 invalid_input` with `{"current_password":"r
  "expires_at":"2026-02-01","quantity":2,"created_at":"…","updated_at":"…"}
 ```
 
-Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`. An unknown item is `404 not_found`. The item's computed total is bounded to the signed 64-bit range, so `quantity: max` rejects a write that would overflow `SUM`. The item's `quantity` and `earliest_expiration` are computed, so they change on the next read with no stored aggregate to drift.
+Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`. An unknown item is `404` `/problems/not-found`. The item's computed total is bounded to the signed 64-bit range, so `quantity: max` rejects a write that would overflow `SUM`. The item's `quantity` and `earliest_expiration` are computed, so they change on the next read with no stored aggregate to drift.
 
 `PATCH /api/v1/batches/{id}` accepts `location_id`, `expires_at`, `quantity` (≥ 1) and returns the batch. A batch never exists with quantity zero: `quantity: 0` is `422` with `{"quantity":"min"}` and the schema refuses a zero row.
 
-`DELETE /api/v1/batches/{id}` → `204`; an unknown id is `404 not_found`.
+`DELETE /api/v1/batches/{id}` → `204`; an unknown id is `404` `/problems/not-found`.
 
 `GET /api/v1/locations` returns the paginated collection the batch form's location select reads: `id`, `name`, `description`, `expiration_notify_days`, `parent` (`null` for a root location), `batch_count`, `created_at`, `updated_at`. `q` matches name, description and parent name; `sort` ∈ `name`, `created_at`, `updated_at`.
 
@@ -215,7 +216,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 {"item":{"id":"0190…","name":"Whole milk"},"batch":{"id":"0190…","quantity":1},"deleted":false}
 ```
 
-`batch` is `null` and `deleted` is `true` when the last unit was consumed. `409 batch_unavailable` when the batch is gone or its quantity reached zero between the read and the write (the old "Item no longer available" toast).
+`batch` is `null` and `deleted` is `true` when the last unit was consumed. `409` `/problems/batch-unavailable` when the batch is gone or its quantity reached zero between the read and the write (the old "Item no longer available" toast).
 
 ### Locations
 
@@ -231,7 +232,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 
 `PATCH /api/v1/locations/{id}` accepts the same fields. An omitted field is left alone; `"parent_id": null` makes the location a root location.
 
-`DELETE /api/v1/locations/{id}` → `204`; `409 location_has_batches` when any batch points at it. Children become root locations.
+`DELETE /api/v1/locations/{id}` → `204`; `409` `/problems/location-has-batches` when any batch points at it, with `instance` naming the location. Children become root locations.
 
 `POST /api/v1/locations/bulk-delete`
 
@@ -239,7 +240,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 {"ids":["0190…","0191…"]}
 ```
 
-Atomic, matching the old bulk action: if **any** selected location holds batches, none is deleted and the whole request is `409 location_has_batches` with `{"error":{"code":"location_has_batches","message":"…","fields":{"ids":"0190…"}}}`. Several offenders are comma-separated in `fields.ids`. Otherwise `200 {"deleted": 3}`; missing and duplicate ids are ignored, so `deleted` counts rows that existed.
+Atomic, matching the old bulk action: if **any** selected location holds batches, none is deleted and the whole request is `409` `/problems/location-has-batches` with `instance` set to the request path and `detail` naming the offending locations (`still holds batches: 0190…, 0191…`). Otherwise `200 {"deleted": 3}`; missing and duplicate ids are ignored, so `deleted` counts rows that existed.
 
 ### Tags
 
@@ -293,9 +294,9 @@ The window is per location, so the same date can appear for a location that noti
 
 `201`. The password is validated like setup. `is_admin` may only be set by an admin (which is the only caller).
 
-`PATCH /api/v1/users/{id}` accepts `name`, `email`, `is_admin`, `password`. Rules ported from `UserPolicy`: an admin cannot demote themselves (`409 cannot_demote_self`, the old toggle was disabled on self), email stays unique, changing `is_admin` requires admin. A password set on another account is temporary: `must_reset = 1` and their sessions are revoked. A password set on your own account is an ordinary change and keeps you signed in.
+`PATCH /api/v1/users/{id}` accepts `name`, `email`, `is_admin`, `password`. Rules ported from `UserPolicy`: an admin cannot demote themselves (`409` `/problems/cannot-demote-self`, the old toggle was disabled on self), email stays unique, changing `is_admin` requires admin. A password set on another account is temporary: `must_reset = 1` and their sessions are revoked. A password set on your own account is an ordinary change and keeps you signed in.
 
-`DELETE /api/v1/users/{id}` → `204`; `409 cannot_delete_self`; `409 last_admin` when the target is the only admin. The last-admin check comes first, so a sole administrator deleting themselves sees `last_admin`.
+`DELETE /api/v1/users/{id}` → `204`; `409` `/problems/cannot-delete-self`; `409` `/problems/last-admin` when the target is the only admin. The last-admin check comes first, so a sole administrator deleting themselves sees `last-admin`.
 
 `POST /api/v1/users/{id}/password`
 
@@ -313,33 +314,40 @@ The window is per location, so the same date can appear for a location that noti
 | --- | --- |
 | Found | `200 {"status":"success","name":"Whole milk","description":"…","tags":["dairy"]}` |
 | Valid, unknown | `200 {"status":"not_found"}` |
-| Not 8–14 digits | `422 {"error":{"code":"invalid_barcode","message":"…"}}` |
-| OFF unreachable or 5xx | `502 {"error":{"code":"upstream_unavailable","message":"…"}}` |
+| Not 8–14 digits | `422` `/problems/invalid-barcode`, `detail` says 8 to 14 digits |
+| OFF unreachable or 5xx | `502` `/problems/upstream-unavailable` |
 
-The SPA maps `error.code` to a toast through the `errors` block in `web/src/locales/en.ts`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour; the upstream gets at most three attempts on connection or server errors, with a 5 s budget per attempt.
+The SPA maps a problem's `type` to a sentence in `web/src/errorMessages.ts`, whose text lives in the `errors` block of `web/src/locales/en.ts` and `pt-BR.ts`. `name`/`description`/`tags` are the same three fields the old form pre-filled, from `product_name`, `generic_name` and `categories_hierarchy` (with the `en:` prefix stripped); missing fields are omitted so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour; the upstream gets at most three attempts on connection or server errors, with a 5 s budget per attempt.
 
-## Error codes
+## Problems
 
-| Status | Code | When |
-| --- | --- | --- |
-| 401 | `unauthorized` | No session, expired session, wrong credentials. |
-| 403 | `forbidden` | Admin-only route, non-admin caller. |
-| 403 | `bad_origin` | Cookie-authenticated non-GET without a matching `Origin`. |
-| 403 | `must_reset` | Password change required. |
-| 404 | `not_found` | Unknown id or route, including a known API path with the wrong method (the API catch-all answers JSON). |
-| 409 | `conflict` | Setup already complete. |
-| 409 | `location_has_batches` | Delete blocked; `fields.ids` names the offenders. |
-| 409 | `batch_unavailable` | Consume lost the race. |
-| 409 | `last_admin` | Deleting the only admin. |
-| 409 | `cannot_delete_self` | Self-delete attempt. |
-| 409 | `cannot_demote_self` | An admin removing their own administrator rights. |
-| 422 | `invalid_input` | Validation; `fields` holds rule tokens. |
-| 422 | `invalid_barcode` | Barcode is not 8–14 digits. |
-| 429 | `rate_limited` | A bucket is empty. |
-| 502 | `upstream_unavailable` | Open Food Facts failed after retries. |
-| 500 | `internal` | Anything unexpected; logged with a request id, never detailed to the client. |
+Every failure is `application/problem+json`, carrying `type`, `title` and `status`. `title` is fixed per type and never localized; the SPA owns the sentence. `detail` appears only where it says something the type cannot, and `instance` names the request target for the conflicts about one resource.
 
-`500` bodies never include the wrapped error; the message is a fixed string and the request id is returned in `X-Request-Id` for log lookup.
+| Status | `type` | When | Extra members |
+| --- | --- | --- | --- |
+| 401 | `/problems/unauthorized` | No session, expired session, wrong credentials. | |
+| 403 | `/problems/forbidden` | Admin-only route, non-admin caller. | |
+| 403 | `/problems/bad-origin` | Cookie-authenticated non-GET without a matching `Origin`. | |
+| 403 | `/problems/password-change-required` | `must_reset`. | |
+| 404 | `/problems/not-found` | Unknown id or route, including a known API path with the wrong method (the API catch-all answers a problem). | |
+| 409 | `/problems/conflict` | Setup already complete. | |
+| 409 | `/problems/location-has-batches` | Delete blocked. | `instance`, `detail` naming the offenders. |
+| 409 | `/problems/batch-unavailable` | Consume lost the race. | `instance` |
+| 409 | `/problems/last-admin` | Deleting the only admin. | `instance` |
+| 409 | `/problems/cannot-delete-self` | Self-delete attempt. | `instance` |
+| 409 | `/problems/cannot-demote-self` | An admin removing their own administrator rights. | `instance` |
+| 422 | `/problems/invalid-input` | Validation. | `violations`; `detail` when the body was not JSON |
+| 422 | `/problems/invalid-barcode` | Barcode is not 8–14 digits. | `detail` |
+| 429 | `/problems/rate-limited` | A bucket is empty. | |
+| 502 | `/problems/upstream-unavailable` | Open Food Facts failed after retries. | |
+| 500 | `/problems/internal` | Anything unexpected. | fixed `title`, nothing else |
+
+```json
+{"type":"/problems/invalid-input","title":"Invalid Input","status":422,
+ "violations":[{"field":"expires_at","rule":"date"}]}
+```
+
+`500` bodies never include the wrapped error: the title is a fixed string and the failure is logged server-side with the operation that raised it.
 
 ## Beyond v1
 

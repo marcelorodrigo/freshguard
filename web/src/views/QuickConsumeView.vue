@@ -4,14 +4,13 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import {
-  ApiError,
   consumeBatch,
   searchItems,
   type SearchBatch,
   type SearchResult,
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
-import { errorMessageKey } from '../errorMessages';
+import { errorMessageKey, isProblem } from '../errorMessages';
 import { expiryStatus, formatDateSlashed, type ExpiryStatus } from '../format';
 import { pushToast } from '../toast';
 
@@ -145,7 +144,7 @@ async function confirmConsume(): Promise<void> {
       body: t('quickConsume.consumedBody', { item: pending.itemName }),
     });
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'batch_unavailable') {
+    if (isProblem(error, '/problems/batch-unavailable')) {
       pushToast({
         level: 'warning',
         title: t('quickConsume.unavailableTitle'),

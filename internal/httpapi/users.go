@@ -62,7 +62,7 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, _ auth.User)
 		IsAdmin:  req.IsAdmin,
 	})
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "create user", err)
@@ -92,7 +92,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor auth.U
 		Password: req.Password,
 	})
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "update user", err)
@@ -104,7 +104,7 @@ func (s *server) updateUser(w http.ResponseWriter, r *http.Request, actor auth.U
 
 func (s *server) deleteUser(w http.ResponseWriter, r *http.Request, actor auth.User) {
 	if err := s.auth.DeleteUser(r.Context(), actor.ID, r.PathValue("id")); err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "delete user", err)
@@ -130,7 +130,7 @@ func (s *server) setUserPassword(w http.ResponseWriter, r *http.Request, _ auth.
 	}
 
 	if err := s.auth.SetTemporaryPassword(r.Context(), r.PathValue("id"), req.Password, keepSession); err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "set temporary password", err)

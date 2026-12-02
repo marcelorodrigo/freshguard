@@ -60,7 +60,7 @@ async function submit(): Promise<void> {
     await router.replace('/items');
   } catch (error) {
     if (error instanceof ApiError) {
-      for (const [field, rule] of Object.entries(error.fields)) {
+      for (const { field, rule } of error.violations) {
         if (field in errors) {
           errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
         }

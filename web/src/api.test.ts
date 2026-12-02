@@ -32,12 +32,17 @@ import {
   updateLocation,
   updateUser,
   type ExpiredBatch,
+  UNTYPED_PROBLEM,
 } from './api';
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(
+  body: unknown,
+  status = 200,
+  contentType = 'application/json; charset=utf-8',
+): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: { 'Content-Type': contentType },
   });
 }
 
@@ -80,11 +85,15 @@ describe('getHealth', () => {
     );
   });
 
-  it('turns the error envelope into an ApiError', async () => {
+  it('turns a problem body into an ApiError', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        jsonResponse({ error: { code: 'not_found', message: 'no such endpoint' } }, 404),
+        jsonResponse(
+          { type: '/problems/not-found', title: 'Not Found', status: 404 },
+          404,
+          'application/problem+json',
+        ),
       ),
     );
 
@@ -93,12 +102,12 @@ describe('getHealth', () => {
     await expect(failure).rejects.toBeInstanceOf(ApiError);
     await expect(failure).rejects.toMatchObject({
       status: 404,
-      code: 'not_found',
-      message: 'no such endpoint',
+      type: '/problems/not-found',
+      message: 'Not Found',
     });
   });
 
-  it('falls back to the status when the body is not the envelope', async () => {
+  it('falls back to about:blank when the body is not a problem', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(new Response('gateway down', { status: 502 })),
@@ -106,7 +115,7 @@ describe('getHealth', () => {
 
     await expect(getHealth()).rejects.toMatchObject({
       status: 502,
-      code: 'unexpected',
+      type: UNTYPED_PROBLEM,
     });
   });
 });
@@ -140,21 +149,21 @@ describe('auth requests', () => {
       vi.fn().mockResolvedValue(
         jsonResponse(
           {
-            error: {
-              code: 'invalid_input',
-              message: 'invalid input',
-              fields: { email: 'required' },
-            },
+            type: '/problems/invalid-input',
+            title: 'Invalid Input',
+            status: 422,
+            violations: [{ field: 'email', rule: 'required' }],
           },
           422,
+          'application/problem+json',
         ),
       ),
     );
 
     await expect(login({ email: '', password: '' })).rejects.toMatchObject({
       status: 422,
-      code: 'invalid_input',
-      fields: { email: 'required' },
+      type: '/problems/invalid-input',
+      violations: [{ field: 'email', rule: 'required' }],
     });
   });
 
@@ -708,13 +717,17 @@ describe('people requests', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        jsonResponse({ error: { code: 'not_found', message: 'no such resource' } }, 404),
+        jsonResponse(
+          { type: '/problems/not-found', title: 'Not Found', status: 404 },
+          404,
+          'application/problem+json',
+        ),
       ),
     );
 
     await expect(getPasswordReset('used')).rejects.toMatchObject({
       status: 404,
-      code: 'not_found',
+      type: '/problems/not-found',
     });
   });
 });

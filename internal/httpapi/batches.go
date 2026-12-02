@@ -47,7 +47,7 @@ func (s *server) createBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 		Quantity:   req.Quantity,
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "create batch", err)
@@ -69,7 +69,7 @@ func (s *server) updateBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 		Quantity:   req.Quantity,
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "update batch", err)
@@ -81,7 +81,7 @@ func (s *server) updateBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 
 func (s *server) deleteBatch(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	if err := s.inventory.DeleteBatch(r.Context(), r.PathValue("id")); err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "delete batch", err)
@@ -94,7 +94,7 @@ func (s *server) deleteBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 func (s *server) consumeBatch(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	result, err := s.inventory.ConsumeBatch(r.Context(), r.PathValue("id"))
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "consume batch", err)

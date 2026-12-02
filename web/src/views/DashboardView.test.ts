@@ -135,7 +135,7 @@ describe('DashboardView', () => {
 
   it('reports a failure and retries', async () => {
     vi.mocked(getRecentlyExpired).mockRejectedValueOnce(
-      new ApiError(500, 'internal', 'internal error'),
+      new ApiError(500, '/problems/internal', 'Internal Server Error'),
     );
     await mountView();
 

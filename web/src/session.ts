@@ -1,7 +1,6 @@
 import { reactive } from 'vue';
 
 import {
-  ApiError,
   getHealth,
   getMe,
   login as apiLogin,
@@ -11,6 +10,7 @@ import {
   type SetupInput,
   type User,
 } from './api';
+import { isProblem } from './errorMessages';
 
 interface SessionState {
   user: User | null;
@@ -66,7 +66,7 @@ async function load(): Promise<void> {
   try {
     session.user = await getMe();
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'unauthorized') {
+    if (isProblem(error, '/problems/unauthorized')) {
       session.user = null;
       return;
     }

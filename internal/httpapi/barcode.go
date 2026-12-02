@@ -18,7 +18,7 @@ type barcodeResponse struct {
 // of the body so the form never overwrites something with an empty string.
 func (s *server) barcodeLookup(w http.ResponseWriter, r *http.Request, user auth.User) {
 	if !s.barcodeLimiter.allow(user.ID, s.now()) {
-		writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many barcode lookups")
+		writeProblem(w, problemRateLimited)
 		return
 	}
 
@@ -35,8 +35,8 @@ func (s *server) barcodeLookup(w http.ResponseWriter, r *http.Request, user auth
 	case barcode.StatusNotFound:
 		writeJSON(w, http.StatusOK, barcodeResponse{Status: string(barcode.StatusNotFound)})
 	case barcode.StatusInvalid:
-		writeError(w, http.StatusUnprocessableEntity, CodeInvalidBarcode, "barcode must be 8 to 14 digits")
+		newProblem(problemInvalidBarcode).because("a barcode must be 8 to 14 digits").write(w)
 	default:
-		writeError(w, http.StatusBadGateway, CodeUpstreamUnavailable, "product database unavailable")
+		writeProblem(w, problemUpstreamUnavailable)
 	}
 }

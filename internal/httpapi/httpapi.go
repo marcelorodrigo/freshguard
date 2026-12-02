@@ -1,7 +1,8 @@
 // Package httpapi wires HTTP routes to the rest of the application.
 //
 // Handlers own validation and response shapes; the packages under them own
-// SQL and rules. Every error leaves as the envelope described in docs/api.md.
+// SQL and rules. Every failure leaves as an RFC 9457 problem object, described
+// in docs/api.md and pinned in docs/adr/0001.
 package httpapi
 
 import (
@@ -16,36 +17,6 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/barcode"
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 	"github.com/marcelorodrigo/freshguard/internal/web"
-)
-
-// Envelope codes from docs/api.md.
-const (
-	CodeNotFound     = "not_found"
-	CodeInvalidInput = "invalid_input"
-	CodeUnauthorized = "unauthorized"
-	CodeForbidden    = "forbidden"
-	CodeBadOrigin    = "bad_origin"
-	CodeMustReset    = "must_reset"
-	CodeConflict     = "conflict"
-	CodeRateLimited  = "rate_limited"
-	CodeInternal     = "internal"
-
-	// CodeLocationHasBatches blocks a location delete that still holds stock.
-	CodeLocationHasBatches = "location_has_batches"
-	// CodeBatchUnavailable is a consume that raced a delete or another consume.
-	CodeBatchUnavailable = "batch_unavailable"
-
-	// CodeCannotDeleteSelf blocks a self-delete.
-	CodeCannotDeleteSelf = "cannot_delete_self"
-	// CodeLastAdmin blocks deleting the only administrator.
-	CodeLastAdmin = "last_admin"
-	// CodeCannotDemoteSelf blocks an administrator taking their own rights away.
-	CodeCannotDemoteSelf = "cannot_demote_self"
-
-	// CodeInvalidBarcode is a barcode that is not 8 to 14 digits.
-	CodeInvalidBarcode = "invalid_barcode"
-	// CodeUpstreamUnavailable is an Open Food Facts failure after retries.
-	CodeUpstreamUnavailable = "upstream_unavailable"
 )
 
 // Options configures the root handler.
@@ -196,27 +167,14 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) notFound(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusNotFound, CodeNotFound, "no such endpoint")
-}
-
-type errorBody struct {
-	Code    string            `json:"code"`
-	Message string            `json:"message"`
-	Fields  map[string]string `json:"fields,omitempty"`
-}
-
-type errorResponse struct {
-	Error errorBody `json:"error"`
-}
-
-func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, errorResponse{Error: errorBody{Code: code, Message: message}})
+	writeProblem(w, problemNotFound)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	body, err := json.Marshal(payload)
 	if err != nil {
-		http.Error(w, `{"error":{"code":"internal","message":"encoding failed"}}`, http.StatusInternalServerError)
+		// A payload that cannot be encoded is a bug here, not a client error.
+		writeProblem(w, problemInternal)
 		return
 	}
 
@@ -231,7 +189,7 @@ func (s *server) rateLimitAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/v1/health" {
 			if !s.apiLimiter.allow(clientIP(r), s.now()) {
-				writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many requests")
+				writeProblem(w, problemRateLimited)
 				return
 			}
 		}

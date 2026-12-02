@@ -79,7 +79,7 @@ describe('PasswordResetView', () => {
 
   it('shows the invalid state for an expired or used link', async () => {
     vi.mocked(getPasswordReset).mockRejectedValue(
-      new ApiError(404, 'not_found', 'no such resource'),
+      new ApiError(404, '/problems/not-found', 'Not Found'),
     );
     await mountView('used-token');
 
@@ -89,7 +89,7 @@ describe('PasswordResetView', () => {
 
   it('shows the invalid state when the link was consumed elsewhere', async () => {
     vi.mocked(completePasswordReset).mockRejectedValue(
-      new ApiError(404, 'not_found', 'no such resource'),
+      new ApiError(404, '/problems/not-found', 'Not Found'),
     );
     await mountView();
 

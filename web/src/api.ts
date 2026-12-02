@@ -196,32 +196,47 @@ interface SessionResponse {
   user: User;
 }
 
-/** A failed request, carrying the server's error code for the UI to localize. */
+/** One field failure: the server's rule token, never prose (D18). */
+export interface Violation {
+  field: string;
+  rule: string;
+}
+
+/**
+ * The `type` of a failure whose body was not a problem object: RFC 9457 assumes
+ * `about:blank` when a body names no type, and nothing localizes it.
+ */
+export const UNTYPED_PROBLEM = 'about:blank';
+
+/**
+ * A failed request, carrying the RFC 9457 problem the server answered. `type`
+ * is the key the UI localizes and `violations` the rule tokens it writes under
+ * the fields they name; there is no second code member.
+ */
 export class ApiError extends Error {
   readonly status: number;
-  readonly code: string;
-  readonly fields: Record<string, string>;
+  readonly type: string;
+  readonly violations: Violation[];
 
   constructor(
     status: number,
-    code: string,
-    message: string,
-    fields: Record<string, string> = {},
+    type: string,
+    title: string,
+    violations: Violation[] = [],
   ) {
-    super(message);
+    super(title);
     this.name = 'ApiError';
     this.status = status;
-    this.code = code;
-    this.fields = fields;
+    this.type = type;
+    this.violations = violations;
   }
 }
 
-interface ErrorEnvelope {
-  error?: {
-    code?: string;
-    message?: string;
-    fields?: Record<string, string>;
-  };
+/** The members of an `application/problem+json` body this app reads. */
+interface ProblemBody {
+  type?: string;
+  title?: string;
+  violations?: Violation[];
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -243,20 +258,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  let code = 'unexpected';
-  let message = `request failed with ${response.status}`;
-  let fields: Record<string, string> = {};
+  let type = UNTYPED_PROBLEM;
+  let title = `request failed with ${response.status}`;
+  let violations: Violation[] = [];
 
   try {
-    const body = (await response.json()) as ErrorEnvelope;
-    code = body.error?.code ?? code;
-    message = body.error?.message ?? message;
-    fields = body.error?.fields ?? fields;
+    const body = (await response.json()) as ProblemBody;
+    type = body.type ?? type;
+    title = body.title ?? title;
+    violations = body.violations ?? violations;
   } catch {
-    // Not the JSON envelope; the status-based message stands.
+    // Not a problem body; the status-based title stands.
   }
 
-  return new ApiError(response.status, code, message, fields);
+  return new ApiError(response.status, type, title, violations);
 }
 
 function jsonInit(method: string, body: unknown): RequestInit {
