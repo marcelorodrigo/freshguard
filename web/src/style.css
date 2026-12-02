@@ -1,6 +1,205 @@
 @import "tailwindcss";
 
 /*
+  The semantic colour layer.
+
+  Screens never name a palette colour: they name what the colour is for
+  (`bg-surface`, `text-ink-strong`, `border-line-strong`). Each theme variable
+  is declared `inline`, so its value is substituted where the utility is
+  *used* rather than where the token is defined — that indirection is what lets
+  the `.dark` branch below repaint every utility without a `dark:` variant on
+  any element.
+
+  Both branches are declared here; the dark branch stays unreachable until a
+  `.dark` class lands on the root element. Values are references into
+  Tailwind's own palette, so a palette refresh moves them too.
+
+  Two conventions the names assume. `surface` is the page and its controls;
+  `surface-raised` is anything that floats above them — cards, tables,
+  popovers, dialogs — so a surface nested in another has somewhere to go once
+  the branches differ. And a token pair is allowed to collapse in one scheme:
+  both surface tokens are white here, and `line-muted` equals `line` in the
+  dark branch; keeping the pair named is what lets the two branches part.
+*/
+@variant dark (&:where(.dark, .dark *));
+
+/* `style.test.ts` spells forbidden utilities out as fixtures — `bg-red-500` is a
+   pattern it must reject, not a screen. Keep the scan off the tests so the
+   bundle carries only what the app paints with. */
+@source not "./**/*.test.ts";
+
+@theme inline {
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-surface-inverse-hover: var(--surface-inverse-hover);
+
+  --color-ink: var(--ink);
+  --color-ink-strong: var(--ink-strong);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-faint: var(--ink-faint);
+
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-muted: var(--line-muted);
+
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-accent-line: var(--accent-line);
+  --color-accent-focus: var(--accent-focus);
+  --color-accent-surface: var(--accent-surface);
+  --color-accent-surface-strong: var(--accent-surface-strong);
+  --color-accent-muted: var(--accent-muted);
+  --color-accent-line-soft: var(--accent-line-soft);
+  --color-accent-ink-strong: var(--accent-ink-strong);
+  --color-accent-highlight: var(--accent-highlight);
+
+  --color-danger: var(--danger);
+  --color-danger-strong: var(--danger-strong);
+  --color-on-danger: var(--on-danger);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-line: var(--danger-line);
+  --color-danger-surface: var(--danger-surface);
+  --color-danger-surface-strong: var(--danger-surface-strong);
+  --color-danger-ink-strong: var(--danger-ink-strong);
+  --color-danger-line-strong: var(--danger-line-strong);
+
+  --color-warn-surface: var(--warn-surface);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-ink-strong: var(--warn-ink-strong);
+  --color-warn-muted: var(--warn-muted);
+  --color-warn-line: var(--warn-line);
+  --color-warn-ink-soft: var(--warn-ink-soft);
+
+  --color-info-surface: var(--info-surface);
+  --color-info-ink: var(--info-ink);
+  --color-info-line: var(--info-line);
+
+  --color-overlay: var(--overlay);
+}
+
+/* `color-scheme` is declared per branch so native controls, scrollbars and the
+   canvas behind the page follow the same scheme as the tokens. */
+:root {
+  --surface: var(--color-white);
+  --surface-raised: var(--color-white);
+  --surface-sunken: var(--color-slate-50);
+  --surface-muted: var(--color-slate-100);
+  --surface-inverse: var(--color-slate-900);
+  --surface-inverse-hover: var(--color-slate-800);
+
+  --ink: var(--color-slate-900);
+  --ink-strong: var(--color-slate-700);
+  --ink-muted: var(--color-slate-600);
+  --ink-subtle: var(--color-slate-500);
+  --ink-faint: var(--color-slate-400);
+
+  --line: var(--color-slate-200);
+  --line-strong: var(--color-slate-300);
+  --line-muted: var(--color-slate-100);
+
+  --accent: var(--color-emerald-700);
+  --accent-strong: var(--color-emerald-800);
+  --accent-ink: var(--color-emerald-800);
+  --on-accent: var(--color-white);
+  --accent-line: var(--color-emerald-300);
+  --accent-focus: var(--color-emerald-500);
+  --accent-surface: var(--color-emerald-50);
+  --accent-surface-strong: var(--color-emerald-100);
+  --accent-muted: var(--color-emerald-600);
+  --accent-line-soft: var(--color-emerald-200);
+  --accent-ink-strong: var(--color-emerald-900);
+  --accent-highlight: var(--color-emerald-400);
+
+  --danger: var(--color-red-600);
+  --danger-strong: var(--color-red-700);
+  --on-danger: var(--color-white);
+  --danger-ink: var(--color-red-700);
+  --danger-line: var(--color-red-200);
+  --danger-surface: var(--color-red-50);
+  --danger-surface-strong: var(--color-red-100);
+  --danger-ink-strong: var(--color-red-900);
+  --danger-line-strong: var(--color-red-300);
+
+  --warn-surface: var(--color-amber-50);
+  --warn-ink: var(--color-amber-900);
+  --warn-ink-strong: var(--color-amber-800);
+  --warn-muted: var(--color-amber-700);
+  --warn-line: var(--color-amber-200);
+  --warn-ink-soft: var(--color-amber-500);
+
+  --info-surface: var(--color-sky-50);
+  --info-ink: var(--color-sky-900);
+  --info-line: var(--color-sky-200);
+
+  --overlay: color-mix(in oklab, var(--color-slate-900) 40%, transparent);
+
+  color-scheme: light;
+}
+
+.dark {
+  --surface: var(--color-slate-900);
+  --surface-raised: var(--color-slate-800);
+  --surface-sunken: var(--color-slate-950);
+  --surface-muted: var(--color-slate-800);
+  --surface-inverse: var(--color-slate-100);
+  --surface-inverse-hover: var(--color-slate-200);
+
+  --ink: var(--color-slate-100);
+  --ink-strong: var(--color-slate-300);
+  --ink-muted: var(--color-slate-300);
+  --ink-subtle: var(--color-slate-400);
+  --ink-faint: var(--color-slate-500);
+
+  --line: var(--color-slate-800);
+  --line-strong: var(--color-slate-700);
+  --line-muted: var(--color-slate-800);
+
+  --accent: var(--color-emerald-500);
+  --accent-strong: var(--color-emerald-400);
+  --accent-ink: var(--color-emerald-300);
+  --on-accent: var(--color-slate-950);
+  --accent-line: var(--color-emerald-700);
+  --accent-focus: var(--color-emerald-400);
+  --accent-surface: var(--color-emerald-950);
+  --accent-surface-strong: var(--color-emerald-800);
+  --accent-muted: var(--color-emerald-400);
+  --accent-line-soft: var(--color-emerald-800);
+  --accent-ink-strong: var(--color-emerald-200);
+  --accent-highlight: var(--color-emerald-300);
+
+  --danger: var(--color-red-500);
+  --danger-strong: var(--color-red-400);
+  --on-danger: var(--color-slate-950);
+  --danger-ink: var(--color-red-300);
+  --danger-line: var(--color-red-900);
+  --danger-surface: var(--color-red-950);
+  --danger-surface-strong: var(--color-red-900);
+  --danger-ink-strong: var(--color-red-200);
+  --danger-line-strong: var(--color-red-800);
+
+  --warn-surface: var(--color-amber-950);
+  --warn-ink: var(--color-amber-200);
+  --warn-ink-strong: var(--color-amber-300);
+  --warn-muted: var(--color-amber-400);
+  --warn-line: var(--color-amber-800);
+  --warn-ink-soft: var(--color-amber-400);
+
+  --info-surface: var(--color-sky-950);
+  --info-ink: var(--color-sky-300);
+  --info-line: var(--color-sky-800);
+
+  --overlay: color-mix(in oklab, var(--color-black) 70%, transparent);
+
+  color-scheme: dark;
+}
+
+/*
   Preflight resets `margin` on every element, which also erases the user-agent
   `dialog { margin: auto }` that centers a modal dialog in its top layer. Pinned
   here, on the element, so no caller and no future ad-hoc <dialog> can regress

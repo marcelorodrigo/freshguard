@@ -43,7 +43,7 @@ async function openItem(itemID: string): Promise<void> {
 
     <p
       v-if="loading"
-      class="mt-4 text-sm text-slate-500"
+      class="mt-4 text-sm text-ink-subtle"
       data-test="dashboard-loading"
     >
       {{ t('common.loading') }}
@@ -51,14 +51,14 @@ async function openItem(itemID: string): Promise<void> {
 
     <div
       v-if="failure"
-      class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
       data-test="dashboard-error"
     >
       <span>{{ failure }}</span>
       <button
         type="button"
-        class="rounded border border-red-300 px-2 py-1 font-medium hover:bg-red-100"
+        class="rounded border border-danger-line-strong px-2 py-1 font-medium hover:bg-danger-surface-strong"
         data-test="dashboard-retry"
         @click="load"
       >
@@ -68,11 +68,11 @@ async function openItem(itemID: string): Promise<void> {
 
     <div
       v-if="!loading && !failure && batches.length === 0"
-      class="mt-4 rounded-xl border border-slate-200 bg-white px-6 py-12 text-center"
+      class="mt-4 rounded-xl border border-line bg-surface px-6 py-12 text-center"
       data-test="dashboard-empty"
     >
       <svg
-        class="mx-auto size-10 text-emerald-600"
+        class="mx-auto size-10 text-accent-muted"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -92,32 +92,32 @@ async function openItem(itemID: string): Promise<void> {
 
     <div
       v-if="!loading && batches.length > 0"
-      class="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white"
+      class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
     >
-      <table class="min-w-full divide-y divide-slate-200 text-sm">
-        <thead class="bg-slate-50">
+      <table class="min-w-full divide-y divide-line text-sm">
+        <thead class="bg-surface-sunken">
           <tr>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               {{ t('dashboard.item') }}
             </th>
-            <th class="hidden px-3 py-3 text-left font-semibold text-slate-600 lg:table-cell">
+            <th class="hidden px-3 py-3 text-left font-semibold text-ink-muted lg:table-cell">
               {{ t('common.location') }}
             </th>
-            <th class="hidden px-3 py-3 text-left font-semibold text-slate-600 sm:table-cell">
+            <th class="hidden px-3 py-3 text-left font-semibold text-ink-muted sm:table-cell">
               {{ t('common.quantity') }}
             </th>
-            <th class="hidden px-3 py-3 text-left font-semibold text-slate-600 md:table-cell">
+            <th class="hidden px-3 py-3 text-left font-semibold text-ink-muted md:table-cell">
               {{ t('items.expirationDate') }}
             </th>
           </tr>
         </thead>
 
-        <tbody class="divide-y divide-slate-100">
+        <tbody class="divide-y divide-line-muted">
           <tr
             v-for="batch in batches"
             :key="batch.id"
             :data-item-id="batch.item.id"
-            class="cursor-pointer hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+            class="cursor-pointer hover:bg-surface-sunken focus:bg-surface-sunken focus:outline-none"
             tabindex="0"
             data-test="dashboard-row"
             @click="openItem(batch.item.id)"
@@ -125,13 +125,13 @@ async function openItem(itemID: string): Promise<void> {
             @keydown.space.prevent="openItem(batch.item.id)"
           >
             <td
-              class="px-3 py-3 font-medium text-slate-900"
+              class="px-3 py-3 font-medium text-ink"
               data-test="dashboard-item"
             >
               <!-- A real link for assistive technology; the row stays the tab stop. -->
               <RouterLink
                 :to="{ name: 'item-edit', params: { id: batch.item.id } }"
-                class="text-emerald-700 hover:underline"
+                class="text-accent hover:underline"
                 tabindex="-1"
                 @click.stop
               >
@@ -139,19 +139,19 @@ async function openItem(itemID: string): Promise<void> {
               </RouterLink>
             </td>
             <td
-              class="hidden px-3 py-3 text-slate-600 lg:table-cell"
+              class="hidden px-3 py-3 text-ink-muted lg:table-cell"
               data-test="dashboard-location"
             >
               {{ batch.location.name }}
             </td>
             <td
-              class="hidden px-3 py-3 text-slate-600 sm:table-cell"
+              class="hidden px-3 py-3 text-ink-muted sm:table-cell"
               data-test="dashboard-quantity"
             >
               {{ batch.quantity }}
             </td>
             <td
-              class="hidden px-3 py-3 text-slate-600 md:table-cell"
+              class="hidden px-3 py-3 text-ink-muted md:table-cell"
               data-test="dashboard-expires"
             >
               {{ formatDate(batch.expires_at) }}

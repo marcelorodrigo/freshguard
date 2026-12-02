@@ -27,7 +27,7 @@ const emit = defineEmits<{
       <h2 class="text-lg font-semibold">
         {{ title }}
       </h2>
-      <p class="mt-2 text-sm text-slate-600">
+      <p class="mt-2 text-sm text-ink-muted">
         {{ body }}
       </p>
     </div>
@@ -36,7 +36,7 @@ const emit = defineEmits<{
       <div class="flex justify-end gap-3">
         <button
           type="button"
-          class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
           data-test="confirm-dialog-cancel"
           @click="emit('cancel')"
         >
@@ -44,7 +44,7 @@ const emit = defineEmits<{
         </button>
         <button
           type="button"
-          class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+          class="rounded-lg bg-danger px-4 py-2 text-sm font-medium text-on-danger hover:bg-danger-strong"
           data-test="confirm-dialog-confirm"
           @click="emit('confirm')"
         >

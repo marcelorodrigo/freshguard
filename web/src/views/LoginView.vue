@@ -83,7 +83,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="login-email"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.email') }}
         </label>
@@ -94,14 +94,14 @@ async function submit(): Promise<void> {
           required
           maxlength="255"
           autocomplete="email"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
       </div>
 
       <div>
         <label
           for="login-password"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.password') }}
         </label>
@@ -111,13 +111,13 @@ async function submit(): Promise<void> {
           type="password"
           required
           autocomplete="current-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
       </div>
 
       <p
         v-if="failure"
-        class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
         role="alert"
         data-test="login-error"
       >
@@ -126,7 +126,7 @@ async function submit(): Promise<void> {
 
       <button
         type="submit"
-        class="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
         :disabled="submitting || coolingDown"
       >
         {{ submitting ? t('auth.signingIn') : t('auth.signIn') }}
@@ -134,7 +134,7 @@ async function submit(): Promise<void> {
 
       <p
         v-if="coolingDown"
-        class="text-center text-sm text-amber-700"
+        class="text-center text-sm text-warn-muted"
         data-test="login-cooldown"
       >
         {{ t('auth.tooManyAttempts') }}

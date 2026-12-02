@@ -101,7 +101,7 @@ async function submit(): Promise<void> {
   >
     <p
       v-if="loading"
-      class="text-sm text-slate-500"
+      class="text-sm text-ink-subtle"
       data-test="reset-loading"
     >
       {{ t('reset.loading') }}
@@ -113,7 +113,7 @@ async function submit(): Promise<void> {
     >
       <RouterLink
         to="/login"
-        class="inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
       >
         {{ t('reset.signIn') }}
       </RouterLink>
@@ -125,7 +125,7 @@ async function submit(): Promise<void> {
     >
       <RouterLink
         to="/login"
-        class="inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="reset-sign-in"
       >
         {{ t('reset.signIn') }}
@@ -142,7 +142,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="reset-password"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.newPassword') }}
         </label>
@@ -154,12 +154,12 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
           data-test="reset-password"
         >
         <p
           v-if="errors.password"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password }}
         </p>
@@ -168,7 +168,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="reset-password-confirmation"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.confirmPassword') }}
         </label>
@@ -180,12 +180,12 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
           data-test="reset-password-confirmation"
         >
         <p
           v-if="errors.password_confirmation"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password_confirmation }}
         </p>
@@ -193,7 +193,7 @@ async function submit(): Promise<void> {
 
       <p
         v-if="errors.form"
-        class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
         role="alert"
         data-test="reset-error"
       >
@@ -202,7 +202,7 @@ async function submit(): Promise<void> {
 
       <button
         type="button"
-        class="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="submitting"
         data-test="reset-submit"
         @click="submit"

@@ -325,7 +325,7 @@ async function confirmDelete(): Promise<void> {
       </h1>
       <button
         type="button"
-        class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+        class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="new-user"
         @click="openCreate"
       >
@@ -355,24 +355,24 @@ async function confirmDelete(): Promise<void> {
         v-model="search"
         type="search"
         :placeholder="t('users.searchPlaceholder')"
-        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none sm:max-w-sm"
+        class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
         data-test="users-search"
       >
 
       <details class="relative">
         <summary
-          class="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
         >
           {{ t('common.columns') }}
         </summary>
         <div
-          class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-2 shadow-lg"
+          class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg"
         >
           <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
             <input
               v-model="columns.created"
               type="checkbox"
-              class="rounded border-slate-300"
+              class="rounded border-line-strong"
               data-test="user-column-created"
             >
             {{ t('common.created') }}
@@ -381,7 +381,7 @@ async function confirmDelete(): Promise<void> {
             <input
               v-model="columns.updated"
               type="checkbox"
-              class="rounded border-slate-300"
+              class="rounded border-line-strong"
               data-test="user-column-updated"
             >
             {{ t('common.updated') }}
@@ -392,7 +392,7 @@ async function confirmDelete(): Promise<void> {
 
     <p
       v-if="failure"
-      class="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      class="mt-4 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
       data-test="users-error"
     >
@@ -401,19 +401,19 @@ async function confirmDelete(): Promise<void> {
 
     <p
       v-if="loading"
-      class="mt-4 text-sm text-slate-500"
+      class="mt-4 text-sm text-ink-subtle"
     >
       {{ t('common.loading') }}
     </p>
 
     <div
       v-if="!loading && users.length > 0"
-      class="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white"
+      class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
     >
-      <table class="min-w-full divide-y divide-slate-200 text-sm">
-        <thead class="bg-slate-50">
+      <table class="min-w-full divide-y divide-line text-sm">
+        <thead class="bg-surface-sunken">
           <tr>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -423,7 +423,7 @@ async function confirmDelete(): Promise<void> {
                 {{ t('common.name') }} {{ sortMark('name') }}
               </button>
             </th>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -433,7 +433,7 @@ async function confirmDelete(): Promise<void> {
                 {{ t('common.email') }} {{ sortMark('email') }}
               </button>
             </th>
-            <th class="px-3 py-3 text-left font-semibold text-slate-600">
+            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
@@ -445,7 +445,7 @@ async function confirmDelete(): Promise<void> {
             </th>
             <th
               v-if="columns.created"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               <button
                 type="button"
@@ -458,17 +458,17 @@ async function confirmDelete(): Promise<void> {
             </th>
             <th
               v-if="columns.updated"
-              class="px-3 py-3 text-left font-semibold text-slate-600"
+              class="px-3 py-3 text-left font-semibold text-ink-muted"
             >
               {{ t('common.updatedAt') }}
             </th>
-            <th class="px-3 py-3 text-right font-semibold text-slate-600">
+            <th class="px-3 py-3 text-right font-semibold text-ink-muted">
               {{ t('common.actions') }}
             </th>
           </tr>
         </thead>
 
-        <tbody class="divide-y divide-slate-100">
+        <tbody class="divide-y divide-line-muted">
           <tr
             v-for="user in users"
             :key="user.id"
@@ -476,13 +476,13 @@ async function confirmDelete(): Promise<void> {
             data-test="user-row"
           >
             <td
-              class="px-3 py-3 font-medium text-slate-900"
+              class="px-3 py-3 font-medium text-ink"
               data-test="user-name"
             >
               {{ user.name }}
             </td>
             <td
-              class="px-3 py-3 text-slate-600"
+              class="px-3 py-3 text-ink-muted"
               data-test="user-email"
             >
               {{ user.email }}
@@ -490,7 +490,7 @@ async function confirmDelete(): Promise<void> {
             <td class="px-3 py-3">
               <span
                 class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-                :class="user.is_admin ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'"
+                :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
                 data-test="user-admin"
               >
                 {{ user.is_admin ? t('common.admin') : t('users.member') }}
@@ -498,14 +498,14 @@ async function confirmDelete(): Promise<void> {
             </td>
             <td
               v-if="columns.created"
-              class="px-3 py-3 text-slate-600"
+              class="px-3 py-3 text-ink-muted"
               data-test="user-created"
             >
               {{ formatDateTime(user.created_at) }}
             </td>
             <td
               v-if="columns.updated"
-              class="px-3 py-3 text-slate-600"
+              class="px-3 py-3 text-ink-muted"
               data-test="user-updated"
             >
               {{ formatDateTime(user.updated_at) }}
@@ -514,7 +514,7 @@ async function confirmDelete(): Promise<void> {
               <div class="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  class="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-strong hover:bg-surface-sunken"
                   data-test="user-edit"
                   @click="openEdit(user)"
                 >
@@ -523,7 +523,7 @@ async function confirmDelete(): Promise<void> {
                 <button
                   v-if="canDelete(user)"
                   type="button"
-                  class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                  class="rounded-lg border border-danger-line px-3 py-1.5 text-xs font-medium text-danger-strong hover:bg-danger-surface"
                   data-test="user-delete"
                   @click="askDelete(user)"
                 >
@@ -532,7 +532,7 @@ async function confirmDelete(): Promise<void> {
                 <button
                   v-else
                   type="button"
-                  class="cursor-not-allowed rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-400"
+                  class="cursor-not-allowed rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-faint"
                   :title="t('users.selfDeleteTooltip')"
                   :aria-label="t('users.selfDeleteTooltip')"
                   disabled
@@ -549,7 +549,7 @@ async function confirmDelete(): Promise<void> {
 
     <div
       v-if="!loading && users.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center"
+      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center"
       data-test="users-empty"
     >
       <p class="text-base font-semibold">
@@ -557,7 +557,7 @@ async function confirmDelete(): Promise<void> {
       </p>
       <p
         v-if="search.trim() === ''"
-        class="mt-1 text-sm text-slate-500"
+        class="mt-1 text-sm text-ink-subtle"
       >
         {{ t('users.emptyBody') }}
       </p>
@@ -565,11 +565,11 @@ async function confirmDelete(): Promise<void> {
 
     <div
       v-if="meta.pages > 1"
-      class="mt-4 flex items-center justify-between text-sm text-slate-600"
+      class="mt-4 flex items-center justify-between text-sm text-ink-muted"
     >
       <button
         type="button"
-        class="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40"
+        class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
         :disabled="meta.page <= 1"
         data-test="users-previous"
         @click="goTo(meta.page - 1)"
@@ -579,7 +579,7 @@ async function confirmDelete(): Promise<void> {
       <span data-test="users-page">{{ pageLabel }}</span>
       <button
         type="button"
-        class="rounded-lg border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-40"
+        class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
         :disabled="meta.page >= meta.pages"
         data-test="users-next"
         @click="goTo(meta.page + 1)"
@@ -611,7 +611,7 @@ async function confirmDelete(): Promise<void> {
           <div>
             <label
               for="user-name"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.name') }}
             </label>
@@ -621,12 +621,12 @@ async function confirmDelete(): Promise<void> {
               type="text"
               required
               maxlength="255"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="user-name-input"
             >
             <p
               v-if="formErrors.name"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ formErrors.name }}
             </p>
@@ -635,7 +635,7 @@ async function confirmDelete(): Promise<void> {
           <div>
             <label
               for="user-email"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.email') }}
             </label>
@@ -645,12 +645,12 @@ async function confirmDelete(): Promise<void> {
               type="email"
               required
               maxlength="255"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="user-email-input"
             >
             <p
               v-if="formErrors.email"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ formErrors.email }}
             </p>
@@ -659,7 +659,7 @@ async function confirmDelete(): Promise<void> {
           <div>
             <label
               for="user-password"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('users.password') }}
             </label>
@@ -671,41 +671,41 @@ async function confirmDelete(): Promise<void> {
               minlength="8"
               maxlength="255"
               autocomplete="new-password"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="user-password-input"
             >
             <p
               v-if="formErrors.password"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ formErrors.password }}
             </p>
             <p
               v-else-if="editingID !== null"
-              class="mt-1 text-xs text-slate-500"
+              class="mt-1 text-xs text-ink-subtle"
             >
               {{ t('users.passwordKeep') }}
             </p>
             <p
               v-if="editingID !== null && !editingSelf"
-              class="mt-1 text-xs text-slate-500"
+              class="mt-1 text-xs text-ink-subtle"
             >
               {{ t('users.temporaryPasswordHelp') }}
             </p>
           </div>
 
           <div>
-            <label class="flex items-center gap-2 text-sm font-medium text-slate-700">
+            <label class="flex items-center gap-2 text-sm font-medium text-ink-strong">
               <input
                 v-model="form.is_admin"
                 type="checkbox"
-                class="rounded border-slate-300"
+                class="rounded border-line-strong"
                 :disabled="editingSelf"
                 data-test="user-admin-input"
               >
               {{ t('users.administrator') }}
             </label>
-            <p class="mt-1 text-xs text-slate-500">
+            <p class="mt-1 text-xs text-ink-subtle">
               {{ t('users.administratorHelp') }}
             </p>
           </div>
@@ -713,7 +713,7 @@ async function confirmDelete(): Promise<void> {
 
         <p
           v-if="formErrors.form"
-          class="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+          class="mt-4 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
           role="alert"
           data-test="user-form-error"
         >
@@ -725,14 +725,14 @@ async function confirmDelete(): Promise<void> {
         <div class="flex justify-end gap-3">
           <button
             type="button"
-            class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
             @click="closeForm"
           >
             {{ t('common.cancel') }}
           </button>
           <button
             type="button"
-            class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
             :disabled="saving"
             data-test="user-save"
             @click="submit"

@@ -115,14 +115,14 @@ watch(() => props.open, (open) => {
         >
           {{ t('barcode.scannerTitle') }}
         </h2>
-        <p class="mt-1 text-sm text-slate-600">
+        <p class="mt-1 text-sm text-ink-muted">
           {{ t('barcode.scannerHelp') }}
         </p>
       </div>
 
       <p
         v-if="errorKey"
-        class="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        class="mt-4 rounded-lg bg-warn-surface px-4 py-3 text-sm text-warn-ink"
         role="alert"
         data-test="barcode-scanner-error"
       >
@@ -131,7 +131,7 @@ watch(() => props.open, (open) => {
 
       <div
         v-else
-        class="relative mt-4 aspect-square overflow-hidden rounded-xl bg-slate-900"
+        class="relative mt-4 aspect-square overflow-hidden rounded-xl bg-surface-inverse"
       >
         <QrcodeStream
           v-if="open"
@@ -144,7 +144,7 @@ watch(() => props.open, (open) => {
           @camera-on="onCameraOn"
         />
         <div
-          class="pointer-events-none absolute inset-x-6 top-1/2 border-y-2 border-emerald-400/80"
+          class="pointer-events-none absolute inset-x-6 top-1/2 border-y-2 border-accent-highlight/80"
           aria-hidden="true"
         />
       </div>
@@ -153,7 +153,7 @@ watch(() => props.open, (open) => {
         <button
           v-if="torchAvailable"
           type="button"
-          class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
           data-test="barcode-torch"
           @click="torchOn = !torchOn"
         >
@@ -162,7 +162,7 @@ watch(() => props.open, (open) => {
         <button
           v-if="errorKey"
           type="button"
-          class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
           data-test="barcode-camera-retry"
           @click="retryCamera"
         >
@@ -170,7 +170,7 @@ watch(() => props.open, (open) => {
         </button>
         <button
           type="button"
-          class="ml-auto rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+          class="ml-auto rounded-lg bg-surface-inverse px-4 py-2 text-sm font-semibold text-on-accent hover:bg-surface-inverse-hover"
           data-test="barcode-scanner-done"
           @click="close"
         >

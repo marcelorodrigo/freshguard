@@ -96,7 +96,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="setup-name"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('setup.name') }}
         </label>
@@ -107,11 +107,11 @@ async function submit(): Promise<void> {
           required
           maxlength="255"
           autocomplete="name"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.name"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.name }}
         </p>
@@ -120,7 +120,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="setup-email"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('setup.email') }}
         </label>
@@ -131,11 +131,11 @@ async function submit(): Promise<void> {
           required
           maxlength="255"
           autocomplete="email"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.email"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.email }}
         </p>
@@ -144,7 +144,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="setup-password"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('setup.password') }}
         </label>
@@ -156,11 +156,11 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password }}
         </p>
@@ -169,7 +169,7 @@ async function submit(): Promise<void> {
       <div>
         <label
           for="setup-password-confirmation"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('setup.passwordConfirmation') }}
         </label>
@@ -181,11 +181,11 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password_confirmation"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password_confirmation }}
         </p>
@@ -193,7 +193,7 @@ async function submit(): Promise<void> {
 
       <p
         v-if="errors.form"
-        class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
         role="alert"
         data-test="setup-error"
       >
@@ -202,7 +202,7 @@ async function submit(): Promise<void> {
 
       <button
         type="submit"
-        class="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="submitting"
       >
         {{ submitting ? t('setup.creating') : t('setup.createAdmin') }}

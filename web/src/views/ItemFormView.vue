@@ -553,7 +553,7 @@ async function confirmDeleteBatch(): Promise<void> {
   <section class="max-w-3xl">
     <RouterLink
       :to="{ name: 'items' }"
-      class="text-sm font-medium text-emerald-700 hover:underline"
+      class="text-sm font-medium text-accent hover:underline"
     >
       {{ t('items.backToItems') }}
     </RouterLink>
@@ -563,14 +563,14 @@ async function confirmDeleteBatch(): Promise<void> {
 
     <p
       v-if="loading"
-      class="mt-6 text-sm text-slate-500"
+      class="mt-6 text-sm text-ink-subtle"
     >
       {{ t('common.loading') }}
     </p>
 
     <p
       v-else-if="failure"
-      class="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+      class="mt-6 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
     >
       {{ failure }}
@@ -581,7 +581,7 @@ async function confirmDeleteBatch(): Promise<void> {
       class="mt-6 space-y-6"
       @submit.prevent="submit"
     >
-      <div class="rounded-xl border border-slate-200 bg-white p-6">
+      <div class="rounded-xl border border-line bg-surface-raised p-6">
         <h2 class="text-lg font-semibold">
           {{ t('items.basicInformation') }}
         </h2>
@@ -590,9 +590,9 @@ async function confirmDeleteBatch(): Promise<void> {
           <div>
             <label
               for="item-name"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
-              {{ t('common.name') }} <span class="text-red-600">*</span>
+              {{ t('common.name') }} <span class="text-danger">*</span>
             </label>
             <input
               id="item-name"
@@ -600,13 +600,13 @@ async function confirmDeleteBatch(): Promise<void> {
               type="text"
               required
               maxlength="255"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="item-name"
               @input="errors.name = ''"
             >
             <p
               v-if="errors.name"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.name }}
             </p>
@@ -615,7 +615,7 @@ async function confirmDeleteBatch(): Promise<void> {
           <div>
             <label
               for="item-barcode"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.barcode') }}
             </label>
@@ -626,14 +626,14 @@ async function confirmDeleteBatch(): Promise<void> {
                 type="text"
                 maxlength="255"
                 inputmode="numeric"
-                class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                class="min-w-0 flex-1 rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
                 data-test="item-barcode"
                 @input="markBarcodeChanged"
                 @blur="lookupFromInput"
               >
               <button
                 type="button"
-                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50"
+                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong text-ink-muted hover:bg-surface-sunken"
                 :aria-label="t('barcode.scan')"
                 data-test="barcode-scan"
                 @click="openScanner"
@@ -650,14 +650,14 @@ async function confirmDeleteBatch(): Promise<void> {
             </div>
             <p
               v-if="lookupPending"
-              class="mt-1 text-xs text-slate-500"
+              class="mt-1 text-xs text-ink-subtle"
               data-test="barcode-looking-up"
             >
               {{ t('barcode.lookingUp') }}
             </p>
             <p
               v-if="errors.barcode"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.barcode }}
             </p>
@@ -666,7 +666,7 @@ async function confirmDeleteBatch(): Promise<void> {
           <div>
             <label
               for="item-description"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.description') }}
             </label>
@@ -675,13 +675,13 @@ async function confirmDeleteBatch(): Promise<void> {
               v-model="form.description"
               rows="4"
               maxlength="1000"
-              class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
               data-test="item-description"
               @input="errors.description = ''"
             />
             <p
               v-if="errors.description"
-              class="mt-1 text-sm text-red-600"
+              class="mt-1 text-sm text-danger"
             >
               {{ errors.description }}
             </p>
@@ -689,7 +689,7 @@ async function confirmDeleteBatch(): Promise<void> {
         </div>
       </div>
 
-      <div class="rounded-xl border border-slate-200 bg-white p-6">
+      <div class="rounded-xl border border-line bg-surface-raised p-6">
         <h2 class="text-lg font-semibold">
           {{ t('items.inventoryDetails') }}
         </h2>
@@ -698,7 +698,7 @@ async function confirmDeleteBatch(): Promise<void> {
           <div v-if="!isCreate">
             <label
               for="item-quantity"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.quantity') }}
             </label>
@@ -707,10 +707,10 @@ async function confirmDeleteBatch(): Promise<void> {
               :value="quantity"
               type="text"
               readonly
-              class="mt-1 w-32 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+              class="mt-1 w-32 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-sm text-ink-strong"
               data-test="item-quantity"
             >
-            <p class="mt-1 text-xs text-slate-500">
+            <p class="mt-1 text-xs text-ink-subtle">
               {{ t('items.quantityHelp') }}
             </p>
           </div>
@@ -718,7 +718,7 @@ async function confirmDeleteBatch(): Promise<void> {
           <div>
             <label
               for="item-tags"
-              class="block text-sm font-medium text-slate-700"
+              class="block text-sm font-medium text-ink-strong"
             >
               {{ t('common.tags') }}
             </label>
@@ -735,7 +735,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <p
         v-if="errors.form"
-        class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
         role="alert"
         data-test="item-error"
       >
@@ -745,13 +745,13 @@ async function confirmDeleteBatch(): Promise<void> {
       <div class="flex items-center justify-end gap-3">
         <RouterLink
           :to="{ name: 'items' }"
-          class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
         >
           {{ t('common.cancel') }}
         </RouterLink>
         <button
           type="submit"
-          class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
           :disabled="saving"
           data-test="item-save"
         >
@@ -762,7 +762,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
     <section
       v-if="!isCreate && !loading && !failure"
-      class="mt-6 rounded-xl border border-slate-200 bg-white p-6"
+      class="mt-6 rounded-xl border border-line bg-surface-raised p-6"
       data-test="batches-section"
     >
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -773,16 +773,16 @@ async function confirmDeleteBatch(): Promise<void> {
         <div class="flex items-center gap-2">
           <details class="relative">
             <summary
-              class="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
             >
               {{ t('common.columns') }}
             </summary>
-            <div class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-slate-200 bg-white py-2 shadow-lg">
+            <div class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg">
               <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
                 <input
                   v-model="showCreatedAt"
                   type="checkbox"
-                  class="rounded border-slate-300"
+                  class="rounded border-line-strong"
                   data-test="batch-created-toggle"
                 >
                 {{ t('common.createdAt') }}
@@ -792,7 +792,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
             :disabled="batchSaving"
             data-test="new-batch"
             @click="openCreateBatch"
@@ -814,7 +814,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <p
         v-if="batchFormOpen"
-        class="mt-4 text-sm font-semibold text-slate-700"
+        class="mt-4 text-sm font-semibold text-ink-strong"
         data-test="batch-form-title"
       >
         {{ editingBatchID === null ? t('items.newBatch') : t('items.editBatch') }}
@@ -822,21 +822,21 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <div
         v-if="batchFormOpen"
-        class="mt-3 grid gap-4 rounded-lg bg-slate-50 p-4 sm:grid-cols-3"
+        class="mt-3 grid gap-4 rounded-lg bg-surface-sunken p-4 sm:grid-cols-3"
         @keydown.enter.prevent="saveBatch"
       >
         <div>
           <label
             for="batch-location"
-            class="block text-sm font-medium text-slate-700"
+            class="block text-sm font-medium text-ink-strong"
           >
-            {{ t('common.location') }} <span class="text-red-600">*</span>
+            {{ t('common.location') }} <span class="text-danger">*</span>
           </label>
           <select
             id="batch-location"
             v-model="batchForm.location_id"
             required
-            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
             data-test="batch-location"
             @change="batchErrors.location_id = ''"
           >
@@ -853,7 +853,7 @@ async function confirmDeleteBatch(): Promise<void> {
           </select>
           <p
             v-if="batchErrors.location_id"
-            class="mt-1 text-sm text-red-600"
+            class="mt-1 text-sm text-danger"
           >
             {{ batchErrors.location_id }}
           </p>
@@ -862,22 +862,22 @@ async function confirmDeleteBatch(): Promise<void> {
         <div>
           <label
             for="batch-expires"
-            class="block text-sm font-medium text-slate-700"
+            class="block text-sm font-medium text-ink-strong"
           >
-            {{ t('items.expirationDate') }} <span class="text-red-600">*</span>
+            {{ t('items.expirationDate') }} <span class="text-danger">*</span>
           </label>
           <input
             id="batch-expires"
             v-model="batchForm.expires_at"
             type="date"
             required
-            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
             data-test="batch-expires"
             @input="batchErrors.expires_at = ''"
           >
           <p
             v-if="batchErrors.expires_at"
-            class="mt-1 text-sm text-red-600"
+            class="mt-1 text-sm text-danger"
           >
             {{ batchErrors.expires_at }}
           </p>
@@ -886,9 +886,9 @@ async function confirmDeleteBatch(): Promise<void> {
         <div>
           <label
             for="batch-quantity"
-            class="block text-sm font-medium text-slate-700"
+            class="block text-sm font-medium text-ink-strong"
           >
-            {{ t('common.quantity') }} <span class="text-red-600">*</span>
+            {{ t('common.quantity') }} <span class="text-danger">*</span>
           </label>
           <input
             id="batch-quantity"
@@ -897,13 +897,13 @@ async function confirmDeleteBatch(): Promise<void> {
             required
             min="1"
             step="1"
-            class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
             data-test="batch-quantity"
             @input="batchErrors.quantity = ''"
           >
           <p
             v-if="batchErrors.quantity"
-            class="mt-1 text-sm text-red-600"
+            class="mt-1 text-sm text-danger"
           >
             {{ batchErrors.quantity }}
           </p>
@@ -911,7 +911,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
         <p
           v-if="locationsLoading"
-          class="text-sm text-slate-600 sm:col-span-3"
+          class="text-sm text-ink-muted sm:col-span-3"
           data-test="batches-locations-loading"
         >
           {{ t('common.loading') }}
@@ -919,7 +919,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
         <div
           v-else-if="locationsError"
-          class="flex flex-wrap items-center gap-3 text-sm text-red-700 sm:col-span-3"
+          class="flex flex-wrap items-center gap-3 text-sm text-danger-strong sm:col-span-3"
           data-test="batches-locations-error"
         >
           <span>{{ locationsError }}</span>
@@ -935,7 +935,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
         <p
           v-else-if="locations.length === 0"
-          class="text-sm text-slate-600 sm:col-span-3"
+          class="text-sm text-ink-muted sm:col-span-3"
           data-test="batches-no-locations"
         >
           {{ t('items.noLocations') }}
@@ -943,7 +943,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
         <p
           v-if="batchErrors.form"
-          class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 sm:col-span-3"
+          class="rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong sm:col-span-3"
           role="alert"
           data-test="batch-error"
         >
@@ -953,7 +953,7 @@ async function confirmDeleteBatch(): Promise<void> {
         <div class="flex items-center justify-end gap-3 sm:col-span-3">
           <button
             type="button"
-            class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
             :disabled="batchSaving"
             data-test="batch-cancel"
             @click="cancelBatchForm"
@@ -962,7 +962,7 @@ async function confirmDeleteBatch(): Promise<void> {
           </button>
           <button
             type="button"
-            class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+            class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
             :disabled="batchSaving || locationsLoading || locationsError !== '' || locations.length === 0"
             data-test="batch-save"
             @click="saveBatch"
@@ -974,7 +974,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <p
         v-if="batches.length === 0"
-        class="mt-4 text-sm text-slate-500"
+        class="mt-4 text-sm text-ink-subtle"
         data-test="batches-empty"
       >
         {{ t('items.noBatches') }}
@@ -982,37 +982,37 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <div
         v-else
-        class="mt-4 overflow-x-auto rounded-xl border border-slate-200"
+        class="mt-4 overflow-x-auto rounded-xl border border-line"
       >
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-          <thead class="bg-slate-50">
+        <table class="min-w-full divide-y divide-line text-sm">
+          <thead class="bg-surface-sunken">
             <tr>
-              <th class="px-3 py-3 text-left font-semibold text-slate-600">
+              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
                 {{ t('common.location') }}
               </th>
-              <th class="px-3 py-3 text-left font-semibold text-slate-600">
+              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
                 {{ t('items.expirationDate') }}
               </th>
-              <th class="px-3 py-3 text-left font-semibold text-slate-600">
+              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
                 {{ t('common.quantity') }}
               </th>
               <th
                 v-if="showCreatedAt"
-                class="px-3 py-3 text-left font-semibold text-slate-600"
+                class="px-3 py-3 text-left font-semibold text-ink-muted"
               >
                 {{ t('common.createdAt') }}
               </th>
-              <th class="px-3 py-3 text-right font-semibold text-slate-600">
+              <th class="px-3 py-3 text-right font-semibold text-ink-muted">
                 {{ t('common.actions') }}
               </th>
             </tr>
           </thead>
 
-          <tbody class="divide-y divide-slate-100">
+          <tbody class="divide-y divide-line-muted">
             <tr
               v-for="batch in batches"
               :key="batch.id"
-              class="hover:bg-slate-50"
+              class="hover:bg-surface-sunken"
               data-test="batch-row"
             >
               <td
@@ -1044,7 +1044,7 @@ async function confirmDeleteBatch(): Promise<void> {
                 <div class="flex justify-end gap-2">
                   <button
                     type="button"
-                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    class="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
                     :disabled="batchSaving"
                     data-test="batch-edit"
                     @click="openEditBatch(batch)"
@@ -1053,7 +1053,7 @@ async function confirmDeleteBatch(): Promise<void> {
                   </button>
                   <button
                     type="button"
-                    class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                    class="rounded-lg border border-danger-line px-3 py-1.5 text-xs font-medium text-danger-strong hover:bg-danger-surface disabled:opacity-60"
                     :disabled="batchSaving"
                     data-test="batch-delete"
                     @click="askDeleteBatch(batch)"
@@ -1069,7 +1069,7 @@ async function confirmDeleteBatch(): Promise<void> {
 
       <p
         v-if="refreshError"
-        class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800"
+        class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
         role="alert"
         data-test="batches-refresh-error"
       >

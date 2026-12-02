@@ -96,7 +96,7 @@ async function handleSignOut(): Promise<void> {
       <div>
         <label
           for="reset-current-password"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.currentPassword') }}
         </label>
@@ -106,11 +106,11 @@ async function handleSignOut(): Promise<void> {
           type="password"
           required
           autocomplete="current-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.current_password"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.current_password }}
         </p>
@@ -119,7 +119,7 @@ async function handleSignOut(): Promise<void> {
       <div>
         <label
           for="reset-new-password"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.newPassword') }}
         </label>
@@ -131,11 +131,11 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password }}
         </p>
@@ -144,7 +144,7 @@ async function handleSignOut(): Promise<void> {
       <div>
         <label
           for="reset-password-confirmation"
-          class="block text-sm font-medium text-slate-700"
+          class="block text-sm font-medium text-ink-strong"
         >
           {{ t('auth.confirmPassword') }}
         </label>
@@ -156,11 +156,11 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password_confirmation"
-          class="mt-1 text-sm text-red-600"
+          class="mt-1 text-sm text-danger"
         >
           {{ errors.password_confirmation }}
         </p>
@@ -168,7 +168,7 @@ async function handleSignOut(): Promise<void> {
 
       <p
         v-if="errors.form"
-        class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        class="rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
         role="alert"
         data-test="change-password-error"
       >
@@ -177,7 +177,7 @@ async function handleSignOut(): Promise<void> {
 
       <button
         type="submit"
-        class="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="submitting"
       >
         {{ submitting ? t('common.saving') : t('auth.changePassword') }}
@@ -185,7 +185,7 @@ async function handleSignOut(): Promise<void> {
 
       <button
         type="button"
-        class="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        class="w-full rounded-lg border border-line-strong px-4 py-2.5 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
         @click="handleSignOut"
       >
         {{ t('auth.signOut') }}
