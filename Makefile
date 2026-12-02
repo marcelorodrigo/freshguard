@@ -237,7 +237,7 @@ android-helpers:
 	sh mobile/android/find-java-home.test.sh
 	@if command -v dash >/dev/null 2>&1; then \
 		echo "android-helpers: the same tests under dash"; \
-		dash .github/scripts/android-version.test.sh; \
+		dash .github/scripts/android-version.test.sh && \
 		dash mobile/android/find-java-home.test.sh; \
 	fi
 
