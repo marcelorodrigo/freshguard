@@ -39,6 +39,8 @@ List the Android tree with `git ls-files mobile/android`: `app/build` holds thou
 | `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
 | `make audit` | `govulncheck` and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
+| `make workflows` | `actionlint` over `.github/workflows`, pinned by version through `go run`; the `Workflows` job in `go.yml` runs it on every pull request. |
+| `make release-dry-run BRANCH=<pushed-branch>` | Prints the release pull request release-please would open for that branch, without creating anything. How a change to the release config is proven. |
 | `make image` · `make image-size` | Build the distroless image; fail above the 30 MB image budget. |
 | `make android` | Lint, test and build the debug APK in `mobile/android` — needs the Android SDK (platform/build-tools 37) and a JDK 17–25; not part of `make check`. The SDK comes from `ANDROID_HOME` or `mobile/android/local.properties` (`sdk.dir`, machine-local and ignored), and the JDK from `mobile/android/find-java-home.sh`, so no per-shell export is needed: it tries `GRADLE_JAVA_HOME`, then `JAVA_HOME`, then `~/.sdkman/candidates/java` and `/Library/Java/JavaVirtualMachines`. It does not read `/usr/lib/jvm` or `PATH`, so a JDK there — including whichever one `java` on `PATH` resolves to — is invisible until `JAVA_HOME` (or `GRADLE_JAVA_HOME`, which wins) names it. |
 | `make android-release` | The same with `assembleRelease`, signed from `FRESHGUARD_KEYSTORE` and the four signing values; what `.github/workflows/android-release.yml` runs. With no keystore the APK is unsigned and the release job refuses it. |
@@ -49,7 +51,7 @@ Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test
 
 Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make. Add a dependency with `go get module@version`, not by hand-editing `go.mod`.
 
-While iterating, run the narrow check for what you touched — `go test ./internal/x`, `cd web && pnpm vitest run src/y.test.ts`, `make android`. Run `make check` once before the push, together with the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
+While iterating, run the narrow check for what you touched — `go test ./internal/x`, `cd web && pnpm vitest run src/y.test.ts`, `make android`. Run `make check` once before the push, `make workflows` when you touch `.github/workflows`, together with the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
 
 ## Go conventions
 
