@@ -34,6 +34,20 @@ export default [
     },
   },
   {
+    // Node-side scripts beside the SPA: same rules, Node's globals instead of
+    // the browser's, since these run under `node`, not in the page.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        URL: 'readonly',
+      },
+    },
+  },
+  {
     files: ['**/*.vue'],
     languageOptions: {
       parserOptions: {
