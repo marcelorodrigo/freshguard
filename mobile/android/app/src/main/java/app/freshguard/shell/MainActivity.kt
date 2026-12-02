@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -668,12 +669,15 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Before the first byte arrives the WebView paints its own background, and
-     * a `uiMode` flip does not recreate the activity to repaint it. Taking the
-     * colour from the theme at both moments keeps the frame and the page the
-     * same instead of a white rectangle on a dark device.
+     * a `uiMode` flip does not recreate the activity to repaint the window. One
+     * resolved colour, applied to both at creation and again on a flip, keeps
+     * the frame and the page the same instead of a white rectangle on a dark
+     * device.
      */
     private fun paintWebBackground() {
-        web?.webView?.setBackgroundColor(themeColor(android.R.attr.colorBackground))
+        val background = themeColor(android.R.attr.colorBackground)
+        window.setBackgroundDrawable(ColorDrawable(background))
+        web?.webView?.setBackgroundColor(background)
     }
 
     /** Resolves a theme attribute to the colour it paints right now. */

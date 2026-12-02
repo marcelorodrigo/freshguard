@@ -15,11 +15,14 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 /** Reads the preference a previous visit stored, when storage is available. */
 export function storedTheme(): Theme | null {
-  if (typeof localStorage === 'undefined') {
-    return null;
-  }
-
   try {
+    // Inside the `try` on purpose: a browser that blocks storage can throw on
+    // the `localStorage` getter itself, before a `typeof` guard could run, and
+    // this reads during startup.
+    if (typeof localStorage === 'undefined') {
+      return null;
+    }
+
     const value = localStorage.getItem(THEME_STORAGE_KEY);
     return THEMES.includes(value as Theme) ? (value as Theme) : null;
   } catch {
@@ -32,6 +35,13 @@ export function storedTheme(): Theme | null {
 export function initialTheme(): Theme {
   return storedTheme() ?? 'system';
 }
+
+/**
+ * The preference the page is painted with: the stored one where storage works,
+ * and the in-page choice where it does not. The media listener needs it,
+ * because storage cannot be relied on to give a pinned choice back.
+ */
+let applied: Theme = 'system';
 
 /** Whether the device asks for a dark scheme; false where there is no browser. */
 export function systemPrefersDark(): boolean {
@@ -72,6 +82,7 @@ export function applyTheme(theme: Theme): void {
 
 /** Applies a preference and remembers it, as far as the browser allows. */
 export function setTheme(theme: Theme): void {
+  applied = theme;
   applyTheme(theme);
 
   try {
@@ -87,20 +98,19 @@ export function setTheme(theme: Theme): void {
  * or a test — proves the subscription is gone.
  */
 export function installTheme(): () => void {
-  applyTheme(initialTheme());
+  applied = initialTheme();
+  applyTheme(applied);
 
   const query = darkQuery();
   if (query === null) {
     return () => {};
   }
 
-  // The preference is read back on every change rather than captured, so this
-  // module keeps no state of its own and a flip re-resolves the live answer.
-  // The price is the same one `setTheme` already pays: a choice made in a
-  // private mode that blocks storage is applied for the page but not known
-  // here, so the next flip follows the device again.
+  // The preference — not the resolved scheme — is what the listener keeps, so a
+  // device flip re-resolves `system` live while an explicit choice survives a
+  // browser that refuses to persist it.
   const onChange = (): void => {
-    applyTheme(initialTheme());
+    applyTheme(applied);
   };
 
   query.addEventListener('change', onChange);

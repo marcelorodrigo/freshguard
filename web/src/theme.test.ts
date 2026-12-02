@@ -12,9 +12,11 @@ import {
 } from './theme';
 
 afterEach(() => {
-  localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  // Back to the default, so one test's choice cannot seed the next one.
+  setTheme('system');
+  localStorage.clear();
   document.documentElement.classList.remove('dark');
 });
 
@@ -39,6 +41,26 @@ describe('storedTheme', () => {
     });
 
     expect(storedTheme()).toBeNull();
+  });
+
+  it('answers null when the storage getter itself throws', () => {
+    // A blocked-third-party-cookies browser throws on the accessor, before any
+    // `typeof` guard could run; `storedTheme()` is called during startup.
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+
+    try {
+      expect(storedTheme()).toBeNull();
+    } finally {
+      if (original !== undefined) {
+        Object.defineProperty(window, 'localStorage', original);
+      }
+    }
   });
 });
 
@@ -158,6 +180,24 @@ describe('installTheme', () => {
     setTheme('dark');
 
     const dispose = installTheme();
+    device.flip(false);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    dispose();
+  });
+
+  it('keeps a choice made while storage refuses to remember it', () => {
+    const device = fakeDarkQuery(false);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+
+    const dispose = installTheme();
+    setTheme('dark');
+
+    device.flip(true);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
     device.flip(false);
     expect(document.documentElement.classList.contains('dark')).toBe(true);
 

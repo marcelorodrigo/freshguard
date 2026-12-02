@@ -42,11 +42,14 @@ export function detectLocale(languages: readonly string[] = browserLanguages()):
 
 /** Reads the locale a previous visit stored, when storage is available. */
 export function storedLocale(): Locale | null {
-  if (typeof localStorage === 'undefined') {
-    return null;
-  }
-
   try {
+    // Inside the `try` on purpose: a browser that blocks storage can throw on
+    // the `localStorage` getter itself, before a `typeof` guard could run, and
+    // this reads while the i18n instance is being built.
+    if (typeof localStorage === 'undefined') {
+      return null;
+    }
+
     const value = localStorage.getItem(LOCALE_STORAGE_KEY);
     return LOCALES.includes(value as Locale) ? (value as Locale) : null;
   } catch {
