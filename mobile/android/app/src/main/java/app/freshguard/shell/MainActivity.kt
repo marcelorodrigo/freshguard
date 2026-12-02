@@ -519,10 +519,7 @@ class MainActivity : AppCompatActivity() {
         val binding = ViewWebBinding.inflate(layoutInflater, content.content, true)
         web = binding
 
-        // Before the first byte arrives the WebView paints its own background;
-        // taking it from the theme keeps the frame and the page the same colour
-        // instead of a white rectangle on a dark device.
-        binding.webView.setBackgroundColor(themeColor(android.R.attr.colorBackground))
+        paintWebBackground()
 
         with(binding.webView.settings) {
             javaScriptEnabled = true
@@ -669,6 +666,16 @@ class MainActivity : AppCompatActivity() {
         binding.webView.isVisible = false
     }
 
+    /**
+     * Before the first byte arrives the WebView paints its own background, and
+     * a `uiMode` flip does not recreate the activity to repaint it. Taking the
+     * colour from the theme at both moments keeps the frame and the page the
+     * same instead of a white rectangle on a dark device.
+     */
+    private fun paintWebBackground() {
+        web?.webView?.setBackgroundColor(themeColor(android.R.attr.colorBackground))
+    }
+
     /** Resolves a theme attribute to the colour it paints right now. */
     private fun themeColor(attribute: Int): Int {
         val value = TypedValue()
@@ -785,7 +792,7 @@ class MainActivity : AppCompatActivity() {
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        web?.webView?.setBackgroundColor(themeColor(android.R.attr.colorBackground))
+        paintWebBackground()
     }
 
     override fun onDestroy() {

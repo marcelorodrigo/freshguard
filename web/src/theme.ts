@@ -40,7 +40,10 @@ export function systemPrefersDark(): boolean {
   return query !== null && query.matches;
 }
 
-/** The one place `matchMedia` is touched, guarded for a non-browser environment. */
+/**
+ * The one guarded `matchMedia` read: both the boolean and the subscription come
+ * through here, so nothing else has to know whether a browser is present.
+ */
 function darkQuery(): MediaQueryList | null {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return null;
@@ -93,6 +96,9 @@ export function installTheme(): () => void {
 
   // The preference is read back on every change rather than captured, so this
   // module keeps no state of its own and a flip re-resolves the live answer.
+  // The price is the same one `setTheme` already pays: a choice made in a
+  // private mode that blocks storage is applied for the page but not known
+  // here, so the next flip follows the device again.
   const onChange = (): void => {
     applyTheme(initialTheme());
   };

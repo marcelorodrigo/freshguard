@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
+import html from '../index.html?raw';
 import { THEMES, THEME_STORAGE_KEY } from './theme';
 
 /**
@@ -10,10 +8,19 @@ import { THEMES, THEME_STORAGE_KEY } from './theme';
  * in `<head>` runs before any module is parsed, so it repeats the storage key and
  * the scheme literals by hand. This test is the agreement between the two.
  */
-// Vitest runs with `web/` as its root, so this is the document Vite ships.
-const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 
-const head = html.slice(0, html.indexOf('</head>'));
+/** The document up to `</head>`; a renamed tag fails here, not in a green test. */
+function headOf(document: string): string {
+  const end = document.indexOf('</head>');
+
+  if (end === -1) {
+    throw new Error('web/index.html has no </head>');
+  }
+
+  return document.slice(0, end);
+}
+
+const head = headOf(html);
 const inline = /<script>([\s\S]*?)<\/script>/.exec(head)?.[1] ?? '';
 
 describe('web/index.html theme script', () => {

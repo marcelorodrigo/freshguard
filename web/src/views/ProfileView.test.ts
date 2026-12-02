@@ -195,14 +195,12 @@ describe('ProfileView theme control', () => {
     await mountView();
 
     for (const theme of ['system', 'light', 'dark']) {
-      expect(wrapper.find(`[data-test="profile-theme-${theme}"]`).exists()).toBe(true);
+      const pressed = wrapper
+        .find(`[data-test="profile-theme-${theme}"]`)
+        .attributes('aria-pressed');
+
+      expect(pressed).toBe(theme === 'system' ? 'true' : 'false');
     }
-    expect(
-      wrapper.find('[data-test="profile-theme-system"]').attributes('aria-pressed'),
-    ).toBe('true');
-    expect(
-      wrapper.find('[data-test="profile-theme-dark"]').attributes('aria-pressed'),
-    ).toBe('false');
   });
 
   it('remembers a chosen theme and repaints the document', async () => {
@@ -215,9 +213,11 @@ describe('ProfileView theme control', () => {
     expect(
       wrapper.find('[data-test="profile-theme-dark"]').attributes('aria-pressed'),
     ).toBe('true');
-    expect(
-      wrapper.find('[data-test="profile-theme-system"]').attributes('aria-pressed'),
-    ).toBe('false');
+    for (const theme of ['system', 'light']) {
+      expect(
+        wrapper.find(`[data-test="profile-theme-${theme}"]`).attributes('aria-pressed'),
+      ).toBe('false');
+    }
   });
 
   it('goes back to the device preference', async () => {

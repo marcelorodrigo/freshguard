@@ -76,6 +76,14 @@ A redirect that still lands on a health path is followed **once**, because an ht
 
 **No credential is stored.** Kotlin saves the base URL — the origin plus any base path — and nothing else; the session cookie is the login. It survives process death because `CookieManager.flush()` runs in `onPause`, and it slides for 30 days like any browser session. "Change server" clears cookies, web storage, cache, form data and history *before* returning to setup, so a moved box does not keep a stale session.
 
+## Colour scheme
+
+The native half follows the device: the app theme is `Theme.AppCompat.DayNight.NoActionBar`, so the setup screen, the dialogs and the frame around the page agree with it. `uiMode` stays in `MainActivity`'s `configChanges` on purpose — recreating the activity would reload the WebView and lose the screen the user was on, which is a worse trade than a live re-theme of a screen seen once. The window background and the WebView's own background are both taken from the theme's `colorBackground`, at creation and again in `onConfigurationChanged`, so the frame behind the page is never a white rectangle on a dark device and never a stale colour after a flip.
+
+The web content owns its own answer: `web/src/theme.ts` applies a `system` | `light` | `dark` preference stored under `freshguard.theme`, and the inline script in `web/index.html` puts the class on the root element before the first paint. On `system` the two halves agree by construction; on an explicit `light` or `dark` the page is the one that overrides, and that is deliberate — the preference is a per-browser choice, and the shell has no screen to offer it. Algorithmic darkening through the AndroidX WebKit dependency is not enabled: it only applies to pages that do not declare dark support, and this one does.
+
+There is no CI check for the native colours. `make android` runs lint, the JVM tests and a debug build; a colour is judged by hand, on a device, in both schemes.
+
 ## Expiry reminders
 
 The phone computes nothing about inventory and the server schedules nothing. One read-only endpoint and one local alarm replace a cron, a delivery channel and a second process.
