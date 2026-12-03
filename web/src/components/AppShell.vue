@@ -180,7 +180,7 @@ async function handleSignOut(): Promise<void> {
 
           <details class="relative">
             <summary
-              class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-muted"
+              class="flex min-w-0 cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-muted"
             >
               <span class="max-w-40 truncate">{{ user?.name }}</span>
               <svg
