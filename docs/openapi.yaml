@@ -1,0 +1,1500 @@
+openapi: 3.1.0
+info:
+  title: FreshGuard API
+  version: 1.0.0
+  summary: 'The household stock API: items, batches, locations, tags and the people who share them.'
+  description: |
+    FreshGuard answers JSON over HTTP under `/api`, versioned in the media type
+    rather than in the path (Zalando `#114`/`#115`). This document is the
+    machine-readable half of the contract; `docs/api.md` is the manual and
+    `docs/adr/0001-zalando-api-guidelines.md` records every deviation.
+
+    ## Media types
+
+    | Purpose | Value |
+    | --- | --- |
+    | Resource requests and responses | `application/x.freshguard+json;version=1` |
+    | Everything that means v1 | absent `Accept`, `application/json`, the versioned type, a wildcard |
+    | Failures | `application/problem+json`, unversioned |
+    | Probes (`GET /api/health`) | `application/json`, unversioned |
+
+    Success bodies below are declared as `application/x.freshguard+json`; the
+    served `Content-Type` appends `;version=1`. No JSON media type carries
+    `charset`: JSON is UTF-8 by definition (RFC 8259 §8.1). Every response
+    carries `Vary: Accept, Content-Type`.
+
+    ## Transport-level failures
+
+    These are answered by the middleware for any operation, so they are not
+    repeated per operation:
+
+    | Status | `type` | When |
+    | --- | --- | --- |
+    | 406 | `/problems/unsupported-version` | The request named a version this server does not serve. |
+    | 415 | `/problems/unsupported-media-type` | A write carried a body in a type the server cannot parse. |
+
+    ## Collections
+
+    `items`, `locations` and `users` answer the same page object: the rows plus
+    absolute `self`, `first`, `prev`, `next` and `last` links over `?limit=`,
+    `?sort=` and an opaque `?cursor=`, and no total count (`#254`). A cursor
+    resumes **after** the row it names.
+
+    ## Headers
+
+    `Location` on every `201`. `X-Flow-ID` is accepted, generated as a UUIDv7
+    when absent, echoed and logged as `flow_id`. `429` carries `Retry-After` in
+    seconds rather than a rate-limit header family (`#153`).
+  contact:
+    name: FreshGuard
+    url: https://github.com/marcelorodrigo/freshguard/issues
+  license:
+    name: AGPL-3.0
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  x-api-id: 0193b9a2-7c4d-7d2e-9f10-2a5c8e1b3d47
+  x-audience: component-internal
+externalDocs:
+  description: The API manual, `docs/api.md`.
+  url: https://github.com/marcelorodrigo/freshguard/blob/master/docs/api.md
+servers:
+  - url: /api
+    description: The server's own origin. The SPA owns `/`, so the API lives under `/api` (deviation `#135`, `docs/adr/0001`).
+security:
+  - fgSession: []
+tags:
+  - name: Probes
+    description: Liveness, for the container probe, the distroless healthcheck and the Android shell.
+  - name: Auth
+    description: Setup, sign-in, the session and the signed-in account.
+  - name: Password resets
+    description: The single-use recovery link the CLI prints.
+  - name: Items
+    description: The household's stock, with computed quantity and earliest expiration.
+  - name: Batches
+    description: One item's stock; a batch is consumed, never refilled below one unit.
+  - name: Locations
+    description: Where stock lives, as a tree.
+  - name: Tags
+    description: Suggestions for the item form.
+  - name: Search
+    description: Quick Consume, tiered.
+  - name: Dashboard
+    description: What expired, for the start screen.
+  - name: Reminders
+    description: What is about to expire inside its own location's window.
+  - name: Barcode
+    description: Open Food Facts lookup for form prefill.
+  - name: Users
+    description: Household accounts, administrator only.
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [Probes]
+      summary: Liveness, version and whether setup is still open.
+      description: Never authenticated, never rate-limited and never negotiated; the body is plain `application/json` whatever `Accept` says.
+      security: []
+      responses:
+        '200':
+          description: The server is up.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Health'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /setup:
+    post:
+      operationId: createSetup
+      tags: [Auth]
+      summary: Create the first administrator.
+      description: Succeeds only while there are no accounts; signs the new administrator in and sets `fg_session`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/SetupRequest'}
+      responses:
+        '201':
+          description: The administrator exists and is signed in.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/UserSession'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /session:
+    post:
+      operationId: createSession
+      tags: [Auth]
+      summary: Sign in.
+      description: Answers the same body for a wrong email and a wrong password, so no account is enumerated. Sets `fg_session`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/UserSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteSession
+      tags: [Auth]
+      summary: Sign out.
+      description: Clears the cookie and deletes the session row. A `must_reset` account may still sign out.
+      responses:
+        '204': {description: Signed out.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOrigin'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [Auth]
+      summary: The signed-in account.
+      description: Reachable while `must_reset` is set, so a flagged account can still read itself.
+      responses:
+        '200':
+          description: The signed-in user.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    patch:
+      operationId: updateMe
+      tags: [Auth]
+      summary: Update the signed-in account.
+      description: Accepts any subset of `name`, `email` and `password`; a password change also needs `current_password` and clears `must_reset`.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/ProfileUpdate'}
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOrigin'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /password-resets/{token}:
+    parameters:
+      - $ref: '#/components/parameters/ResetToken'
+    get:
+      operationId: getPasswordReset
+      tags: [Password resets]
+      summary: Validate a recovery link.
+      description: Answers the address the link was issued for, so the form can name it, or `404` when the token is unknown, used or expired.
+      security: []
+      responses:
+        '200':
+          description: The token is still usable.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ResetToken'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createPasswordReset
+      tags: [Password resets]
+      summary: Set the password by recovery link.
+      description: Marks the token used, clears `must_reset` and deletes every other reset token and session of that user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/PasswordResetRequest'}
+      responses:
+        '204': {description: The password was set.}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /items:
+    get:
+      operationId: listItems
+      tags: [Items]
+      summary: One page of items with computed quantity and earliest expiration.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/ItemSort'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of items.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createItem
+      tags: [Items]
+      summary: Create an item.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/ItemCreate'}
+      responses:
+        '201':
+          description: The item, with an empty `batches`.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ItemID'
+    get:
+      operationId: getItem
+      tags: [Items]
+      summary: An item with its batches, ordered by expiration.
+      responses:
+        '200':
+          description: The item and its batches.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    patch:
+      operationId: updateItem
+      tags: [Items]
+      summary: Update an item.
+      description: Accepts the same fields as a create; `tags` replaces the whole set.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/ItemUpdate'}
+      responses:
+        '200':
+          description: The updated item with its batches.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteItem
+      tags: [Items]
+      summary: Delete an item and cascade to its batches.
+      description: 'There is no bulk delete: a selection is one `DELETE` per row, so one row''s failure does not undo the others.'
+      responses:
+        '204': {description: Deleted.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /items/{id}/batches:
+    parameters:
+      - $ref: '#/components/parameters/ItemID'
+    post:
+      operationId: createBatch
+      tags: [Batches]
+      summary: Add a batch to an item.
+      description: The item's `quantity` and `earliest_expiration` are computed on read, so they change with no stored aggregate to drift.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/BatchCreate'}
+      responses:
+        '201':
+          description: The batch.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Batch'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /batches/{id}:
+    parameters:
+      - $ref: '#/components/parameters/BatchID'
+    patch:
+      operationId: updateBatch
+      tags: [Batches]
+      summary: Update a batch.
+      description: Accepts `location_id`, `expires_at` and `quantity`. A batch never exists with quantity zero.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/BatchUpdate'}
+      responses:
+        '200':
+          description: The updated batch.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Batch'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteBatch
+      tags: [Batches]
+      summary: Delete a batch.
+      responses:
+        '204': {description: Deleted.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /batches/{id}/consumptions:
+    parameters:
+      - $ref: '#/components/parameters/BatchID'
+    post:
+      operationId: createConsumption
+      tags: [Batches]
+      summary: Consume one unit of a batch.
+      description: |
+        Answers `200` with the affected batch state, not `201`: consumption
+        history is on the freeze list, so there is no created resource to read
+        back and no `Location` to point at. `batch` is `null` and `deleted` is
+        `true` when the last unit went. The path names the consumption, never
+        the verb (`#141`).
+      responses:
+        '200':
+          description: The item and the batch after the consume.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Consumption'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/BatchUnavailable'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /locations:
+    get:
+      operationId: listLocations
+      tags: [Locations]
+      summary: One page of locations with parent name and batch count.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/LocationSort'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of locations.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/LocationPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createLocation
+      tags: [Locations]
+      summary: Create a location.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/LocationCreate'}
+      responses:
+        '201':
+          description: The location.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Location'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /locations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LocationID'
+    patch:
+      operationId: updateLocation
+      tags: [Locations]
+      summary: Update a location.
+      description: 'An omitted field is left alone; `"parent_id": null` makes the location a root location. A parent that would create a cycle is refused with the `cycle` rule.'
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/LocationUpdate'}
+      responses:
+        '200':
+          description: The updated location.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Location'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteLocation
+      tags: [Locations]
+      summary: Delete a location; refused while it holds batches.
+      description: Children become root locations. There is no bulk delete, so a location that still holds batches is refused on its own while the other rows in the same selection are deleted.
+      responses:
+        '204': {description: Deleted.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/BadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/LocationHasBatches'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /tags:
+    get:
+      operationId: listTags
+      tags: [Tags]
+      summary: Tag suggestions, the 50 most used and then by name.
+      responses:
+        '200':
+          description: The suggestions.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/TagList'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /search:
+    get:
+      operationId: searchItems
+      tags: [Search]
+      summary: Quick Consume, tiered.
+      description: A term shorter than two characters after trimming is an empty list, not an error. Fixed limit of ten; batches carry only quantity above zero.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: The search term.
+          schema: {type: string}
+      responses:
+        '200':
+          description: The ranked results.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/SearchResults'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /dashboard/recently-expired:
+    get:
+      operationId: listRecentlyExpired
+      tags: [Dashboard]
+      summary: Up to five batches that expired before today.
+      description: Ordered by expiration, then id. A batch expiring today is not expired yet.
+      responses:
+        '200':
+          description: The expired batches.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/RecentlyExpired'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /reminders:
+    get:
+      operationId: listReminders
+      tags: [Reminders]
+      summary: Up to 50 batches about to expire inside their own location's window.
+      description: |
+        A batch counts when `quantity > 0` and its `expires_at` is between today
+        and today plus **its own location's** `expiration_notify_days`. "Today"
+        is the current date in `FRESHGUARD_TZ`. No query parameters, no paging
+        metadata, no side effects: the client asks on every load and decides
+        when to notify.
+      responses:
+        '200':
+          description: The batches inside their window.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Reminders'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /barcode/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: A barcode of 8 to 14 digits.
+        schema: {type: string, pattern: '^[0-9]{8,14}$'}
+    get:
+      operationId: lookupBarcode
+      tags: [Barcode]
+      summary: Open Food Facts lookup for form prefill.
+      description: Missing product fields are omitted, so the form only fills what is empty. Invalid input is rejected before any upstream call. Hits are cached for 24 hours and misses for one hour.
+      responses:
+        '200':
+          description: A product was found.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/Barcode'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/PasswordChangeRequired'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidBarcode'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '502': {$ref: '#/components/responses/UpstreamUnavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [Users]
+      summary: One page of accounts. Administrator only.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/UserSort'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of users.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/UserPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrPasswordChange'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createUser
+      tags: [Users]
+      summary: Create a member. Administrator only.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/UserCreate'}
+      responses:
+        '201':
+          description: The account.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrBadOriginOrPasswordChange'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    patch:
+      operationId: updateUser
+      tags: [Users]
+      summary: Update an account. Administrator only.
+      description: An administrator cannot demote themselves. A password set on another account is temporary (`must_reset`) and revokes their sessions.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/UserUpdate'}
+      responses:
+        '200':
+          description: The updated account.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrBadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/CannotDemoteSelf'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteUser
+      tags: [Users]
+      summary: Delete an account. Administrator only.
+      description: Not yourself, and not the last administrator; the last-admin check comes first, so a sole administrator deleting themselves sees `last-admin`.
+      responses:
+        '204': {description: Deleted.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrBadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/SelfOrLastAdmin'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+  /users/{id}/password:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    post:
+      operationId: setUserPassword
+      tags: [Users]
+      summary: Set a temporary password. Administrator only.
+      description: Sets `must_reset` and deletes that user's sessions, except the caller's own when they are the same user.
+      requestBody:
+        required: true
+        content:
+          application/x.freshguard+json:
+            schema: {$ref: '#/components/schemas/SetPasswordRequest'}
+      responses:
+        '204': {description: The password was set.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ForbiddenOrBadOriginOrPasswordChange'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidInput'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+
+components:
+  securitySchemes:
+    fgSession:
+      type: apiKey
+      in: cookie
+      name: fg_session
+      description: |
+        **Deviation from `#104`/`#105`, recorded as row 1 of
+        `docs/adr/0001-zalando-api-guidelines.md`.** The guidelines ask for an
+        `http bearer` or `oauth2` scheme with one permission per endpoint.
+        FreshGuard uses the session the SPA already has: an `HttpOnly`,
+        `SameSite=Lax` cookie, `Secure` on HTTPS, plus an `Origin` check on every
+        cookie-authenticated non-GET; `GET` and `HEAD` are exempt, and the
+        public operations that issue a credential never reach it (D5, D19,
+        D20). Administrator-only operations are gated by the
+        user's role, not by a scope. Nothing consumes the API outside this app's
+        own SPA and Android shell, so a bearer token would be a credential at
+        rest protecting nothing.
+
+  parameters:
+    ResetToken:
+      name: token
+      in: path
+      required: true
+      description: The single-use token the CLI printed.
+      schema: {type: string}
+    ItemID:
+      name: id
+      in: path
+      required: true
+      description: An item's UUIDv7.
+      schema: {$ref: '#/components/schemas/UUID'}
+    BatchID:
+      name: id
+      in: path
+      required: true
+      description: A batch's UUIDv7.
+      schema: {$ref: '#/components/schemas/UUID'}
+    LocationID:
+      name: id
+      in: path
+      required: true
+      description: A location's UUIDv7.
+      schema: {$ref: '#/components/schemas/UUID'}
+    UserID:
+      name: id
+      in: path
+      required: true
+      description: An account's UUIDv7.
+      schema: {$ref: '#/components/schemas/UUID'}
+    Q:
+      name: q
+      in: query
+      required: false
+      description: A substring filter, case-insensitive.
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: The page size. Defaults to 10 and is capped at 100; a value the request cannot use is `422` with the `invalid` rule for `limit`.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 10}
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The opaque token a link carries. It names the sort, the filter, the direction and the row it resumes **after**, so a request may send only the cursor. A cursor built for another sort is refused.
+      schema: {type: string}
+    ItemSort:
+      name: sort
+      in: query
+      required: false
+      description: A comma list, each key prefixed `+` (ascending, the default) or `-` (descending). An unknown field or the removed `dir` is `422`.
+      schema:
+        type: string
+        default: name
+        examples: ['-quantity,name']
+    LocationSort:
+      name: sort
+      in: query
+      required: false
+      description: A comma list, each key prefixed `+` or `-`. An unknown field or the removed `dir` is `422`.
+      schema:
+        type: string
+        default: name
+        examples: ['-created_at']
+    UserSort:
+      name: sort
+      in: query
+      required: false
+      description: A comma list, each key prefixed `+` or `-`. Rows sharing a key are separated by their id. An unknown field or the removed `dir` is `422`.
+      schema:
+        type: string
+        default: name
+        examples: ['-is_admin,name']
+
+  headers:
+    Location:
+      description: 'The absolute address of the resource that now exists. Not every one answers `GET`: a batch and an account are read through their item detail and their collection.'
+      required: true
+      schema: {type: string, format: uri}
+    FlowID:
+      description: 'The request''s correlation id: the caller''s own when it is a canonical UUID of any version, a fresh UUIDv7 otherwise. Present on every response, and logged as `flow_id`.'
+      required: true
+      schema: {$ref: '#/components/schemas/FlowID'}
+
+  responses:
+    Unauthorized:
+      description: '`/problems/unauthorized`. No session, an expired session or wrong credentials.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    BadOrigin:
+      description: '`/problems/bad-origin`. A cookie-authenticated non-GET without a matching `Origin` or same-origin `Sec-Fetch-Site`.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    BadOriginOrPasswordChange:
+      description: '`/problems/bad-origin` for a non-GET without a matching `Origin`, or `/problems/password-change-required` while `must_reset` is set.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    PasswordChangeRequired:
+      description: '`/problems/password-change-required`. The account carries `must_reset`, so every operation except `GET`/`PATCH /api/me` and `DELETE /api/session` is refused until the password is chosen.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ForbiddenOrPasswordChange:
+      description: '`/problems/forbidden` for a non-administrator caller, or `/problems/password-change-required` while `must_reset` is set.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    ForbiddenOrBadOriginOrPasswordChange:
+      description: '`/problems/forbidden` for a non-administrator caller, `/problems/bad-origin` for a non-GET without a matching `Origin`, or `/problems/password-change-required` while `must_reset` is set.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: '`/problems/not-found`. An unknown id, an unknown route, a retired `/api/v1/…` path, or a barcode no product answers.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: '`/problems/conflict`. Setup has already been completed.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    LocationHasBatches:
+      description: '`/problems/location-has-batches`. The location still holds batches; `instance` names it.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    BatchUnavailable:
+      description: '`/problems/batch-unavailable`. The consume lost the race: the batch is gone or its quantity reached zero between the read and the write.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    SelfOrLastAdmin:
+      description: '`/problems/cannot-delete-self` for the caller''s own account, or `/problems/last-admin` when the target is the only administrator; the last-admin check comes first.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    CannotDemoteSelf:
+      description: '`/problems/cannot-demote-self`. An administrator tried to remove their own administrator rights.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    InvalidInput:
+      description: '`/problems/invalid-input`. Validation failed or a collection parameter was unusable; `violations` carries the rule tokens.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    InvalidBarcode:
+      description: '`/problems/invalid-barcode`. The barcode is not 8 to 14 digits.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    RateLimited:
+      description: '`/problems/rate-limited`. A bucket is empty; `Retry-After` carries the whole seconds to wait.'
+      headers:
+        Retry-After:
+          description: Seconds until the bucket empties.
+          required: true
+          schema: {type: integer, minimum: 1}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UpstreamUnavailable:
+      description: '`/problems/upstream-unavailable`. Open Food Facts failed after its retries.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UnsupportedVersion:
+      description: '`/problems/unsupported-version`. Transport level, answered for every operation but health: the request named a version this server does not serve.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UnsupportedMediaType:
+      description: '`/problems/unsupported-media-type`. Transport level, answered for every write: the body arrived in a type the server cannot parse.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Internal:
+      description: '`/problems/internal`. Anything unexpected; the title is fixed and the wrapped error stays in the server log, reachable through `X-Flow-ID`.'
+      headers:
+        X-Flow-ID: {$ref: '#/components/headers/FlowID'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+
+  schemas:
+    UUID:
+      type: string
+      description: A UUIDv7 in canonical text form.
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      examples: ['0190a1b2-7c4d-7d2e-9f10-2a5c8e1b3d47']
+    FlowID:
+      type: string
+      description: A UUID in canonical text form, any version. A caller's `X-Flow-ID` is accepted as readily as the fresh UUIDv7 the server generates when the header is absent or is not one.
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      examples: ['0190a1b2-7c4d-7d2e-9f10-2a5c8e1b3d47', 'f47ac10b-58cc-4372-a567-0e02b2c3d479']
+    Timestamp:
+      type: string
+      description: RFC 3339 in UTC.
+      format: date-time
+      examples: ['2026-01-24T08:27:26Z']
+    Date:
+      type: string
+      description: A date-only value, `YYYY-MM-DD`.
+      format: date
+      examples: ['2026-02-01']
+
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version, setup_required, time]
+      properties:
+        status: {type: string, const: ok}
+        version: {type: string, examples: ['v0.0.1']}
+        setup_required:
+          type: boolean
+          description: True while there are no accounts.
+        time: {$ref: '#/components/schemas/Timestamp'}
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, is_admin, must_reset, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string, maxLength: 255}
+        email: {type: string, format: email, maxLength: 255}
+        is_admin: {type: boolean}
+        must_reset:
+          type: boolean
+          description: An administrator set a temporary password; only `GET`/`PATCH /api/me` and `DELETE /api/session` stay reachable.
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+
+    UserSession:
+      type: object
+      additionalProperties: false
+      required: [user]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+
+    ResetToken:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email}
+
+    ItemRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string}
+
+    Item:
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, barcode, description, tags, quantity, earliest_expiration,
+         batch_count, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string, maxLength: 255}
+        barcode: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000}
+        tags:
+          type: array
+          items: {type: string}
+        quantity:
+          type: integer
+          description: The computed sum of the item's batches.
+        earliest_expiration:
+          type: string
+          description: The computed minimum expiration, or an empty string when the item has no batch.
+          anyOf:
+            - {format: date}
+            - {const: ''}
+        batch_count: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+
+    ItemDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, barcode, description, tags, quantity, earliest_expiration,
+         batch_count, created_at, updated_at, batches]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string, maxLength: 255}
+        barcode: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000}
+        tags:
+          type: array
+          items: {type: string}
+        quantity: {type: integer}
+        earliest_expiration:
+          type: string
+          description: The computed minimum expiration, or an empty string when the item has no batch.
+          anyOf:
+            - {format: date}
+            - {const: ''}
+        batch_count: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        batches:
+          type: array
+          description: 'The item''s stock, ordered by expiration ascending. Not a collection: no `limit`, no cursor and no query.'
+          items: {$ref: '#/components/schemas/Batch'}
+
+    Batch:
+      type: object
+      additionalProperties: false
+      required: [id, item_id, location, expires_at, quantity, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        item_id: {$ref: '#/components/schemas/UUID'}
+        location: {$ref: '#/components/schemas/ItemRef'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity: {type: integer, minimum: 1}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+
+    Location:
+      type: object
+      additionalProperties: false
+      required:
+        [id, name, description, expiration_notify_days, parent, batch_count,
+         created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 255}
+        expiration_notify_days:
+          type: integer
+          minimum: 0
+          description: The reminder window, in days ahead, for the batches in this location.
+        parent:
+          description: The parent location, or `null` for a root location.
+          oneOf:
+            - {$ref: '#/components/schemas/ItemRef'}
+            - type: 'null'
+        batch_count: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+
+    Tag:
+      type: object
+      additionalProperties: false
+      required: [id, name, item_count]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string}
+        item_count: {type: integer}
+
+    TagList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/Tag'}
+
+    PageQuery:
+      type: object
+      additionalProperties: false
+      required: [sort]
+      properties:
+        q:
+          type: string
+          description: The filter the page answered; absent when the request carried none.
+        sort:
+          type: string
+          description: The order the page was read in.
+
+    ItemPage:
+      type: object
+      additionalProperties: false
+      required: [items, self, first, last, query]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Item'}
+        self: {type: string, format: uri}
+        first: {type: string, format: uri}
+        prev:
+          type: string
+          format: uri
+          description: Absent on the first page.
+        next:
+          type: string
+          format: uri
+          description: Absent on the last page.
+        last:
+          type: string
+          format: uri
+          description: The page that ends the collection.
+        query: {$ref: '#/components/schemas/PageQuery'}
+
+    LocationPage:
+      type: object
+      additionalProperties: false
+      required: [items, self, first, last, query]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Location'}
+        self: {type: string, format: uri}
+        first: {type: string, format: uri}
+        prev: {type: string, format: uri}
+        next: {type: string, format: uri}
+        last: {type: string, format: uri}
+        query: {$ref: '#/components/schemas/PageQuery'}
+
+    UserPage:
+      type: object
+      additionalProperties: false
+      required: [items, self, first, last, query]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/User'}
+        self: {type: string, format: uri}
+        first: {type: string, format: uri}
+        prev: {type: string, format: uri}
+        next: {type: string, format: uri}
+        last: {type: string, format: uri}
+        query: {$ref: '#/components/schemas/PageQuery'}
+
+    SearchBatch:
+      type: object
+      additionalProperties: false
+      required: [id, location, expires_at, quantity]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        location: {$ref: '#/components/schemas/ItemRef'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity: {type: integer}
+
+    SearchItem:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, batches]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        name: {type: string}
+        description: {type: string}
+        batches:
+          type: array
+          description: Only batches with quantity above zero.
+          items: {$ref: '#/components/schemas/SearchBatch'}
+
+    SearchResults:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/SearchItem'}
+
+    ExpiredBatch:
+      type: object
+      additionalProperties: false
+      required: [id, item_id, item, location, expires_at, quantity, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        item_id: {$ref: '#/components/schemas/UUID'}
+        item: {$ref: '#/components/schemas/ItemRef'}
+        location: {$ref: '#/components/schemas/ItemRef'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+
+    RecentlyExpired:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/ExpiredBatch'}
+
+    Reminder:
+      type: object
+      additionalProperties: false
+      required: [id, item, location, expires_at, quantity]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        item: {$ref: '#/components/schemas/ItemRef'}
+        location: {$ref: '#/components/schemas/ItemRef'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity: {type: integer}
+
+    Reminders:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Reminder'}
+
+    Consumption:
+      type: object
+      additionalProperties: false
+      required: [item, batch, deleted]
+      properties:
+        item: {$ref: '#/components/schemas/ItemRef'}
+        batch:
+          description: The batch after the consume, or `null` when it was deleted.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, quantity]
+              properties:
+                id: {$ref: '#/components/schemas/UUID'}
+                quantity: {type: integer}
+            - type: 'null'
+        deleted:
+          type: boolean
+          description: True when the last unit was consumed and the batch is gone.
+
+    Barcode:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, const: success}
+        name: {type: string}
+        description: {type: string}
+        tags:
+          type: array
+          items: {type: string}
+
+    Violation:
+      type: object
+      additionalProperties: false
+      required: [field, rule]
+      properties:
+        field: {type: string}
+        rule:
+          type: string
+          enum: [required, max, min, email, unique, mismatch, date, exists, cycle, invalid]
+
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          pattern: '^/problems/[a-z0-9]+(-[a-z0-9]+)*$'
+        title:
+          type: string
+          description: Fixed per type and never localized; the SPA owns the sentence.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: Present only where it says something the type cannot.
+        instance:
+          type: string
+          format: uri-reference
+          description: The request target, for the conflicts about one resource.
+        violations:
+          type: array
+          description: Field errors as rule tokens, never prose.
+          items: {$ref: '#/components/schemas/Violation'}
+      description: |
+        RFC 9457. The eighteen `type` values v1 answers:
+
+        | `type` | Status | When |
+        | --- | --- | --- |
+        | `/problems/unauthorized` | 401 | No session, expired session, wrong credentials |
+        | `/problems/forbidden` | 403 | Administrator-only operation, non-administrator caller |
+        | `/problems/bad-origin` | 403 | Cookie-authenticated non-GET without a matching `Origin` |
+        | `/problems/password-change-required` | 403 | `must_reset` |
+        | `/problems/not-found` | 404 | Unknown id or route |
+        | `/problems/conflict` | 409 | Setup already complete |
+        | `/problems/location-has-batches` | 409 | Delete blocked; `instance` is the location |
+        | `/problems/batch-unavailable` | 409 | Consume lost the race |
+        | `/problems/last-admin` | 409 | Deleting the only administrator |
+        | `/problems/cannot-delete-self` | 409 | Self-delete |
+        | `/problems/cannot-demote-self` | 409 | Administrator removing their own rights |
+        | `/problems/invalid-input` | 422 | Validation; `violations` carries the rule tokens |
+        | `/problems/invalid-barcode` | 422 | Not 8 to 14 digits |
+        | `/problems/rate-limited` | 429 | A bucket is empty; `Retry-After` in seconds |
+        | `/problems/upstream-unavailable` | 502 | Open Food Facts failed after retries |
+        | `/problems/internal` | 500 | Anything unexpected; fixed `title`, `X-Flow-ID` for log lookup |
+        | `/problems/unsupported-version` | 406 | Transport level, answered for every operation but health |
+        | `/problems/unsupported-media-type` | 415 | Transport level, answered for every write |
+
+    SetupRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: {type: string, maxLength: 255}
+        email: {type: string, format: email, maxLength: 255}
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string}
+
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 255}
+        email: {type: string, format: email, maxLength: 255}
+        current_password:
+          type: string
+          description: Required when `password` is present; a wrong value is the `mismatch` rule.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    ItemCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 255}
+        barcode: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000}
+        tags:
+          type: array
+          description: Trimmed, emptied entries dropped, duplicates merged case-insensitively.
+          items: {type: string}
+
+    ItemUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 255}
+        barcode: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000}
+        tags:
+          type: array
+          description: Replaces the whole set.
+          items: {type: string}
+
+    BatchCreate:
+      type: object
+      additionalProperties: false
+      required: [location_id, expires_at, quantity]
+      properties:
+        location_id: {$ref: '#/components/schemas/UUID'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Bounded to the signed 64-bit range, because the item's computed total is a `SUM`.
+
+    BatchUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        location_id: {$ref: '#/components/schemas/UUID'}
+        expires_at: {$ref: '#/components/schemas/Date'}
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 9223372036854775807
+
+    LocationCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 255}
+        expiration_notify_days:
+          type: integer
+          minimum: 0
+          default: 0
+        parent_id:
+          description: A location that exists and does not create a cycle.
+          oneOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - type: 'null'
+
+    LocationUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 255}
+        expiration_notify_days: {type: integer, minimum: 0}
+        parent_id:
+          description: An omitted field is left alone; `null` makes the location a root location.
+          oneOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - type: 'null'
+
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: {type: string, maxLength: 255}
+        email: {type: string, format: email, maxLength: 255}
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+        is_admin: {type: boolean}
+
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 255}
+        email: {type: string, format: email, maxLength: 255}
+        is_admin: {type: boolean}
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    SetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255

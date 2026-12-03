@@ -20,7 +20,7 @@ internal/httpapi/    routes, middleware, JSON envelope, SPA serving
 internal/web/        go:embed all:dist + SPA fallback
 web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/      capability host: WebView + bridge + alarms + updater (Kotlin)
-docs/                the spec set: rewrite, architecture, schema, api, import, deployment, releases, adr/
+docs/                the spec set: rewrite, architecture, schema, api, openapi, import, deployment, releases, adr/
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. Update `docs/architecture.md` when adding a package.
