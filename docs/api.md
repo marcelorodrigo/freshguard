@@ -204,7 +204,7 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`. An unknown item is `404` `/problems/not-found`. The item's computed total is bounded to the signed 64-bit range, so `quantity: max` rejects a write that would overflow `SUM`. The item's `quantity` and `earliest_expiration` are computed, so they change on the next read with no stored aggregate to drift.
 
-`PATCH /api/v1/batches/{id}` accepts `location_id`, `expires_at`, `quantity` (≥ 1) and returns the batch. A batch never exists with quantity zero: `quantity: 0` is `422` with `{"quantity":"min"}` and the schema refuses a zero row.
+`PATCH /api/v1/batches/{id}` accepts `location_id`, `expires_at`, `quantity` (≥ 1) and returns the batch. A batch never exists with quantity zero: `quantity: 0` is `422` `/problems/invalid-input` with `violations: [{"field":"quantity","rule":"min"}]`, and the schema refuses a zero row.
 
 `DELETE /api/v1/batches/{id}` → `204`; an unknown id is `404` `/problems/not-found`.
 
@@ -228,7 +228,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 {"name":"Fridge","description":"Top shelf","expiration_notify_days":3,"parent_id":"0190…"}
 ```
 
-`name` required ≤ 255; `description` ≤ 255; `expiration_notify_days` integer ≥ 0, default 0; `parent_id` nullable, must exist, must not create a cycle (`{"parent_id":"cycle"}`).
+`name` required ≤ 255; `description` ≤ 255; `expiration_notify_days` integer ≥ 0, default 0; `parent_id` nullable, must exist, must not create a cycle (`violations: [{"field":"parent_id","rule":"cycle"}]`).
 
 `PATCH /api/v1/locations/{id}` accepts the same fields. An omitted field is left alone; `"parent_id": null` makes the location a root location.
 
