@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -327,4 +328,142 @@ func TestUsersCollectionHasNoPageCount(t *testing.T) {
 	if len(decodeBody[usersResponse](t, rec).Items) != 4 {
 		t.Error("the users page does not list every account")
 	}
+}
+
+// TestCollectionLinksRoundTrip walks every page of a collection and follows
+// every link it hands out: paging forward visits each row exactly once, `prev`
+// returns the page just left, every cursor the API emits decodes, and `last`
+// always ends at the collection's final row. The cases below are the boundaries
+// a page size of 3 can fall on — empty, short, exactly one page, one page plus
+// one, and several pages.
+func TestCollectionLinksRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range []int{0, 1, 3, 4, 7, 13} {
+		for _, order := range []string{"name", "-name"} {
+			t.Run(fmt.Sprintf("%d items sorted %s", size, order), func(t *testing.T) {
+				t.Parallel()
+
+				checkPageLinks(t, size, order)
+			})
+		}
+	}
+}
+
+// checkPageLinks is one round of the property: a collection of size rows in the
+// given order, walked by the links its pages answer.
+func checkPageLinks(t *testing.T, size int, order string) {
+	t.Helper()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+	seedItems(t, env, cookie, size)
+
+	want := make([]string, size)
+	for i := range want {
+		want[i] = "Item " + twoDigitString(i+1)
+	}
+	if order == "-name" {
+		slices.Reverse(want)
+	}
+
+	seen := []string{}
+	page := pageOf(t, env, cookie, "/api/v1/items?limit=3&sort="+url.QueryEscape(order))
+	var previous []string
+
+	for range 100 {
+		names := itemNamesOf(page)
+		seen = append(seen, names...)
+
+		checkLastEndsTheCollection(t, env, cookie, page, want)
+		checkPrevIsThePageJustLeft(t, env, cookie, page, previous, want)
+
+		if page.Next == "" {
+			break
+		}
+		previous = names
+		page = pageOf(t, env, cookie, follow(t, page.Next))
+	}
+
+	if !slices.Equal(seen, want) {
+		t.Errorf("walking next visited %v, want each row once in %v", seen, want)
+	}
+}
+
+// follow renders a page link as the request the walk issues: the cursor the link
+// carries at the size the walk reads. A link with no cursor is the first page,
+// which `last` names when the collection fits in one.
+func follow(t *testing.T, link string) string {
+	t.Helper()
+
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatalf("parse link %q: %v", link, err)
+	}
+
+	query := parsed.Query()
+	if cursor := query.Get("cursor"); cursor != "" {
+		return "/api/v1/items?limit=3&cursor=" + cursor
+	}
+
+	return "/api/v1/items?limit=3&sort=" + url.QueryEscape(query.Get("sort"))
+}
+
+// checkLastEndsTheCollection follows `last`, which must land on a page whose own
+// final row is the collection's final row.
+func checkLastEndsTheCollection(t *testing.T, env *testEnv, cookie *http.Cookie, page *itemsResponse, want []string) {
+	t.Helper()
+
+	if page.Last == "" {
+		t.Fatal("a page answers no last link, and the page object always carries one")
+	}
+	if len(want) == 0 {
+		// An empty collection: `last` is the first page, and there is no final
+		// row for it to end with.
+		return
+	}
+
+	names := itemNamesOf(pageOf(t, env, cookie, follow(t, page.Last)))
+	if len(names) == 0 {
+		t.Fatalf("last landed on an empty page, want one ending with %q", want[len(want)-1])
+	}
+	if got := names[len(names)-1]; got != want[len(want)-1] {
+		t.Errorf("last ends with %q, want the collection's final row %q", got, want[len(want)-1])
+	}
+}
+
+// checkPrevIsThePageJustLeft follows `prev` and compares it with the page the
+// walk arrived from, when there was one.
+func checkPrevIsThePageJustLeft(t *testing.T, env *testEnv, cookie *http.Cookie, page *itemsResponse, previous, want []string) {
+	t.Helper()
+
+	if previous == nil {
+		if page.Prev != "" {
+			t.Error("the first page has a prev link")
+		}
+		return
+	}
+	if page.Prev == "" {
+		t.Error("a page reached with next has no prev link")
+		return
+	}
+
+	left := pageOf(t, env, cookie, follow(t, page.Prev))
+	if names := itemNamesOf(left); !slices.Equal(names, previous) {
+		t.Errorf("prev returned %v, want the page just left %v", names, previous)
+	}
+
+	// The page reached going back must still name the collection's end: a
+	// backwards read that fits in one page is the first page, not the last one.
+	checkLastEndsTheCollection(t, env, cookie, left, want)
+}
+
+// itemNamesOf is the names of a page's rows, in the order it answers them.
+func itemNamesOf(page *itemsResponse) []string {
+	names := make([]string, len(page.Items))
+	for i, item := range page.Items {
+		names[i] = item.Name
+	}
+
+	return names
 }
