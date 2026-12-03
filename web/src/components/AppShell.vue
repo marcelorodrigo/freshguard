@@ -7,6 +7,7 @@ import { setLocale, type Locale } from '../i18n';
 import { syncNotifications } from '../notifications';
 import { session, signOut } from '../session';
 import { pushToast } from '../toast';
+import ThemeSwitch from './ThemeSwitch.vue';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -174,10 +175,12 @@ async function handleSignOut(): Promise<void> {
           </svg>
         </button>
 
-        <div class="lg:ml-auto">
+        <div class="ml-auto flex items-center gap-2">
+          <ThemeSwitch />
+
           <details class="relative">
             <summary
-              class="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-muted"
+              class="flex min-w-0 cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-muted"
             >
               <span class="max-w-40 truncate">{{ user?.name }}</span>
               <svg
@@ -242,6 +245,7 @@ async function handleSignOut(): Promise<void> {
                 <button
                   type="button"
                   class="block w-full rounded px-2 py-2 text-left text-sm font-medium text-danger-strong hover:bg-danger-surface"
+                  data-test="shell-sign-out"
                   @click="handleSignOut"
                 >
                   {{ t('auth.signOut') }}
