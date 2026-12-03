@@ -132,59 +132,14 @@ describe('ItemsListView', () => {
     ).toBeUndefined();
   });
 
-  it('drops the page links as soon as the search text changes', async () => {
-    vi.mocked(listItems).mockImplementation(async () =>
-      page([makeItem()], {
-        next: 'http://example.com/api/items?cursor=next-page&limit=10&sort=name',
-      }),
-    );
-
-    await mountView();
-    expect(wrapper.find('[data-test="items-next"]').exists()).toBe(true);
-
-    vi.useFakeTimers();
-    await wrapper.find('[data-test="items-search"]').setValue('milk');
-
-    // The cursor names the filter it was built for, so it is gone before the
-    // debounced read can send it with the new one.
-    expect(wrapper.find('[data-test="items-next"]').exists()).toBe(false);
-    vi.useRealTimers();
-  });
-
-  it('returns to the first page when the next page comes back empty', async () => {
-    const next = 'http://example.com/api/items?cursor=gone&limit=10&sort=name';
-    vi.mocked(listItems).mockImplementation(async (filters = {}) => {
-      if (filters.cursor === 'gone') {
-        // Another client deleted the rows this page held: an empty page
-        // answers no links at all.
-        return page([]);
-      }
-      return page([makeItem()], { next });
-    });
-
-    await mountView();
-    await wrapper.find('[data-test="items-next"]').trigger('click');
-    await flushPromises();
-
-    expect(listItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: undefined }),
-    );
-    expect(wrapper.findAll('[data-test="item-row"]')).toHaveLength(1);
-  });
-
-  it('asks for the next page in the order the column header names', async () => {
+  it('sorts by the column header it names, returning to the first page', async () => {
     await mountView();
 
     await wrapper.find('[data-test="sort-name"]').trigger('click');
     await flushPromises();
+
     expect(listItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: '-name', cursor: undefined }),
-    );
-
-    await wrapper.find('[data-test="sort-name"]').trigger('click');
-    await flushPromises();
-    expect(listItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'name', cursor: undefined }),
     );
   });
 

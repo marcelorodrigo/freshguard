@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
 import {
   deleteEach,
   deleteItem,
-  cursorOf,
   listItems,
   type DeleteOutcome,
   type Item,
   type ItemSort,
 } from '../api';
+import { createCollection } from '../collection';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { errorMessageKey } from '../errorMessages';
 import { formatDate } from '../format';
@@ -19,17 +19,33 @@ import { pushToast } from '../toast';
 
 const { t } = useI18n();
 
-const items = ref<Item[]>([]);
-/** The neighbouring pages this one names; an absent one is a disabled button. */
-const cursors = ref<{ next?: string; prev?: string }>({});
-/** The cursor this page was read at, so a reload re-reads the same page. */
-const cursor = ref<string | undefined>(undefined);
-const loading = ref(false);
-const failure = ref('');
-const search = ref('');
-const sort = ref<ItemSort>('name');
-const dir = ref<'asc' | 'desc'>('asc');
-const selected = ref<string[]>([]);
+/**
+ * The paged collection: the rows, the cursors either side, the debounced
+ * filter, the sort and the selection. The screen keeps its markup and rules.
+ */
+const {
+  rows,
+  loading,
+  failure,
+  cursors,
+  search,
+  selected,
+  allSelected,
+  load,
+  sortBy,
+  sortMark,
+  goTo,
+  toggleAll,
+  toggleOne,
+  dispose,
+} = createCollection<Item, ItemSort>({
+  read: listItems,
+  initialSort: 'name',
+  messageOf: (cause) => t(errorMessageKey(cause)),
+});
+
+onMounted(load);
+onBeforeUnmount(dispose);
 
 const columns = reactive({
   description: false,
@@ -41,138 +57,6 @@ const columns = reactive({
 
 type PendingDelete = { kind: 'single'; id: string } | { kind: 'bulk' };
 const pendingDelete = ref<PendingDelete | null>(null);
-
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-// Which load a response belongs to, so a slow one cannot land after
-// a newer one and repaint the screen with another query's rows.
-let latestLoad = 0;
-
-const allSelected = computed(
-  () => items.value.length > 0 && items.value.every((item) => selected.value.includes(item.id)),
-);
-
-/** The order as the API spells it: a "-" prefix descends. */
-const order = computed<ItemSort | `-${ItemSort}`>(() =>
-  dir.value === 'desc' ? `-${sort.value}` : sort.value,
-);
-
-async function load(): Promise<void> {
-  loading.value = true;
-  failure.value = '';
-
-  // A later load wins: an older response may land after it, with rows and
-  // cursors for a query the screen no longer shows.
-  const request = ++latestLoad;
-  const resumed = cursor.value;
-  const previous = cursors.value.prev;
-
-  try {
-    const result = await listItems({
-      q: search.value.trim(),
-      sort: order.value,
-      limit: 10,
-      cursor: cursor.value,
-    });
-    if (request !== latestLoad) {
-      return;
-    }
-
-    items.value = result.items;
-    cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
-    selected.value = [];
-
-    await recoverFromEmptyPage(resumed, previous, items.value.length);
-  } catch (error) {
-    if (request !== latestLoad) {
-      return;
-    }
-    items.value = [];
-    failure.value = t(errorMessageKey(error));
-  } finally {
-    if (request === latestLoad) {
-      loading.value = false;
-    }
-  }
-}
-
-watch(search, () => {
-  // The cursor names the filter it was built for, so it stops being usable the
-  // moment the box changes: clearing it here also disables Next and Previous
-  // until the debounced read answers.
-  cursor.value = undefined;
-  cursors.value = {};
-
-  if (searchTimer !== null) {
-    clearTimeout(searchTimer);
-  }
-  searchTimer = setTimeout(() => {
-    void load();
-  }, 250);
-});
-
-onMounted(load);
-onBeforeUnmount(() => {
-  if (searchTimer !== null) {
-    clearTimeout(searchTimer);
-  }
-});
-
-function sortBy(field: ItemSort): void {
-  if (sort.value === field) {
-    dir.value = dir.value === 'asc' ? 'desc' : 'asc';
-  } else {
-    sort.value = field;
-    dir.value = 'asc';
-  }
-  cursor.value = undefined;
-  void load();
-}
-
-/**
- * A page can empty out under its cursor — another client deleted its rows — and
- * an empty page answers no links at all, so it has no way back of its own. Such
- * a load steps to the page before it, or to the first page when there is none,
- * rather than leaving the screen with no way out.
- */
-async function recoverFromEmptyPage(
-  resumed: string | undefined,
-  previous: string | undefined,
-  rows: number,
-): Promise<void> {
-  if (rows > 0 || resumed === undefined) {
-    return;
-  }
-
-  cursor.value = previous;
-  await load();
-}
-
-function sortMark(field: ItemSort): string {
-  if (sort.value !== field) {
-    return '';
-  }
-  return dir.value === 'asc' ? '↑' : '↓';
-}
-
-/** Reads the page a link points at; an absent neighbour is a disabled button. */
-function goTo(link: string | undefined): void {
-  if (link === undefined) {
-    return;
-  }
-  cursor.value = link;
-  void load();
-}
-
-
-function toggleAll(): void {
-  selected.value = allSelected.value ? [] : items.value.map((item) => item.id);
-}
-
-function toggleOne(id: string): void {
-  selected.value = selected.value.includes(id)
-    ? selected.value.filter((selectedID) => selectedID !== id)
-    : [...selected.value, id];
-}
 
 function askDelete(item: Item): void {
   pendingDelete.value = { kind: 'single', id: item.id };
@@ -194,7 +78,7 @@ async function confirmDelete(): Promise<void> {
       await deleteItem(pending.id);
       pushToast({ level: 'success', title: t('items.deleted') });
     } else {
-      const chosen = items.value.filter((item) => selected.value.includes(item.id));
+      const chosen = rows.value.filter((item) => selected.value.includes(item.id));
       selected.value = [];
       if (chosen.length > 0) {
         reportBulkOutcome(await deleteEach(chosen, deleteItem));
@@ -342,7 +226,7 @@ function reportBulkOutcome(outcome: DeleteOutcome): void {
     </p>
 
     <div
-      v-if="!loading && items.length > 0"
+      v-if="!loading && rows.length > 0"
       class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
     >
       <table class="min-w-full divide-y divide-line text-sm">
@@ -441,7 +325,7 @@ function reportBulkOutcome(outcome: DeleteOutcome): void {
 
         <tbody class="divide-y divide-line-muted">
           <tr
-            v-for="item in items"
+            v-for="item in rows"
             :key="item.id"
             class="hover:bg-surface-sunken"
             data-test="item-row"
@@ -537,7 +421,7 @@ function reportBulkOutcome(outcome: DeleteOutcome): void {
     </p>
 
     <div
-      v-else-if="failure === '' && items.length === 0"
+      v-else-if="failure === '' && rows.length === 0"
       class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
       data-test="items-empty"
     >

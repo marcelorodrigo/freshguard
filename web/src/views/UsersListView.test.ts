@@ -309,48 +309,13 @@ describe('UsersListView', () => {
     );
   });
 
-  it('ignores a response that a newer load has replaced', async () => {
-    let releaseSlow: (value: Page<User>) => void = () => {};
-    const slow = new Promise<Page<User>>((resolve) => {
-      releaseSlow = resolve;
-    });
-
-    vi.mocked(listUsers)
-      .mockImplementationOnce(async () => slow)
-      .mockResolvedValueOnce(page([ana]));
-
-    await mountView();
-
-    // A second read starts while the first is still in flight.
-    vi.useFakeTimers();
-    await wrapper.find('[data-test="users-search"]').setValue('ana');
-    await vi.advanceTimersByTimeAsync(300);
-    vi.useRealTimers();
-    await flushPromises();
-
-    expect(wrapper.findAll('[data-test="user-row"]')).toHaveLength(1);
-
-    // The first one lands last, with the rows and cursors of another query.
-    releaseSlow(page([admin]));
-    await flushPromises();
-
-    expect(wrapper.text()).toContain('Ana');
-    expect(wrapper.text()).not.toContain('Marcelo');
-  });
-
-  it('sorts by email in both directions', async () => {
+  it('sorts by the column header it names', async () => {
     await mountView();
 
     await wrapper.find('[data-test="sort-email"]').trigger('click');
     await flushPromises();
     expect(listUsers).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: 'email' }),
-    );
-
-    await wrapper.find('[data-test="sort-email"]').trigger('click');
-    await flushPromises();
-    expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: '-email' }),
     );
   });
 

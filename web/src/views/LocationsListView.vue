@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
   ApiError,
   createLocation,
-  cursorOf,
   deleteEach,
   deleteLocation,
   listEveryPage,
@@ -16,6 +15,7 @@ import {
   type LocationInput,
   type LocationSort,
 } from '../api';
+import { createCollection } from '../collection';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ModalDialog from '../components/ModalDialog.vue';
 import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
@@ -24,18 +24,32 @@ import { pushToast } from '../toast';
 
 const { t } = useI18n();
 
-const locations = ref<Location[]>([]);
+/**
+ * The paged collection: the rows, the cursors either side, the debounced
+ * filter, the sort and the selection. The screen keeps its markup and rules.
+ */
+const {
+  rows,
+  loading,
+  failure,
+  cursors,
+  search,
+  selected,
+  allSelected,
+  load,
+  sortBy,
+  sortMark,
+  goTo,
+  toggleAll,
+  toggleOne,
+  dispose,
+} = createCollection<Location, LocationSort>({
+  read: listLocations,
+  initialSort: 'name',
+  messageOf: (cause) => t(errorMessageKey(cause)),
+});
+
 const allLocations = ref<Location[]>([]);
-/** The neighbouring pages this one names; an absent one is a disabled button. */
-const cursors = ref<{ next?: string; prev?: string }>({});
-/** The cursor this page was read at, so a reload re-reads the same page. */
-const cursor = ref<string | undefined>(undefined);
-const loading = ref(false);
-const failure = ref('');
-const search = ref('');
-const sort = ref<LocationSort>('name');
-const dir = ref<'asc' | 'desc'>('asc');
-const selected = ref<string[]>([]);
 
 const columns = reactive({
   created: false,
@@ -68,22 +82,6 @@ const formErrors = reactive({
 type PendingDelete = { kind: 'single'; location: Location } | { kind: 'bulk' };
 const pendingDelete = ref<PendingDelete | null>(null);
 
-let searchTimer: ReturnType<typeof setTimeout> | null = null;
-// Which load a response belongs to, so a slow one cannot land after
-// a newer one and repaint the screen with another query's rows.
-let latestLoad = 0;
-
-const allSelected = computed(
-  () =>
-    locations.value.length > 0 &&
-    locations.value.every((location) => selected.value.includes(location.id)),
-);
-
-/** The order as the API spells it: a "-" prefix descends. */
-const order = computed<LocationSort | `-${LocationSort}`>(() =>
-  dir.value === 'desc' ? `-${sort.value}` : sort.value,
-);
-
 /** The parent search filters the select's options; the selected one stays. */
 const parentOptions = computed(() => {
   const term = parentSearch.value.trim().toLowerCase();
@@ -113,46 +111,6 @@ const deleteBody = computed(() =>
     : t('locations.deleteModal'),
 );
 
-async function load(): Promise<void> {
-  loading.value = true;
-  failure.value = '';
-
-  // A later load wins: an older response may land after it, with rows and
-  // cursors for a query the screen no longer shows.
-  const request = ++latestLoad;
-  const resumed = cursor.value;
-  const previous = cursors.value.prev;
-
-  try {
-    const result = await listLocations({
-      q: search.value.trim(),
-      sort: order.value,
-      limit: 10,
-      cursor: cursor.value,
-    });
-    if (request !== latestLoad) {
-      return;
-    }
-
-    locations.value = result.items;
-    cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
-    selected.value = [];
-
-    await recoverFromEmptyPage(resumed, previous, locations.value.length);
-  } catch (error) {
-    if (request !== latestLoad) {
-      return;
-    }
-    locations.value = [];
-    failure.value = t(errorMessageKey(error));
-  } finally {
-    if (request === latestLoad) {
-      loading.value = false;
-    }
-  }
-}
-
-/** The parent select needs every location, not just the visible page. */
 async function loadAllLocations(): Promise<void> {
   optionsLoading.value = true;
   optionsError.value = '';
@@ -169,90 +127,11 @@ async function loadAllLocations(): Promise<void> {
   }
 }
 
-watch(search, () => {
-  // The cursor names the filter it was built for, so it stops being usable the
-  // moment the box changes: clearing it here also disables Next and Previous
-  // until the debounced read answers.
-  cursor.value = undefined;
-  cursors.value = {};
-
-  if (searchTimer !== null) {
-    clearTimeout(searchTimer);
-  }
-  searchTimer = setTimeout(() => {
-    void load();
-  }, 250);
-});
-
 onMounted(() => {
   void load();
   void loadAllLocations();
 });
-
-onBeforeUnmount(() => {
-  if (searchTimer !== null) {
-    clearTimeout(searchTimer);
-  }
-});
-
-function sortBy(field: LocationSort): void {
-  if (sort.value === field) {
-    dir.value = dir.value === 'asc' ? 'desc' : 'asc';
-  } else {
-    sort.value = field;
-    dir.value = 'asc';
-  }
-  cursor.value = undefined;
-  void load();
-}
-
-/**
- * A page can empty out under its cursor — another client deleted its rows — and
- * an empty page answers no links at all, so it has no way back of its own. Such
- * a load steps to the page before it, or to the first page when there is none,
- * rather than leaving the screen with no way out.
- */
-async function recoverFromEmptyPage(
-  resumed: string | undefined,
-  previous: string | undefined,
-  rows: number,
-): Promise<void> {
-  if (rows > 0 || resumed === undefined) {
-    return;
-  }
-
-  cursor.value = previous;
-  await load();
-}
-
-function sortMark(field: LocationSort): string {
-  if (sort.value !== field) {
-    return '';
-  }
-  return dir.value === 'asc' ? '↑' : '↓';
-}
-
-/** Reads the page a link points at; an absent neighbour is a disabled button. */
-function goTo(link: string | undefined): void {
-  if (link === undefined) {
-    return;
-  }
-  cursor.value = link;
-  void load();
-}
-
-
-function toggleAll(): void {
-  selected.value = allSelected.value
-    ? []
-    : locations.value.map((location) => location.id);
-}
-
-function toggleOne(id: string): void {
-  selected.value = selected.value.includes(id)
-    ? selected.value.filter((selectedID) => selectedID !== id)
-    : [...selected.value, id];
-}
+onBeforeUnmount(dispose);
 
 function resetFormErrors(): void {
   formErrors.name = '';
@@ -479,7 +358,7 @@ async function confirmDelete(): Promise<void> {
       reportDeleteFailure(error);
     }
   } else {
-    const chosen = locations.value.filter((location) =>
+    const chosen = rows.value.filter((location) =>
       selected.value.includes(location.id),
     );
     selected.value = [];
@@ -588,7 +467,7 @@ async function confirmDelete(): Promise<void> {
     </p>
 
     <div
-      v-if="!loading && locations.length > 0"
+      v-if="!loading && rows.length > 0"
       class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
     >
       <table class="min-w-full divide-y divide-line text-sm">
@@ -660,7 +539,7 @@ async function confirmDelete(): Promise<void> {
 
         <tbody class="divide-y divide-line-muted">
           <tr
-            v-for="location in locations"
+            v-for="location in rows"
             :key="location.id"
             class="hover:bg-surface-sunken"
             data-test="location-row"
@@ -760,7 +639,7 @@ async function confirmDelete(): Promise<void> {
     </p>
 
     <div
-      v-else-if="failure === '' && locations.length === 0"
+      v-else-if="failure === '' && rows.length === 0"
       class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
       data-test="locations-empty"
     >

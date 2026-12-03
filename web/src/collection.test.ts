@@ -1,0 +1,344 @@
+import { nextTick } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { CollectionQuery, Page } from './api';
+import { createCollection, type Collection } from './collection';
+
+interface Row {
+  id: string;
+  name: string;
+}
+
+type Sort = 'name' | 'created_at';
+
+const NEXT_PAGE = 'http://example.com/api/rows?cursor=next-page&limit=10&sort=name';
+const BACK = 'http://example.com/api/rows?cursor=back&limit=10&sort=name';
+
+function makeRow(id: string, name = id): Row {
+  return { id, name };
+}
+
+/** One page of a collection, with links that resume at a cursor. */
+function page(rows: Row[], links: { next?: string; prev?: string } = {}): Page<Row> {
+  return {
+    items: rows,
+    self: 'http://example.com/api/rows?limit=10&sort=name',
+    first: 'http://example.com/api/rows?limit=10&sort=name',
+    prev: links.prev,
+    next: links.next,
+    last: 'http://example.com/api/rows?limit=10&sort=name',
+    query: { sort: 'name' },
+  };
+}
+
+type Read = (query: CollectionQuery<Sort>) => Promise<Page<Row>>;
+
+function create(read: Read): Collection<Row, Sort> {
+  return createCollection<Row, Sort>({
+    read,
+    initialSort: 'name',
+    messageOf: (failure) => `failed: ${String(failure)}`,
+  });
+}
+
+/** A read that answers only when the test says so, for out-of-order arrivals. */
+function deferred(): {
+  promise: Promise<Page<Row>>;
+  settle: (value: Page<Row>) => void;
+  fail: (reason: Error) => void;
+} {
+  let settle: (value: Page<Row>) => void = () => {};
+  let fail: (reason: Error) => void = () => {};
+  const promise = new Promise<Page<Row>>((resolve, reject) => {
+    settle = resolve;
+    fail = reject;
+  });
+
+  return { promise, settle, fail };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('createCollection', () => {
+  it('reads the first page on load', async () => {
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+
+    expect(collection.rows.value).toEqual([]);
+    expect(collection.loading.value).toBe(false);
+
+    await collection.load();
+
+    expect(read).toHaveBeenCalledWith({
+      q: '',
+      sort: 'name',
+      limit: 10,
+      cursor: undefined,
+    });
+    expect(collection.rows.value).toEqual([makeRow('a')]);
+    expect(collection.loading.value).toBe(false);
+    expect(collection.failure.value).toBe('');
+
+    collection.dispose();
+  });
+
+  it('steps to the neighbouring page by the cursor its link names', async () => {
+    const read = vi.fn<Read>(async (query) => {
+      if (query.cursor === 'next-page') {
+        return page([makeRow('b')], { prev: BACK });
+      }
+      return page([makeRow('a')], { next: NEXT_PAGE });
+    });
+    const collection = create(read);
+    await collection.load();
+
+    expect(collection.cursors.value).toEqual({
+      next: 'next-page',
+      prev: undefined,
+    });
+
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('b')]));
+
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'next-page' }));
+    expect(collection.cursors.value).toEqual({ next: undefined, prev: 'back' });
+
+    collection.goTo(collection.cursors.value.prev);
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'back' })),
+    );
+
+    collection.dispose();
+  });
+
+  it('offers no cursor for a neighbour the page does not name', async () => {
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+    await collection.load();
+
+    expect(collection.cursors.value.prev).toBeUndefined();
+    expect(collection.cursors.value.next).toBeUndefined();
+
+    // An absent neighbour is a disabled button: asking for it reads nothing.
+    collection.goTo(collection.cursors.value.next);
+    await nextTick();
+    expect(read).toHaveBeenCalledTimes(1);
+
+    collection.dispose();
+  });
+
+  it('reads once after a pause in typing, not once per keystroke', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+    await collection.load();
+
+    collection.search.value = 'm';
+    collection.search.value = 'mi';
+    collection.search.value = 'mil';
+    await vi.advanceTimersByTimeAsync(249);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'mil' }));
+
+    collection.dispose();
+  });
+
+  it('drops the cursor and its links the moment the filter changes', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')], { next: NEXT_PAGE }));
+    const collection = create(read);
+    await collection.load();
+    expect(collection.cursors.value.next).toBe('next-page');
+
+    collection.search.value = 'milk';
+    await nextTick();
+
+    // The cursor names the filter it was built for, so next and previous are
+    // gone before the debounced read can send it with the new one.
+    expect(collection.cursors.value).toEqual({});
+
+    collection.dispose();
+  });
+
+  it('ignores a response a newer load has replaced', async () => {
+    const slow = deferred();
+    const read = vi.fn<Read>().mockImplementationOnce(async () => slow.promise);
+    read.mockResolvedValue(page([makeRow('new')]));
+    const collection = create(read);
+
+    const first = collection.load();
+    collection.sortBy('created_at');
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('new')]));
+
+    // The replaced load lands last, carrying another query's rows and cursors.
+    slow.settle(page([makeRow('stale')], { next: NEXT_PAGE }));
+    await first;
+
+    expect(collection.rows.value).toEqual([makeRow('new')]);
+    expect(collection.cursors.value).toEqual({ next: undefined, prev: undefined });
+
+    collection.dispose();
+  });
+
+  it('keeps the newest rows when a replaced load fails', async () => {
+    const slow = deferred();
+    const read = vi.fn<Read>().mockImplementationOnce(async () => slow.promise);
+    read.mockResolvedValue(page([makeRow('new')]));
+    const collection = create(read);
+
+    const first = collection.load();
+    collection.sortBy('created_at');
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('new')]));
+
+    // The read this one replaced fails after the newer one landed; it must not
+    // clear the rows the screen is showing.
+    slow.fail(new Error('offline'));
+    await first;
+
+    expect(collection.rows.value).toEqual([makeRow('new')]);
+    expect(collection.failure.value).toBe('');
+    expect(collection.loading.value).toBe(false);
+
+    collection.dispose();
+  });
+
+  it('steps back from a page that emptied under its cursor', async () => {
+    const read = vi.fn<Read>(async (query) => {
+      if (query.cursor === 'gone') {
+        // Another client deleted the rows this page held; an empty page names
+        // no links at all, so it offers no way back of its own.
+        return page([]);
+      }
+      return page([makeRow('a')], { next: 'http://example.com/api/rows?cursor=gone' });
+    });
+    const collection = create(read);
+    await collection.load();
+
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));
+    expect(collection.rows.value).toEqual([makeRow('a')]);
+
+    collection.dispose();
+  });
+
+  it('toggles one column between ascending, descending and the header mark', async () => {
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+    await collection.load();
+
+    expect(collection.sortMark('name')).toBe('↑');
+    expect(collection.sortMark('created_at')).toBe('');
+
+    collection.sortBy('name');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ sort: '-name' })),
+    );
+    expect(collection.sortMark('name')).toBe('↓');
+
+    collection.sortBy('name');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name' })),
+    );
+    expect(collection.sortMark('name')).toBe('↑');
+
+    collection.dispose();
+  });
+
+  it('returns to the first page when the sort changes', async () => {
+    const read = vi.fn<Read>(async (query) => {
+      if (query.cursor === 'next-page') {
+        return page([makeRow('b')], { prev: BACK });
+      }
+      return page([makeRow('a')], { next: NEXT_PAGE });
+    });
+    const collection = create(read);
+    await collection.load();
+
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('b')]));
+
+    collection.sortBy('created_at');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'created_at', cursor: undefined }),
+      ),
+    );
+
+    collection.dispose();
+  });
+
+  it('clears the selection on a new page and selects the rows it shows', async () => {
+    const read = vi.fn<Read>(async (query) => {
+      if (query.cursor === 'next-page') {
+        return page([makeRow('b')]);
+      }
+      return page([makeRow('a'), makeRow('c')], { next: NEXT_PAGE });
+    });
+    const collection = create(read);
+    await collection.load();
+
+    collection.toggleOne('a');
+    expect(collection.selected.value).toEqual(['a']);
+
+    collection.toggleAll();
+    expect(collection.selected.value).toEqual(['a', 'c']);
+    expect(collection.allSelected.value).toBe(true);
+
+    collection.toggleAll();
+    expect(collection.selected.value).toEqual([]);
+    expect(collection.allSelected.value).toBe(false);
+
+    collection.toggleOne('a');
+    collection.toggleOne('a');
+    expect(collection.selected.value).toEqual([]);
+
+    collection.toggleAll();
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('b')]));
+
+    // Reading a new page clears the selection: the rows it named are gone.
+    expect(collection.selected.value).toEqual([]);
+
+    collection.dispose();
+  });
+
+  it('clears the rows and surfaces the message when a read fails', async () => {
+    const read = vi.fn<Read>()
+      .mockResolvedValueOnce(page([makeRow('a')]))
+      .mockRejectedValueOnce(new Error('offline'));
+    const collection = create(read);
+    await collection.load();
+
+    await collection.load();
+
+    expect(collection.rows.value).toEqual([]);
+    expect(collection.failure.value).toBe('failed: Error: offline');
+    expect(collection.loading.value).toBe(false);
+
+    collection.dispose();
+  });
+
+  it('schedules nothing after disposal and cancels a pending read', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+    await collection.load();
+
+    collection.search.value = 'milk';
+    collection.dispose();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // The watcher is gone with the disposer: a later edit schedules nothing.
+    collection.search.value = 'milk again';
+    await vi.advanceTimersByTimeAsync(300);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});
