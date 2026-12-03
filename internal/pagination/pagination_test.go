@@ -44,6 +44,12 @@ func TestParse(t *testing.T) {
 			limit: 10,
 			sort:  "-rank,name",
 		},
+		{
+			name:  "a repeated field orders nothing new",
+			query: pagination.Query{Sort: "name,-name,name"},
+			limit: 10,
+			sort:  "name",
+		},
 	}
 
 	for _, test := range tests {
@@ -64,6 +70,9 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// dirParam is the parameter ?sort= replaced, which a request may still carry.
+func dirParam(value string) *string { return &value }
+
 func TestParseRejectsAnUnusableQuery(t *testing.T) {
 	t.Parallel()
 
@@ -72,10 +81,12 @@ func TestParseRejectsAnUnusableQuery(t *testing.T) {
 		query pagination.Query
 		field string
 	}{
-		{name: "dir is gone", query: pagination.Query{Dir: "desc"}, field: "sort"},
+		{name: "dir is gone", query: pagination.Query{Dir: dirParam("desc")}, field: "sort"},
+		{name: "an empty dir names no direction either", query: pagination.Query{Dir: dirParam("")}, field: "sort"},
 		{name: "limit is not a number", query: pagination.Query{Limit: "ten"}, field: "limit"},
 		{name: "limit is not positive", query: pagination.Query{Limit: "0"}, field: "limit"},
 		{name: "sort names an unknown field", query: pagination.Query{Sort: "colour"}, field: "sort"},
+		{name: "a key carries one prefix", query: pagination.Query{Sort: "--name"}, field: "sort"},
 		{name: "sort names an empty field", query: pagination.Query{Sort: "name,"}, field: "sort"},
 		{name: "cursor is not base64", query: pagination.Query{Cursor: "%%%"}, field: "cursor"},
 	}
@@ -174,6 +185,14 @@ func TestDecodeRejectsAMalformedCursor(t *testing.T) {
 		{
 			name:   "no id",
 			cursor: token(t, `{"sort":["name"],"backward":false,"values":["Milk",null]}`),
+		},
+		{
+			name:   "a second value after the object",
+			cursor: token(t, `{"sort":["name"],"backward":false,"values":["Milk","id-1"]}{}`),
+		},
+		{
+			name:   "a NULL for a field a row always has",
+			cursor: token(t, `{"sort":["name"],"backward":false,"values":[null,"id-1"]}`),
 		},
 		{name: "too long", cursor: strings.Repeat("A", 4096)},
 	}
@@ -434,9 +453,21 @@ func TestSpanPage(t *testing.T) {
 			self:  "the-request-cursor",
 			first: first,
 			last:  last,
-			// No prev: this is the first page, and so also the last.
+			// A backwards read knows nothing about what follows, so the tail is
+			// read: the collection continues past this page.
+			final:    final,
 			wantNext: "J/id-10",
-			wantLast: "=self",
+			wantLast: "T/id-20",
+		},
+		{
+			name: "a backwards read of a collection that fits in one page",
+			span: pagination.Span{Limit: 10, Rows: 4, Resumed: true, Backward: true},
+			self: "the-request-cursor",
+			// No tail boundary: the collection has one page, so `last` is the
+			// first page, which is the URL without a cursor.
+			first:    first,
+			last:     last,
+			wantNext: "J/id-10",
 		},
 		{
 			name: "an empty page has no neighbouring page",

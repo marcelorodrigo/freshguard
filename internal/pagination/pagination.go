@@ -16,6 +16,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -154,9 +156,10 @@ type Query struct {
 	Sort   string
 	Limit  string
 	Cursor string
-	// Dir is the parameter ?sort= replaced. It is refused rather than ignored,
-	// so a client written against the old collection shape fails loudly.
-	Dir string
+	// Dir is the parameter ?sort= replaced, nil when the request carried none.
+	// It is refused rather than ignored — even with an empty value — so a
+	// client written against the old collection shape fails loudly.
+	Dir *string
 }
 
 // Request is a validated collection query.
@@ -201,7 +204,7 @@ func (r Request) cursor(values []Value, backward bool) string {
 // An empty sort falls back to the collection's default, and a cursor carries
 // the sort it was built for, so a request may omit ?sort= and still resume.
 func (q Query) Parse(sortable Sortable) (Request, error) {
-	if q.Dir != "" {
+	if q.Dir != nil {
 		return Request{}, &InvalidError{Field: "sort"}
 	}
 
@@ -293,14 +296,23 @@ func (s Sortable) keys(raw string) ([]Key, error) {
 
 	names := strings.Split(raw, ",")
 	keys := make([]Key, 0, len(names))
+	seen := make(map[string]struct{}, len(names))
 
 	for _, name := range names {
 		name = strings.TrimSpace(name)
+		// One prefix per key: "--name" names no field, so the lookup refuses it.
 		descending := strings.HasPrefix(name, "-")
-		field, ok := s.field(strings.TrimLeft(name, "+-"))
+		field, ok := s.field(strings.TrimPrefix(strings.TrimPrefix(name, "+"), "-"))
 		if !ok {
 			return nil, &InvalidError{Field: "sort"}
 		}
+
+		// A repeated field orders nothing the first mention did not, and the
+		// cursor it would build could outgrow the length Decode accepts.
+		if _, repeated := seen[field.Name]; repeated {
+			continue
+		}
+		seen[field.Name] = struct{}{}
 
 		keys = append(keys, Key{Field: field, Desc: descending})
 	}
@@ -388,6 +400,10 @@ func Decode(raw string, sortable Sortable) (*Cursor, error) {
 	if err := decoder.Decode(&wire); err != nil {
 		return nil, invalid
 	}
+	// One JSON object and nothing after it: a second value is not a cursor.
+	if err := decoder.Decode(new(struct{})); !errors.Is(err, io.EOF) {
+		return nil, invalid
+	}
 
 	keys, err := sortable.keys(strings.Join(wire.Sort, ","))
 	if err != nil || len(keys) == 0 || len(wire.Values) != len(keys)+1 {
@@ -431,7 +447,8 @@ func bind(field Field, raw any) (Value, bool) {
 	}
 
 	if raw == nil {
-		return Null(), true
+		// Only a field a row can lack may carry its absence.
+		return Null(), field.Nullable
 	}
 
 	text, ok := raw.(string)
@@ -598,6 +615,12 @@ type Span struct {
 // direction travelled.
 func (s Span) More() bool { return s.Rows > s.Limit }
 
+// Ends reports whether the read established that this page holds the
+// collection's last row. Only a forward read can: it is the one that looks past
+// the page. A backwards read that found nothing earlier is the first page, not
+// the last one.
+func (s Span) Ends() bool { return !s.Backward && !s.More() }
+
 // Cut trims the rows a page query read to the page size and, when the read
 // travelled backwards, puts them back in the sort's own order.
 func Cut[T any](rows []T, span Span) []T {
@@ -626,7 +649,8 @@ type Page struct {
 // hold the sort-key values of the page's first and last row in sort order, both
 // nil for an empty page; final holds the key values of the row before the
 // collection's final page, nil when the collection fits in one page or when the
-// page read does not know it.
+// page read does not know it. A caller reads final whenever the read did not
+// establish that the page ends the collection — that is, unless Ends().
 //
 // A cursor resumes at the rows after the row it names, so `self` is the cursor
 // the request resumed from and `prev` is a backwards cursor at the page's own
@@ -649,9 +673,9 @@ func (s Span) Page(request Request, first, last, final []Value) Page {
 	}
 
 	switch {
-	case s.More() && final != nil:
+	case final != nil:
 		page.Last = request.cursor(final, false)
-	case page.Self != "":
+	case page.Self != "" && s.Ends():
 		// This page is the final one, so that is where `last` points.
 		page.Last = page.Self
 	}

@@ -142,7 +142,7 @@ func (s *Service) userPage(ctx context.Context, request pagination.Request) ([]U
 // userTail reads the collection from its end to find where its final page
 // starts, which is what the `last` link points at.
 func (s *Service) userTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
-	if !span.More() {
+	if span.Ends() {
 		return nil, nil
 	}
 

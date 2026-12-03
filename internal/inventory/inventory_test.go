@@ -472,6 +472,9 @@ func TestListCursorSurvivesDelete(t *testing.T) {
 	}
 }
 
+// dirParam is the parameter ?sort= replaced, which a request may still carry.
+func dirParam(value string) *string { return &value }
+
 func TestListRejectsAnUnusableQuery(t *testing.T) {
 	t.Parallel()
 
@@ -482,7 +485,7 @@ func TestListRejectsAnUnusableQuery(t *testing.T) {
 		query pagination.Query
 		field string
 	}{
-		{name: "dir is gone", query: pagination.Query{Dir: "desc"}, field: "sort"},
+		{name: "dir is gone", query: pagination.Query{Dir: dirParam("desc")}, field: "sort"},
 		{name: "unknown sort", query: pagination.Query{Sort: "colour"}, field: "sort"},
 		{name: "bad limit", query: pagination.Query{Limit: "lots"}, field: "limit"},
 		{name: "bad cursor", query: pagination.Query{Cursor: "not-a-cursor"}, field: "cursor"},

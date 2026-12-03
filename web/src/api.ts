@@ -93,11 +93,17 @@ export interface LocationInput {
 /** A subset of location fields; a null parent makes it a root location. */
 export type LocationPatch = Partial<LocationInput>;
 
+/** One key of a `sort` list: a field name with an optional sign. */
+export type SortKey<Sort extends string> = Sort | `+${Sort}` | `-${Sort}`;
+
+/** A `sort` list as the API spells it: `name`, `-quantity`, `-rank,+name`. */
+export type SortSpec<Sort extends string> = SortKey<Sort> | `${SortKey<Sort>},${string}`;
+
 /** One collection query: the filter, the order, the page size and where to resume. */
 export interface CollectionQuery<Sort extends string> {
   q?: string;
-  /** Comma list of fields, each prefixed with "-" when it descends. */
-  sort?: Sort | `-${Sort}`;
+  /** Keys in priority order; a "+" ascends (the default) and a "-" descends. */
+  sort?: SortSpec<Sort>;
   /** Page size; the API defaults to 10 and caps at 100. */
   limit?: number;
   /** The opaque cursor from a page's `next` or `prev` link. */

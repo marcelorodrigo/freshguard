@@ -139,7 +139,7 @@ func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]I
 // starts, which is what the `last` link points at. It runs only when a page
 // follows the one being answered, so the result always has a row to name.
 func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
-	if !span.More() {
+	if span.Ends() {
 		return nil, nil
 	}
 

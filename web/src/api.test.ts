@@ -222,6 +222,33 @@ describe('listItems', () => {
     );
   });
 
+  it('carries a comma list and an explicit prefix', async () => {
+    const body = {
+      items: [],
+      self: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      first: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      last: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      query: { sort: '-quantity,name' },
+    };
+    // A Response body can be read once, so each call gets its own.
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse(body));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await listItems({ sort: '-quantity,name' });
+    await listItems({ sort: '+name' });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/items?sort=-quantity%2Cname',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/items?sort=%2Bname',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+
   it('sends no page parameter the API no longer answers', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({

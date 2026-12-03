@@ -30,17 +30,23 @@ type pageLinks struct {
 }
 
 // collectionQuery reads the paging parameters of a collection request. The
-// deprecated dir is read only so the collection can refuse it.
+// deprecated dir is read only so the collection can refuse it, and its presence
+// is what is read: `?dir=` names no direction either.
 func collectionQuery(r *http.Request) pagination.Query {
 	values := r.URL.Query()
 
-	return pagination.Query{
+	query := pagination.Query{
 		Q:      values.Get("q"),
 		Sort:   values.Get("sort"),
 		Limit:  values.Get("limit"),
 		Cursor: values.Get("cursor"),
-		Dir:    values.Get("dir"),
 	}
+	if values.Has("dir") {
+		dir := values.Get("dir")
+		query.Dir = &dir
+	}
+
+	return query
 }
 
 // newPageLinks builds the absolute links of one collection page.

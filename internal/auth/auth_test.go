@@ -973,6 +973,9 @@ func TestListUsersWalksTies(t *testing.T) {
 	}
 }
 
+// dirParam is the parameter ?sort= replaced, which a request may still carry.
+func dirParam(value string) *string { return &value }
+
 func TestListUsersRejectsAnUnusableQuery(t *testing.T) {
 	t.Parallel()
 
@@ -982,7 +985,7 @@ func TestListUsersRejectsAnUnusableQuery(t *testing.T) {
 		params pagination.Query
 		field  string
 	}{
-		"dir is gone":  {params: pagination.Query{Dir: "desc"}, field: "sort"},
+		"dir is gone":  {params: pagination.Query{Dir: dirParam("desc")}, field: "sort"},
 		"unknown sort": {params: pagination.Query{Sort: "password_hash"}, field: "sort"},
 		"bad limit":    {params: pagination.Query{Limit: "0"}, field: "limit"},
 		"bad cursor":   {params: pagination.Query{Cursor: "nope"}, field: "cursor"},

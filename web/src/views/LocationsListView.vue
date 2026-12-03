@@ -68,6 +68,9 @@ type PendingDelete = { kind: 'single'; location: Location } | { kind: 'bulk' };
 const pendingDelete = ref<PendingDelete | null>(null);
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+// Which load a response belongs to, so a slow one cannot land after
+// a newer one and repaint the screen with another query's rows.
+let latestLoad = 0;
 
 const allSelected = computed(
   () =>
@@ -113,6 +116,12 @@ async function load(): Promise<void> {
   loading.value = true;
   failure.value = '';
 
+  // A later load wins: an older response may land after it, with rows and
+  // cursors for a query the screen no longer shows.
+  const request = ++latestLoad;
+  const resumed = cursor.value;
+  const previous = cursors.value.prev;
+
   try {
     const result = await listLocations({
       q: search.value.trim(),
@@ -120,14 +129,25 @@ async function load(): Promise<void> {
       limit: 10,
       cursor: cursor.value,
     });
+    if (request !== latestLoad) {
+      return;
+    }
+
     locations.value = result.items;
     cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
     selected.value = [];
+
+    await recoverFromEmptyPage(resumed, previous, locations.value.length);
   } catch (error) {
+    if (request !== latestLoad) {
+      return;
+    }
     locations.value = [];
     failure.value = t(errorMessageKey(error));
   } finally {
-    loading.value = false;
+    if (request === latestLoad) {
+      loading.value = false;
+    }
   }
 }
 
@@ -149,11 +169,16 @@ async function loadAllLocations(): Promise<void> {
 }
 
 watch(search, () => {
+  // The cursor names the filter it was built for, so it stops being usable the
+  // moment the box changes: clearing it here also disables Next and Previous
+  // until the debounced read answers.
+  cursor.value = undefined;
+  cursors.value = {};
+
   if (searchTimer !== null) {
     clearTimeout(searchTimer);
   }
   searchTimer = setTimeout(() => {
-    cursor.value = undefined;
     void load();
   }, 250);
 });
@@ -180,6 +205,25 @@ function sortBy(field: LocationSort): void {
   void load();
 }
 
+/**
+ * A page can empty out under its cursor — another client deleted its rows — and
+ * an empty page answers no links at all, so it has no way back of its own. Such
+ * a load steps to the page before it, or to the first page when there is none,
+ * rather than leaving the screen with no way out.
+ */
+async function recoverFromEmptyPage(
+  resumed: string | undefined,
+  previous: string | undefined,
+  rows: number,
+): Promise<void> {
+  if (rows > 0 || resumed === undefined) {
+    return;
+  }
+
+  cursor.value = previous;
+  await load();
+}
+
 function sortMark(field: LocationSort): string {
   if (sort.value !== field) {
     return '';
@@ -196,25 +240,6 @@ function goTo(link: string | undefined): void {
   void load();
 }
 
-/**
- * Re-reads the page a delete left behind. An emptied page answers no links at
- * all, so it steps back to the page before it, or to the first page when it is
- * already the first: a delete never leaves the screen on a page it cannot leave.
- */
-async function reloadAfterDelete(): Promise<void> {
-  const previous = cursors.value.prev;
-  await load();
-
-  if (locations.value.length > 0) {
-    return;
-  }
-  if (previous !== undefined) {
-    goTo(previous);
-    return;
-  }
-  cursor.value = undefined;
-  void load();
-}
 
 function toggleAll(): void {
   selected.value = allSelected.value
@@ -384,7 +409,7 @@ async function submit(): Promise<void> {
 
   formOpen.value = false;
   editingID.value = null;
-  await reloadAfterDelete();
+  await load();
   await loadAllLocations();
 }
 
@@ -436,7 +461,7 @@ async function confirmDelete(): Promise<void> {
     reportDeleteFailure(error, pending.kind === 'single');
   }
 
-  await reloadAfterDelete();
+  await load();
   await loadAllLocations();
 }
 </script>

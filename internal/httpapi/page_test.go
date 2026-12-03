@@ -140,6 +140,23 @@ func TestCollectionLastLinkLandsOnTheFinalPage(t *testing.T) {
 	if got := end.Items[len(end.Items)-1].Name; got != "Item 12" {
 		t.Errorf("last page ends with %q, want Item 12", got)
 	}
+
+	// The same end is reached after walking forward and back: a backwards read
+	// that returns the first page still knows the collection continues.
+	second := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, first.Next))
+	back := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, second.Prev))
+	if len(back.Items) != 10 || back.Next == "" {
+		t.Fatalf("step back = %d rows, next %q; want the first page with a next link",
+			len(back.Items), back.Next)
+	}
+	if back.Last == "" {
+		t.Fatal("the first page reached backwards has no last link")
+	}
+
+	walked := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, back.Last))
+	if got := walked.Items[len(walked.Items)-1].Name; got != "Item 12" {
+		t.Errorf("last after walking back ends with %q, want Item 12", got)
+	}
 }
 
 // TestCollectionPageResumesItsOwnFilter follows a link built while filtering:
@@ -255,6 +272,7 @@ func TestCollectionRejectsAnUnusableQuery(t *testing.T) {
 		field string
 	}{
 		{name: "dir is gone", path: "/api/v1/items?dir=desc", field: "sort"},
+		{name: "an empty dir names no direction", path: "/api/v1/items?dir=", field: "sort"},
 		{name: "unknown sort", path: "/api/v1/items?sort=colour", field: "sort"},
 		{name: "limit is not a size", path: "/api/v1/items?limit=ten", field: "limit"},
 		{name: "cursor is not a cursor", path: "/api/v1/items?cursor=bogus", field: "cursor"},
