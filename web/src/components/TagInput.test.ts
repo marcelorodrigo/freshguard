@@ -32,8 +32,18 @@ async function focus(): Promise<void> {
   await input().trigger('focus');
 }
 
+/** The suggestion names on offer, in the order the component filtered them. */
 function options(): string[] {
-  return wrapper!.findAll('ul button span:first-child').map((span) => span.text());
+  return wrapper!.findAll('[data-test="tag-suggestion-label"]').map((label) => label.text());
+}
+
+/** The tags currently selected, in the order they were added. */
+function chips(): string[] {
+  return wrapper!.findAll('[data-test="tag-chip"]').map((chip) => chip.text());
+}
+
+function suggestionsShown(): boolean {
+  return wrapper!.find('[data-test="tag-suggestions"]').exists();
 }
 
 /** The emitted array of the latest `update:modelValue`, or undefined. */
@@ -52,18 +62,16 @@ describe('TagInput', () => {
   it('shows every selected tag with its own remove button', () => {
     mountInput(['apple', 'banana']);
 
-    const names = wrapper!.findAll('span').filter((span) => span.text() === 'apple');
-    expect(names).toHaveLength(1);
-    expect(wrapper!.find('button[aria-label]').attributes('aria-label')).toBe(
-      `${en.common.delete} apple`,
-    );
+    expect(chips()).toEqual(['apple', 'banana']);
+    expect(
+      wrapper!.findAll('[data-test="tag-remove"]')[0]?.attributes('aria-label'),
+    ).toBe(`${en.common.delete} apple`);
   });
 
   it('removes the tag whose button was pressed', async () => {
     mountInput(['apple', 'banana', 'cherry']);
 
-    const buttons = wrapper!.findAll('button');
-    await buttons[1]?.trigger('click');
+    await wrapper!.findAll('[data-test="tag-remove"]')[1]?.trigger('click');
 
     expect(lastEmit()).toEqual(['apple', 'cherry']);
   });
@@ -88,7 +96,7 @@ describe('TagInput', () => {
     await focus();
     await input().setValue('apr');
 
-    expect(wrapper!.find('ul').exists()).toBe(false);
+    expect(suggestionsShown()).toBe(false);
   });
 
   it('caps the list at eight suggestions', async () => {
@@ -108,7 +116,7 @@ describe('TagInput', () => {
 
     expect(lastEmit()).toEqual(['citrus']);
     expect(input().element.value).toBe('');
-    expect(wrapper!.find('ul').exists()).toBe(false);
+    expect(suggestionsShown()).toBe(false);
   });
 
   it('ignores a draft that is already a tag, whatever its case', async () => {
@@ -132,7 +140,7 @@ describe('TagInput', () => {
     mountInput();
     await focus();
 
-    await wrapper!.findAll('ul button')[2]?.trigger('mousedown');
+    await wrapper!.findAll('[data-test="tag-suggestion"]')[2]?.trigger('mousedown');
 
     expect(lastEmit()).toEqual(['banana']);
     expect(input().element.value).toBe('');
@@ -164,14 +172,14 @@ describe('TagInput', () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     mountInput();
     await focus();
-    expect(wrapper!.find('ul').exists()).toBe(true);
+    expect(suggestionsShown()).toBe(true);
 
     await input().trigger('blur');
-    expect(wrapper!.find('ul').exists()).toBe(true);
+    expect(suggestionsShown()).toBe(true);
 
     vi.advanceTimersByTime(150);
     await flushPromises();
 
-    expect(wrapper!.find('ul').exists()).toBe(false);
+    expect(suggestionsShown()).toBe(false);
   });
 });
