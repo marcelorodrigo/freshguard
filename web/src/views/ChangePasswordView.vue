@@ -111,6 +111,7 @@ async function handleSignOut(): Promise<void> {
         <p
           v-if="errors.current_password"
           class="mt-1 text-sm text-danger"
+          data-test="reset-current-password-error"
         >
           {{ errors.current_password }}
         </p>
@@ -136,6 +137,7 @@ async function handleSignOut(): Promise<void> {
         <p
           v-if="errors.password"
           class="mt-1 text-sm text-danger"
+          data-test="reset-new-password-error"
         >
           {{ errors.password }}
         </p>
@@ -161,6 +163,7 @@ async function handleSignOut(): Promise<void> {
         <p
           v-if="errors.password_confirmation"
           class="mt-1 text-sm text-danger"
+          data-test="reset-password-confirmation-error"
         >
           {{ errors.password_confirmation }}
         </p>
@@ -186,6 +189,7 @@ async function handleSignOut(): Promise<void> {
       <button
         type="button"
         class="w-full rounded-lg border border-line-strong px-4 py-2.5 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
+        data-test="change-password-sign-out"
         @click="handleSignOut"
       >
         {{ t('auth.signOut') }}

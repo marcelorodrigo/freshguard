@@ -84,12 +84,14 @@ function onBlur(): void {
         v-for="(tag, index) in modelValue"
         :key="tag"
         class="inline-flex items-center gap-1 rounded-full bg-accent-surface px-2.5 py-1 text-xs font-medium text-accent-strong"
+        data-test="tag-chip"
       >
         {{ tag }}
         <button
           type="button"
           class="rounded-full p-0.5 text-accent hover:bg-accent-surface-strong"
           :aria-label="`${t('common.delete')} ${tag}`"
+          data-test="tag-remove"
           @click="remove(index)"
         >
           <svg
@@ -120,6 +122,7 @@ function onBlur(): void {
     <ul
       v-if="focused && filtered.length > 0"
       class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-line bg-surface-raised py-1 shadow-lg"
+      data-test="tag-suggestions"
     >
       <li
         v-for="tag in filtered"
@@ -128,9 +131,10 @@ function onBlur(): void {
         <button
           type="button"
           class="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-surface-sunken"
+          data-test="tag-suggestion"
           @mousedown.prevent="add(tag.name)"
         >
-          <span>{{ tag.name }}</span>
+          <span data-test="tag-suggestion-label">{{ tag.name }}</span>
           <span class="text-xs text-ink-faint">{{ tag.item_count }}</span>
         </button>
       </li>
