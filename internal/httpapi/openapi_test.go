@@ -504,7 +504,7 @@ func assertProblemResponse(t *testing.T, endpoint openAPIEndpoint, status string
 			endpoint.method, endpoint.path, types, problemMediaType)
 		return
 	}
-	if ref := response.Content[problemMediaType].Schema.Ref; ref != openAPISchemas+"Problem" {
+	if response.Content[problemMediaType].Schema.Ref != openAPISchemas+"Problem" {
 		t.Errorf("%s %s %s is not a Problem", endpoint.method, endpoint.path, status)
 	}
 }
