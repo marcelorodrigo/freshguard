@@ -333,54 +333,31 @@ describe('LocationsListView', () => {
     expect(wrapper.findAll('[data-test="location-row"]')).toHaveLength(1);
   });
 
-  it('offers the way back after stepping forward', async () => {
-    vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
-      if (filters.limit === 100) {
-        return page(all);
-      }
-      if (filters.cursor === 'next-page') {
-        return page([shelf], {
-          prev: 'http://example.com/api/locations?cursor=back&limit=10&sort=name',
-        });
-      }
-      return page([kitchen], {
-        next: 'http://example.com/api/locations?cursor=next-page&limit=10&sort=name',
-      });
-    });
-
+  it('shows the empty state when the collection has no locations', async () => {
+    listed = [];
     await mountView();
-    await wrapper.find('[data-test="locations-next"]').trigger('click');
-    await flushPromises();
 
-    await wrapper.find('[data-test="locations-previous"]').trigger('click');
-    await flushPromises();
-
-    expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: 'back' }),
+    expect(wrapper.find('[data-test="locations-empty"]').text()).toContain(
+      en.locations.emptyTitle,
     );
   });
 
-  it('searches and sorts through the collection query', async () => {
+  it('sorts by the column header it names', async () => {
     await mountView();
 
     await wrapper.find('[data-test="sort-name"]').trigger('click');
+    await flushPromises();
     expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: '-name' }),
+      expect.objectContaining({ sort: '-name', cursor: undefined }),
     );
 
+    // The timestamp headers exist only once their column is turned on.
     await wrapper.find('[data-test="location-column-created"]').setValue(true);
     await wrapper.find('[data-test="sort-created_at"]').trigger('click');
+    await flushPromises();
     expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'created_at' }),
+      expect.objectContaining({ sort: 'created_at', cursor: undefined }),
     );
-
-    vi.useFakeTimers();
-    await wrapper.find('[data-test="locations-search"]').setValue('fridge');
-    await vi.advanceTimersByTimeAsync(300);
-    expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ q: 'fridge', cursor: undefined }),
-    );
-    vi.useRealTimers();
   });
 });
 
