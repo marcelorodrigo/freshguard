@@ -33,8 +33,8 @@ func TestItemsRequireSession(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GET /items without a session = %d, want 401", rec.Code)
 	}
-	if code := decodeError(t, rec).Code; code != CodeUnauthorized {
-		t.Errorf("code = %q, want %q", code, CodeUnauthorized)
+	if got := decodeProblem(t, rec).Type; got != problemUnauthorized.uri() {
+		t.Errorf("type = %q, want %q", got, problemUnauthorized.uri())
 	}
 }
 
@@ -167,12 +167,12 @@ func TestUpdateAndDeleteItem(t *testing.T) {
 	if missing.Code != http.StatusNotFound {
 		t.Fatalf("GET deleted item = %d, want 404", missing.Code)
 	}
-	if code := decodeError(t, missing).Code; code != CodeNotFound {
-		t.Errorf("code = %q, want %q", code, CodeNotFound)
+	if got := decodeProblem(t, missing).Type; got != problemNotFound.uri() {
+		t.Errorf("type = %q, want %q", got, problemNotFound.uri())
 	}
 }
 
-func TestItemValidationEnvelope(t *testing.T) {
+func TestItemValidationProblem(t *testing.T) {
 	t.Parallel()
 
 	env := newTestEnv(t)
@@ -189,12 +189,12 @@ func TestItemValidationEnvelope(t *testing.T) {
 		t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
 	}
 
-	body := decodeError(t, rec)
-	if body.Code != CodeInvalidInput {
-		t.Errorf("code = %q, want %q", body.Code, CodeInvalidInput)
+	body := decodeProblem(t, rec)
+	if body.Type != problemInvalidInput.uri() {
+		t.Errorf("type = %q, want %q", body.Type, problemInvalidInput.uri())
 	}
-	if body.Fields["name"] != "required" {
-		t.Errorf("fields = %+v, want name:required", body.Fields)
+	if ruleFor(body, "name") != "required" {
+		t.Errorf("violations = %+v, want name:required", body.Violations)
 	}
 }
 

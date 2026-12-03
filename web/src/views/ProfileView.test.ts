@@ -163,7 +163,9 @@ describe('ProfileView', () => {
 
   it('shows the server rule token under the current password field', async () => {
     vi.mocked(updateMe).mockRejectedValue(
-      new ApiError(422, 'invalid_input', 'invalid input', { current_password: 'mismatch' }),
+      new ApiError(422, '/problems/invalid-input', 'Invalid Input', [
+        { field: 'current_password', rule: 'mismatch' },
+      ]),
     );
     await mountView();
 

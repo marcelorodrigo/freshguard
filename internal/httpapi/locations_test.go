@@ -136,13 +136,13 @@ func TestUnknownLocationHTTP(t *testing.T) {
 			t.Errorf("%s missing location = %d, want 404", method, missing.Code)
 			continue
 		}
-		if code := decodeError(t, missing).Code; code != CodeNotFound {
-			t.Errorf("%s code = %q, want %q", method, code, CodeNotFound)
+		if got := decodeProblem(t, missing).Type; got != problemNotFound.uri() {
+			t.Errorf("%s type = %q, want %q", method, got, problemNotFound.uri())
 		}
 	}
 }
 
-func TestLocationValidationEnvelope(t *testing.T) {
+func TestLocationValidationProblem(t *testing.T) {
 	t.Parallel()
 
 	env := newTestEnv(t)
@@ -158,8 +158,8 @@ func TestLocationValidationEnvelope(t *testing.T) {
 	if blank.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("blank name = %d, want 422: %s", blank.Code, blank.Body.String())
 	}
-	if body := decodeError(t, blank); body.Fields["name"] != "required" {
-		t.Errorf("fields = %+v, want name:required", body.Fields)
+	if body := decodeProblem(t, blank); ruleFor(body, "name") != "required" {
+		t.Errorf("violations = %+v, want name:required", body.Violations)
 	}
 
 	unknownParent := env.send(t, request{
@@ -175,8 +175,8 @@ func TestLocationValidationEnvelope(t *testing.T) {
 	if unknownParent.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("unknown parent = %d, want 422: %s", unknownParent.Code, unknownParent.Body.String())
 	}
-	if body := decodeError(t, unknownParent); body.Fields["parent_id"] != "exists" {
-		t.Errorf("fields = %+v, want parent_id:exists", body.Fields)
+	if body := decodeProblem(t, unknownParent); ruleFor(body, "parent_id") != "exists" {
+		t.Errorf("violations = %+v, want parent_id:exists", body.Violations)
 	}
 
 	root := createLocationHTTP(t, env, cookie, map[string]any{"name": "Kitchen"})
@@ -195,9 +195,9 @@ func TestLocationValidationEnvelope(t *testing.T) {
 	if cycle.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("cycle = %d, want 422: %s", cycle.Code, cycle.Body.String())
 	}
-	body := decodeError(t, cycle)
-	if body.Code != CodeInvalidInput || body.Fields["parent_id"] != "cycle" {
-		t.Errorf("cycle body = %+v, want invalid_input parent_id:cycle", body)
+	body := decodeProblem(t, cycle)
+	if body.Type != problemInvalidInput.uri() || ruleFor(body, "parent_id") != "cycle" {
+		t.Errorf("cycle body = %+v, want invalid-input parent_id:cycle", body)
 	}
 }
 
@@ -218,12 +218,15 @@ func TestLocationDeleteBlockedByBatchesHTTP(t *testing.T) {
 		t.Fatalf("DELETE populated location = %d, want 409: %s", blocked.Code, blocked.Body.String())
 	}
 
-	body := decodeError(t, blocked)
-	if body.Code != CodeLocationHasBatches {
-		t.Errorf("code = %q, want %q", body.Code, CodeLocationHasBatches)
+	body := decodeProblem(t, blocked)
+	if body.Type != problemLocationHasBatches.uri() {
+		t.Errorf("type = %q, want %q", body.Type, problemLocationHasBatches.uri())
 	}
-	if body.Fields["ids"] != "loc-fridge" {
-		t.Errorf("fields = %+v, want ids:loc-fridge", body.Fields)
+	if body.Instance != "/api/v1/locations/loc-fridge" {
+		t.Errorf("instance = %q, want the location path", body.Instance)
+	}
+	if !strings.Contains(body.Detail, "loc-fridge") {
+		t.Errorf("detail = %q, want the offending location", body.Detail)
 	}
 
 	list := listLocationsHTTP(t, env, cookie)
@@ -255,9 +258,9 @@ func TestBulkDeleteLocationsHTTP(t *testing.T) {
 	if blocked.Code != http.StatusConflict {
 		t.Fatalf("bulk delete = %d, want 409: %s", blocked.Code, blocked.Body.String())
 	}
-	body := decodeError(t, blocked)
-	if body.Code != CodeLocationHasBatches || body.Fields["ids"] != populated.ID {
-		t.Errorf("body = %+v, want location_has_batches ids:%s", body, populated.ID)
+	body := decodeProblem(t, blocked)
+	if body.Type != problemLocationHasBatches.uri() || !strings.Contains(body.Detail, populated.ID) {
+		t.Errorf("body = %+v, want location-has-batches naming %s", body, populated.ID)
 	}
 
 	list := listLocationsHTTP(t, env, cookie)

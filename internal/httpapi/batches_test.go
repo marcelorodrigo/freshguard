@@ -133,8 +133,8 @@ func TestBatchUpdateAndDeleteRecomputeQuantity(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("deleting a gone batch = %d, want 404", rec.Code)
 	}
-	if code := decodeError(t, rec).Code; code != CodeNotFound {
-		t.Errorf("code = %q, want %q", code, CodeNotFound)
+	if got := decodeProblem(t, rec).Type; got != problemNotFound.uri() {
+		t.Errorf("type = %q, want %q", got, problemNotFound.uri())
 	}
 }
 
@@ -152,7 +152,7 @@ func getItemHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, itemID string)
 	return decodeBody[itemDetailResponse](t, rec)
 }
 
-func TestBatchValidationEnvelope(t *testing.T) {
+func TestBatchValidationProblem(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
@@ -213,12 +213,12 @@ func TestBatchValidationEnvelope(t *testing.T) {
 				t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
 			}
 
-			body := decodeError(t, rec)
-			if body.Code != CodeInvalidInput {
-				t.Errorf("code = %q, want %q", body.Code, CodeInvalidInput)
+			body := decodeProblem(t, rec)
+			if body.Type != problemInvalidInput.uri() {
+				t.Errorf("type = %q, want %q", body.Type, problemInvalidInput.uri())
 			}
-			if body.Fields[tc.field] != tc.rule {
-				t.Errorf("fields = %v, want %s:%s", body.Fields, tc.field, tc.rule)
+			if got := ruleFor(body, tc.field); got != tc.rule {
+				t.Errorf("rule for %s = %q, want %q (violations = %+v)", tc.field, got, tc.rule, body.Violations)
 			}
 		})
 	}

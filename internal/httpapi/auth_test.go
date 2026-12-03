@@ -132,9 +132,26 @@ func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	return body
 }
 
-func decodeError(t *testing.T, rec *httptest.ResponseRecorder) errorBody {
+// decodeProblem decodes a failure body, failing the test when it is not one.
+func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) problem {
 	t.Helper()
-	return decodeBody[errorResponse](t, rec).Error
+
+	if got := rec.Header().Get("Content-Type"); got != problemMediaType {
+		t.Fatalf("Content-Type = %q, want %q", got, problemMediaType)
+	}
+
+	return decodeBody[problem](t, rec)
+}
+
+// ruleFor returns the rule token a problem carries for field, or "".
+func ruleFor(body problem, field string) string {
+	for _, violation := range body.Violations {
+		if violation.Field == field {
+			return violation.Rule
+		}
+	}
+
+	return ""
 }
 
 func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
@@ -248,8 +265,8 @@ func TestSetupOnlyRunsOnce(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("second setup status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
-	if code := decodeError(t, rec).Code; code != CodeConflict {
-		t.Errorf("second setup code = %q, want %q", code, CodeConflict)
+	if got := decodeProblem(t, rec).Type; got != problemConflict.uri() {
+		t.Errorf("second setup type = %q, want %q", got, problemConflict.uri())
 	}
 }
 
@@ -280,12 +297,12 @@ func TestSetupValidation(t *testing.T) {
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
 			}
-			err := decodeError(t, rec)
-			if err.Code != CodeInvalidInput {
-				t.Errorf("code = %q, want %q", err.Code, CodeInvalidInput)
+			body := decodeProblem(t, rec)
+			if body.Type != problemInvalidInput.uri() {
+				t.Errorf("type = %q, want %q", body.Type, problemInvalidInput.uri())
 			}
-			if got := err.Fields[tc.field]; got != tc.rule {
-				t.Errorf("fields[%s] = %q, want %q (fields = %v)", tc.field, got, tc.rule, err.Fields)
+			if got := ruleFor(body, tc.field); got != tc.rule {
+				t.Errorf("rule for %s = %q, want %q (violations = %+v)", tc.field, got, tc.rule, body.Violations)
 			}
 		})
 	}
@@ -303,8 +320,8 @@ func TestSetupRejectsMalformedJSON(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422", rec.Code)
 	}
-	if code := decodeError(t, rec).Code; code != CodeInvalidInput {
-		t.Errorf("code = %q, want %q", code, CodeInvalidInput)
+	if got := decodeProblem(t, rec).Type; got != problemInvalidInput.uri() {
+		t.Errorf("type = %q, want %q", got, problemInvalidInput.uri())
 	}
 }
 
@@ -331,8 +348,8 @@ func TestLoginReportsOneIdenticalError(t *testing.T) {
 	if wrongPassword.Body.String() != unknownEmail.Body.String() {
 		t.Errorf("bodies differ:\n%s\n%s", wrongPassword.Body.String(), unknownEmail.Body.String())
 	}
-	if code := decodeError(t, wrongPassword).Code; code != CodeUnauthorized {
-		t.Errorf("code = %q, want %q", code, CodeUnauthorized)
+	if got := decodeProblem(t, wrongPassword).Type; got != problemUnauthorized.uri() {
+		t.Errorf("type = %q, want %q", got, problemUnauthorized.uri())
 	}
 }
 
@@ -388,8 +405,8 @@ func TestLoginIsRateLimited(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("status after %d attempts = %d, want 429", loginAttempts+1, rec.Code)
 	}
-	if code := decodeError(t, rec).Code; code != CodeRateLimited {
-		t.Errorf("code = %q, want %q", code, CodeRateLimited)
+	if got := decodeProblem(t, rec).Type; got != problemRateLimited.uri() {
+		t.Errorf("type = %q, want %q", got, problemRateLimited.uri())
 	}
 
 	// The bucket is per address and email, not per client alone.
@@ -410,8 +427,8 @@ func TestLogoutRequiresOriginAndDeletesTheSession(t *testing.T) {
 	if noOrigin.Code != http.StatusForbidden {
 		t.Fatalf("DELETE without Origin = %d, want 403", noOrigin.Code)
 	}
-	if code := decodeError(t, noOrigin).Code; code != CodeBadOrigin {
-		t.Errorf("code = %q, want %q", code, CodeBadOrigin)
+	if got := decodeProblem(t, noOrigin).Type; got != problemBadOrigin.uri() {
+		t.Errorf("type = %q, want %q", got, problemBadOrigin.uri())
 	}
 
 	rec := env.send(t, request{
@@ -521,8 +538,8 @@ func TestUnexpectedDatabaseErrorIs500(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
 	}
-	if code := decodeError(t, rec).Code; code != CodeInternal {
-		t.Errorf("code = %q, want %q", code, CodeInternal)
+	if got := decodeProblem(t, rec).Type; got != problemInternal.uri() {
+		t.Errorf("type = %q, want %q", got, problemInternal.uri())
 	}
 	if strings.Contains(rec.Body.String(), "context canceled") {
 		t.Errorf("body = %s, want the internal error kept out of the response", rec.Body.String())
@@ -589,8 +606,8 @@ func TestMustResetBlocksEverythingButProfileAndLogout(t *testing.T) {
 	if probe.Code != http.StatusForbidden {
 		t.Fatalf("GET /probe = %d, want 403", probe.Code)
 	}
-	if code := decodeError(t, probe).Code; code != CodeMustReset {
-		t.Errorf("code = %q, want %q", code, CodeMustReset)
+	if got := decodeProblem(t, probe).Type; got != problemPasswordChangeRequired.uri() {
+		t.Errorf("type = %q, want %q", got, problemPasswordChangeRequired.uri())
 	}
 
 	if rec := env.send(t, request{
@@ -664,7 +681,7 @@ func TestProfileUpdate(t *testing.T) {
 	if taken.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("duplicate email status = %d, want 422", taken.Code)
 	}
-	if rule := decodeError(t, taken).Fields["email"]; rule != "unique" {
+	if rule := ruleFor(decodeProblem(t, taken), "email"); rule != "unique" {
 		t.Errorf("fields[email] = %q, want unique", rule)
 	}
 
@@ -680,7 +697,7 @@ func TestProfileUpdate(t *testing.T) {
 	if missingCurrent.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("password without current password = %d, want 422", missingCurrent.Code)
 	}
-	if rule := decodeError(t, missingCurrent).Fields["current_password"]; rule != "required" {
+	if rule := ruleFor(decodeProblem(t, missingCurrent), "current_password"); rule != "required" {
 		t.Errorf("fields[current_password] = %q, want required", rule)
 	}
 }

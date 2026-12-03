@@ -75,7 +75,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		Password: req.Password,
 	})
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "setup", err)
@@ -98,13 +98,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !s.loginLimiter.allow(loginKey(r, req.Email), s.now()) {
-		writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many login attempts")
+		writeProblem(w, problemRateLimited)
 		return
 	}
 
 	session, err := s.auth.Login(r.Context(), req.Email, req.Password, r.UserAgent())
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "login", err)
@@ -153,7 +153,7 @@ func (s *server) updateMe(w http.ResponseWriter, r *http.Request, user auth.User
 		CurrentPassword: req.CurrentPassword,
 	})
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "update profile", err)
@@ -170,7 +170,7 @@ type resetTokenResponse struct {
 func (s *server) resetToken(w http.ResponseWriter, r *http.Request) {
 	email, err := s.auth.ResetTokenEmail(r.Context(), r.PathValue("token"))
 	if err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "read password reset", err)
@@ -191,7 +191,7 @@ func (s *server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.auth.ResetPassword(r.Context(), r.PathValue("token"), req.Password); err != nil {
-		if writeAuthError(w, err) {
+		if writeAuthError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "complete password reset", err)
@@ -224,12 +224,12 @@ func (s *server) sessionHandler(adminOnly bool, next authedHandler) http.Handler
 		}
 
 		if session.User.MustReset && !allowedWhileMustReset(r) {
-			writeError(w, http.StatusForbidden, CodeMustReset, "a new password is required")
+			writeProblem(w, problemPasswordChangeRequired)
 			return
 		}
 
 		if adminOnly && !session.User.IsAdmin {
-			writeError(w, http.StatusForbidden, CodeForbidden, "administrator access required")
+			writeProblem(w, problemForbidden)
 			return
 		}
 
@@ -242,14 +242,14 @@ func (s *server) sessionHandler(adminOnly bool, next authedHandler) http.Handler
 func (s *server) sessionFrom(w http.ResponseWriter, r *http.Request) (auth.Session, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {
-		writeError(w, http.StatusUnauthorized, CodeUnauthorized, "sign in required")
+		writeProblem(w, problemUnauthorized)
 		return auth.Session{}, false
 	}
 
 	// A cookie is ambient authority: a cross-site form post would carry it.
 	// Browsers label those requests, and the label must agree with this host.
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
-		writeError(w, http.StatusForbidden, CodeBadOrigin, "origin does not match this host")
+		writeProblem(w, problemBadOrigin)
 		return auth.Session{}, false
 	}
 
@@ -257,7 +257,7 @@ func (s *server) sessionFrom(w http.ResponseWriter, r *http.Request) (auth.Sessi
 	if err != nil {
 		if errors.Is(err, auth.ErrSessionInvalid) {
 			s.clearSessionCookie(w, r)
-			writeError(w, http.StatusUnauthorized, CodeUnauthorized, "invalid or expired session")
+			writeProblem(w, problemUnauthorized)
 			return auth.Session{}, false
 		}
 		s.internal(w, r, "session", err)
@@ -342,34 +342,30 @@ func (s *server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// writeAuthError maps an auth rule to the envelope. It reports false for an
+// writeAuthError maps an auth rule to a problem. It reports false for an
 // unexpected error, which the caller logs and answers as 500.
-func writeAuthError(w http.ResponseWriter, err error) bool {
+func writeAuthError(w http.ResponseWriter, r *http.Request, err error) bool {
 	var fieldErr *auth.FieldError
 
 	switch {
 	case errors.As(err, &fieldErr):
-		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: errorBody{
-			Code:    CodeInvalidInput,
-			Message: "invalid input",
-			Fields:  map[string]string{fieldErr.Field: fieldErr.Rule},
-		}})
+		newProblem(problemInvalidInput).
+			withViolations(violation{Field: fieldErr.Field, Rule: fieldErr.Rule}).
+			write(w)
 	case errors.Is(err, auth.ErrSetupComplete):
-		writeError(w, http.StatusConflict, CodeConflict, "setup is already complete")
-	case errors.Is(err, auth.ErrInvalidCredentials):
-		writeError(w, http.StatusUnauthorized, CodeUnauthorized, "invalid credentials")
-	case errors.Is(err, auth.ErrSessionInvalid):
-		writeError(w, http.StatusUnauthorized, CodeUnauthorized, "invalid or expired session")
+		writeProblem(w, problemConflict)
+	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrSessionInvalid):
+		writeProblem(w, problemUnauthorized)
 	case errors.Is(err, auth.ErrResetTokenInvalid), errors.Is(err, auth.ErrUserNotFound):
-		writeError(w, http.StatusNotFound, CodeNotFound, "no such resource")
+		writeProblem(w, problemNotFound)
 	case errors.Is(err, auth.ErrForbidden):
-		writeError(w, http.StatusForbidden, CodeForbidden, "administrator access required")
+		writeProblem(w, problemForbidden)
 	case errors.Is(err, auth.ErrCannotDeleteSelf):
-		writeError(w, http.StatusConflict, CodeCannotDeleteSelf, "you cannot delete your own account")
+		newProblem(problemCannotDeleteSelf).at(r).write(w)
 	case errors.Is(err, auth.ErrLastAdmin):
-		writeError(w, http.StatusConflict, CodeLastAdmin, "the last administrator cannot be deleted")
+		newProblem(problemLastAdmin).at(r).write(w)
 	case errors.Is(err, auth.ErrCannotDemoteSelf):
-		writeError(w, http.StatusConflict, CodeCannotDemoteSelf, "you cannot remove your own administrator rights")
+		newProblem(problemCannotDemoteSelf).at(r).write(w)
 	default:
 		return false
 	}
@@ -382,14 +378,14 @@ func (s *server) internal(w http.ResponseWriter, r *http.Request, operation stri
 		slog.String("operation", operation),
 		slog.String("error", err.Error()),
 	)
-	writeError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+	writeProblem(w, problemInternal)
 }
 
-// decodeJSON reads a request body, answering the envelope when it is not JSON.
+// decodeJSON reads a request body, answering a problem when it is not JSON.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
 	if err := decoder.Decode(dst); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, CodeInvalidInput, "request body must be JSON")
+		newProblem(problemInvalidInput).because("the request body must be JSON").write(w)
 		return false
 	}
 	return true

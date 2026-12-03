@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router';
 
 import { ApiError } from '../api';
 import AuthLayout from '../components/AuthLayout.vue';
-import { errorMessageKey, fieldErrorKey } from '../errorMessages';
+import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { createFirstAdmin } from '../session';
 
 const { t } = useI18n();
@@ -65,11 +65,11 @@ async function submit(): Promise<void> {
     await router.replace('/items');
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.code === 'conflict') {
+      if (isProblem(error, '/problems/conflict')) {
         await router.replace('/login');
         return;
       }
-      for (const [field, rule] of Object.entries(error.fields)) {
+      for (const { field, rule } of error.violations) {
         if (field in errors) {
           errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
         }

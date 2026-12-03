@@ -139,8 +139,8 @@ func TestBarcodeLookupInvalidSkipsUpstream(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("%s: status = %d, want 422: %s", code, rec.Code, rec.Body.String())
 		}
-		if got := decodeError(t, rec).Code; got != CodeInvalidBarcode {
-			t.Errorf("%s: code = %q, want %q", code, got, CodeInvalidBarcode)
+		if got := decodeProblem(t, rec).Type; got != problemInvalidBarcode.uri() {
+			t.Errorf("%s: type = %q, want %q", code, got, problemInvalidBarcode.uri())
 		}
 	}
 
@@ -169,8 +169,8 @@ func TestBarcodeLookupUpstreamFailure(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502: %s", rec.Code, rec.Body.String())
 	}
-	if got := decodeError(t, rec).Code; got != CodeUpstreamUnavailable {
-		t.Errorf("code = %q, want %q", got, CodeUpstreamUnavailable)
+	if got := decodeProblem(t, rec).Type; got != problemUpstreamUnavailable.uri() {
+		t.Errorf("type = %q, want %q", got, problemUpstreamUnavailable.uri())
 	}
 }
 
@@ -187,8 +187,8 @@ func TestBarcodeLookupRequiresSession(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
-	if got := decodeError(t, rec).Code; got != CodeUnauthorized {
-		t.Errorf("code = %q, want %q", got, CodeUnauthorized)
+	if got := decodeProblem(t, rec).Type; got != problemUnauthorized.uri() {
+		t.Errorf("type = %q, want %q", got, problemUnauthorized.uri())
 	}
 }
 
@@ -226,8 +226,8 @@ func TestBarcodeLookupRateLimitIsPerUser(t *testing.T) {
 	if blocked.Code != http.StatusTooManyRequests {
 		t.Fatalf("request %d: status = %d, want 429: %s", barcodeRequests+1, blocked.Code, blocked.Body.String())
 	}
-	if got := decodeError(t, blocked).Code; got != CodeRateLimited {
-		t.Errorf("code = %q, want %q", got, CodeRateLimited)
+	if got := decodeProblem(t, blocked).Type; got != problemRateLimited.uri() {
+		t.Errorf("type = %q, want %q", got, problemRateLimited.uri())
 	}
 
 	other := env.send(t, request{

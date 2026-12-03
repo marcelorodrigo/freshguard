@@ -43,14 +43,14 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 | `internal/inventory` | Items, batches, locations, tags; computed quantity; tiered search; consume; location deletion; cycle checks. Pure `database/sql`, no HTTP. | `store`, `ids` |
 | `internal/auth` | Users, argon2id, session create/verify/revoke, must-reset, password reset tokens, admin rules. | `store`, `ids` |
 | `internal/barcode` | Open Food Facts lookup: validation, cache, retries, timeouts, result classes. | stdlib |
-| `internal/httpapi` | Routes, middleware (auth, origin, rate limit), JSON envelope, pagination, SPA serving. | all of the above |
+| `internal/httpapi` | Routes, middleware (auth, origin, rate limit), RFC 9457 problems, pagination, SPA serving. | all of the above |
 | `internal/web` | `//go:embed all:dist`, static file handler, SPA fallback, cache headers. | stdlib |
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
 
 ## Request flow
 
-`GET /api/v1/items/0190…` → `httpapi` mux (`"GET /api/v1/items/{id}"`) → `auth` middleware resolves the cookie or bearer token into a `User` in the request context → handler validates and calls `inventory` → `inventory` reads through the reader pool and writes through the writer → handler writes JSON or the error envelope.
+`GET /api/v1/items/0190…` → `httpapi` mux (`"GET /api/v1/items/{id}"`) → `auth` middleware resolves the cookie or bearer token into a `User` in the request context → handler validates and calls `inventory` → `inventory` reads through the reader pool and writes through the writer → handler writes JSON or a problem object.
 
 Every write path is one transaction. There is no cross-request state, no cache to invalidate, and no event bus.
 
@@ -78,7 +78,7 @@ Every write path is one transaction. There is no cross-request state, no cache t
 - `/assets/*` → `Cache-Control: public, max-age=31536000, immutable` (Vite hashes names).
 - `index.html` → `Cache-Control: no-cache`.
 - Any `GET`/`HEAD` that is not `/api/*` and does not name a file → `index.html` (SPA history fallback).
-- Unknown `/api/*` → `404` with the JSON envelope, never `index.html`.
+- Unknown `/api/*` → `404` `/problems/not-found`, never `index.html`.
 
 Compression is left to the reverse proxy; if a deployment has none, add gzip in a later change (not v1).
 
@@ -166,7 +166,7 @@ No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the
 | `internal/inventory` | table-driven `go test` | Search tiers and determinism, consume, computed quantity, atomic bulk delete, cycle rejection, tag upsert. |
 | `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules. |
 | `internal/barcode` | `httptest` fake OFF | Success, not found, invalid, upstream failure, timeout, retry, cache TTLs. |
-| `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, error envelope, SPA fallback. |
+| `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, the problem table, SPA fallback. |
 | `web/` | Vitest + Vue Test Utils | API client, error-to-message mapping, locale detection, screen states. Locale key parity is a `vue-tsc` failure, not a test. |
 
 No browser E2E in v1. The port's screen-by-screen walkthrough ran once, at `v0.0.1`; what guards a release now is the smoke test in `docker.yml` — the image boots, the probe answers, the SPA is served, the binary reports its tag, state survives a restart.

@@ -79,8 +79,8 @@ func TestUsersAreAdminOnly(t *testing.T) {
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body.String())
 			}
-			if body := decodeError(t, rec); body.Code != CodeForbidden {
-				t.Errorf("code = %q, want %q", body.Code, CodeForbidden)
+			if body := decodeProblem(t, rec); body.Type != problemForbidden.uri() {
+				t.Errorf("type = %q, want %q", body.Type, problemForbidden.uri())
 			}
 		})
 	}
@@ -213,7 +213,7 @@ func TestCreateUserHTTP(t *testing.T) {
 	if missingName.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("missing name status = %d, want 422", missingName.Code)
 	}
-	if rule := decodeError(t, missingName).Fields["name"]; rule != "required" {
+	if rule := ruleFor(decodeProblem(t, missingName), "name"); rule != "required" {
 		t.Errorf("fields[name] = %q, want required", rule)
 	}
 
@@ -229,7 +229,7 @@ func TestCreateUserHTTP(t *testing.T) {
 	if duplicate.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("duplicate email status = %d, want 422", duplicate.Code)
 	}
-	if rule := decodeError(t, duplicate).Fields["email"]; rule != "unique" {
+	if rule := ruleFor(decodeProblem(t, duplicate), "email"); rule != "unique" {
 		t.Errorf("fields[email] = %q, want unique", rule)
 	}
 }
@@ -269,8 +269,8 @@ func TestAdminUpdateUserHTTP(t *testing.T) {
 	if demote.Code != http.StatusConflict {
 		t.Fatalf("self demotion = %d, want 409: %s", demote.Code, demote.Body.String())
 	}
-	if code := decodeError(t, demote).Code; code != CodeCannotDemoteSelf {
-		t.Errorf("code = %q, want %q", code, CodeCannotDemoteSelf)
+	if got := decodeProblem(t, demote).Type; got != problemCannotDemoteSelf.uri() {
+		t.Errorf("type = %q, want %q", got, problemCannotDemoteSelf.uri())
 	}
 
 	// A password set by an admin on somebody else is temporary.
@@ -301,8 +301,8 @@ func TestAdminUpdateUserHTTP(t *testing.T) {
 	if blocked.Code != http.StatusForbidden {
 		t.Fatalf("flagged member on items = %d, want 403", blocked.Code)
 	}
-	if code := decodeError(t, blocked).Code; code != CodeMustReset {
-		t.Errorf("code = %q, want %q", code, CodeMustReset)
+	if got := decodeProblem(t, blocked).Type; got != problemPasswordChangeRequired.uri() {
+		t.Errorf("type = %q, want %q", got, problemPasswordChangeRequired.uri())
 	}
 
 	unknown := env.send(t, request{
@@ -377,8 +377,8 @@ func TestDeleteUserHTTP(t *testing.T) {
 	if lastAdmin.Code != http.StatusConflict {
 		t.Fatalf("self delete = %d, want 409: %s", lastAdmin.Code, lastAdmin.Body.String())
 	}
-	if code := decodeError(t, lastAdmin).Code; code != CodeLastAdmin {
-		t.Errorf("code = %q, want %q", code, CodeLastAdmin)
+	if got := decodeProblem(t, lastAdmin).Type; got != problemLastAdmin.uri() {
+		t.Errorf("type = %q, want %q", got, problemLastAdmin.uri())
 	}
 }
 
@@ -398,8 +398,8 @@ func TestDeleteSelfWithAnotherAdminIsRefused(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
-	if code := decodeError(t, rec).Code; code != CodeCannotDeleteSelf {
-		t.Errorf("code = %q, want %q", code, CodeCannotDeleteSelf)
+	if got := decodeProblem(t, rec).Type; got != problemCannotDeleteSelf.uri() {
+		t.Errorf("type = %q, want %q", got, problemCannotDeleteSelf.uri())
 	}
 }
 
@@ -435,8 +435,8 @@ func TestSetTemporaryPasswordHTTP(t *testing.T) {
 	if blocked.Code != http.StatusForbidden {
 		t.Fatalf("flagged member on items = %d, want 403", blocked.Code)
 	}
-	if code := decodeError(t, blocked).Code; code != CodeMustReset {
-		t.Errorf("code = %q, want %q", code, CodeMustReset)
+	if got := decodeProblem(t, blocked).Type; got != problemPasswordChangeRequired.uri() {
+		t.Errorf("type = %q, want %q", got, problemPasswordChangeRequired.uri())
 	}
 
 	short := env.send(t, request{
@@ -449,7 +449,7 @@ func TestSetTemporaryPasswordHTTP(t *testing.T) {
 	if short.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("short password = %d, want 422", short.Code)
 	}
-	if rule := decodeError(t, short).Fields["password"]; rule != "min" {
+	if rule := ruleFor(decodeProblem(t, short), "password"); rule != "min" {
 		t.Errorf("fields[password] = %q, want min", rule)
 	}
 }

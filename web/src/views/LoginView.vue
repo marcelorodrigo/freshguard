@@ -3,9 +3,8 @@ import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
-import { ApiError } from '../api';
 import AuthLayout from '../components/AuthLayout.vue';
-import { errorMessageKey } from '../errorMessages';
+import { errorMessageKey, isProblem } from '../errorMessages';
 import { safeRedirect } from '../navigation';
 import { signIn } from '../session';
 
@@ -56,13 +55,13 @@ async function submit(): Promise<void> {
     failedAttempts.value = 0;
     await router.replace(safeRedirect(route.query.redirect));
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'unauthorized') {
+    if (isProblem(error, '/problems/unauthorized')) {
       failedAttempts.value += 1;
       failure.value = t('auth.invalidCredentials');
       if (failedAttempts.value >= 5) {
         startCooldown();
       }
-    } else if (error instanceof ApiError && error.code === 'rate_limited') {
+    } else if (isProblem(error, '/problems/rate-limited')) {
       startCooldown();
       failure.value = t('auth.tooManyAttempts');
     } else {

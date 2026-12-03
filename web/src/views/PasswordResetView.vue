@@ -5,7 +5,7 @@ import { RouterLink, useRoute } from 'vue-router';
 
 import { ApiError, completePasswordReset, getPasswordReset } from '../api';
 import AuthLayout from '../components/AuthLayout.vue';
-import { errorMessageKey, fieldErrorKey } from '../errorMessages';
+import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -50,12 +50,12 @@ function validate(): boolean {
 }
 
 function reportFailure(error: unknown): void {
-  if (error instanceof ApiError && error.code === 'not_found') {
+  if (isProblem(error, '/problems/not-found')) {
     invalid.value = true;
     return;
   }
   if (error instanceof ApiError) {
-    for (const [field, rule] of Object.entries(error.fields)) {
+    for (const { field, rule } of error.violations) {
       if (field in errors) {
         errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
       }

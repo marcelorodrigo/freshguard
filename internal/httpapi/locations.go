@@ -93,7 +93,7 @@ func (s *server) createLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 		ParentID:             req.ParentID,
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "create location", err)
@@ -147,7 +147,7 @@ func (s *server) updateLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 		ParentID:             req.ParentID.pointer(),
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "update location", err)
@@ -159,7 +159,7 @@ func (s *server) updateLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 
 func (s *server) deleteLocation(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	if err := s.inventory.DeleteLocation(r.Context(), r.PathValue("id")); err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "delete location", err)
@@ -181,7 +181,7 @@ func (s *server) bulkDeleteLocations(w http.ResponseWriter, r *http.Request, _ a
 
 	deleted, err := s.inventory.BulkDeleteLocations(r.Context(), req.IDs)
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "bulk delete locations", err)

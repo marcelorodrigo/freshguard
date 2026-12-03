@@ -1,6 +1,6 @@
 # ADR 0001 — Adopt the Zalando RESTful API Guidelines
 
-- **Status:** proposed (accepted when the first of the four pull requests below merges)
+- **Status:** accepted (the first of the four pull requests below, #584, is its acceptance)
 - **Date:** 2026-12-02
 - **Baseline:** the current revision of [zalando/restful-api-guidelines](https://github.com/zalando/restful-api-guidelines), cited by rule number. Deliberately not pinned to a tag: the rules below are named so a future reader can diff them when the revision moves.
 

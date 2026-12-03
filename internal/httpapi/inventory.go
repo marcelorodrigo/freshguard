@@ -131,7 +131,7 @@ func (s *server) listItems(w http.ResponseWriter, r *http.Request, _ auth.User) 
 func (s *server) getItem(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	item, err := s.inventory.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "get item", err)
@@ -161,7 +161,7 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 		Tags:        req.Tags,
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "create item", err)
@@ -191,7 +191,7 @@ func (s *server) updateItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 		Tags:        req.Tags,
 	})
 	if err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "update item", err)
@@ -203,7 +203,7 @@ func (s *server) updateItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 
 func (s *server) deleteItem(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	if err := s.inventory.DeleteItem(r.Context(), r.PathValue("id")); err != nil {
-		if writeInventoryError(w, err) {
+		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "delete item", err)
@@ -247,33 +247,30 @@ func (s *server) listTags(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	writeJSON(w, http.StatusOK, tagsResponse{Data: data})
 }
 
-// writeInventoryError maps an inventory rule to the envelope. It reports false
-// for an unexpected error, which the caller logs and answers as 500.
-func writeInventoryError(w http.ResponseWriter, err error) bool {
+// writeInventoryError maps an inventory rule to a problem. It reports false for
+// an unexpected error, which the caller logs and answers as 500.
+func writeInventoryError(w http.ResponseWriter, r *http.Request, err error) bool {
 	var fieldErr *inventory.FieldError
 	var hasBatches *inventory.LocationHasBatchesError
 
 	switch {
 	case errors.As(err, &fieldErr):
-		writeJSON(w, http.StatusUnprocessableEntity, errorResponse{Error: errorBody{
-			Code:    CodeInvalidInput,
-			Message: "invalid input",
-			Fields:  map[string]string{fieldErr.Field: fieldErr.Rule},
-		}})
+		newProblem(problemInvalidInput).
+			withViolations(violation{Field: fieldErr.Field, Rule: fieldErr.Rule}).
+			write(w)
 	case errors.As(err, &hasBatches):
-		writeJSON(w, http.StatusConflict, errorResponse{Error: errorBody{
-			Code:    CodeLocationHasBatches,
-			Message: "location still holds batches",
-			Fields:  map[string]string{"ids": strings.Join(hasBatches.IDs, ",")},
-		}})
-	case errors.Is(err, inventory.ErrItemNotFound):
-		writeError(w, http.StatusNotFound, CodeNotFound, "no such item")
-	case errors.Is(err, inventory.ErrBatchNotFound):
-		writeError(w, http.StatusNotFound, CodeNotFound, "no such batch")
+		// A bulk delete can name several offenders, so instance stays the
+		// request target and detail carries the ids the client must empty.
+		newProblem(problemLocationHasBatches).
+			at(r).
+			because("still holds batches: " + strings.Join(hasBatches.IDs, ", ")).
+			write(w)
 	case errors.Is(err, inventory.ErrBatchUnavailable):
-		writeError(w, http.StatusConflict, CodeBatchUnavailable, "batch is no longer available")
-	case errors.Is(err, inventory.ErrLocationNotFound):
-		writeError(w, http.StatusNotFound, CodeNotFound, "no such location")
+		newProblem(problemBatchUnavailable).at(r).write(w)
+	case errors.Is(err, inventory.ErrItemNotFound),
+		errors.Is(err, inventory.ErrBatchNotFound),
+		errors.Is(err, inventory.ErrLocationNotFound):
+		writeProblem(w, problemNotFound)
 	default:
 		return false
 	}

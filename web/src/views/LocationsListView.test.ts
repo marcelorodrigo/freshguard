@@ -232,7 +232,7 @@ describe('LocationsListView', () => {
 
   it('reports a delete blocked by a race with the parity copy', async () => {
     vi.mocked(deleteLocation).mockRejectedValue(
-      new ApiError(409, 'location_has_batches', 'blocked', { ids: kitchen.id }),
+      new ApiError(409, '/problems/location-has-batches', 'Location Has Batches'),
     );
     await mountView();
     await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
@@ -274,7 +274,7 @@ describe('LocationsListView', () => {
 
   it('deletes nothing when a bulk selection contains inventory', async () => {
     vi.mocked(bulkDeleteLocations).mockRejectedValue(
-      new ApiError(409, 'location_has_batches', 'blocked', { ids: fridge.id }),
+      new ApiError(409, '/problems/location-has-batches', 'Location Has Batches'),
     );
     await mountView();
     await wrapper.find('[data-test="locations-select-all"]').setValue(true);

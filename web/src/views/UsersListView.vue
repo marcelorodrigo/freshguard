@@ -14,7 +14,7 @@ import {
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ModalDialog from '../components/ModalDialog.vue';
-import { errorMessageKey, fieldErrorKey } from '../errorMessages';
+import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { formatDateTime } from '../format';
 import { session } from '../session';
 import { pushToast } from '../toast';
@@ -207,7 +207,7 @@ function validateForm(): boolean {
 }
 
 function applyFieldErrors(error: ApiError): void {
-  for (const [field, rule] of Object.entries(error.fields)) {
+  for (const { field, rule } of error.violations) {
     if (field in formErrors) {
       formErrors[field as keyof typeof formErrors] = t(fieldErrorKey(rule));
     }
@@ -277,7 +277,7 @@ function askDelete(user: User): void {
 }
 
 function reportDeleteFailure(error: unknown): void {
-  if (error instanceof ApiError && error.code === 'cannot_delete_self') {
+  if (isProblem(error, '/problems/cannot-delete-self')) {
     pushToast({
       level: 'error',
       title: t('users.deleteBlockedTitle'),
@@ -285,7 +285,7 @@ function reportDeleteFailure(error: unknown): void {
     });
     return;
   }
-  if (error instanceof ApiError && error.code === 'last_admin') {
+  if (isProblem(error, '/problems/last-admin')) {
     pushToast({
       level: 'error',
       title: t('users.deleteBlockedTitle'),

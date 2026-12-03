@@ -100,7 +100,7 @@ function validate(): boolean {
 }
 
 function applyFieldErrors(error: ApiError): void {
-  for (const [field, rule] of Object.entries(error.fields)) {
+  for (const { field, rule } of error.violations) {
     if (field in errors) {
       errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
     }

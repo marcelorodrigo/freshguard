@@ -513,7 +513,7 @@ describe('ItemFormView barcode lookup', () => {
   it('shows the upstream-unavailable toast', async () => {
     await mountView();
     vi.mocked(lookupBarcode).mockRejectedValue(
-      new ApiError(502, 'upstream_unavailable', 'down'),
+      new ApiError(502, '/problems/upstream-unavailable', 'Upstream Unavailable'),
     );
 
     const barcode = wrapper.find('[data-test="item-barcode"]');

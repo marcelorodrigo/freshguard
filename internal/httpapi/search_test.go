@@ -189,7 +189,7 @@ func TestConsumeMissingBatchIsConflict(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("consume a missing batch = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
-	if code := decodeError(t, rec).Code; code != CodeBatchUnavailable {
-		t.Errorf("code = %q, want %q", code, CodeBatchUnavailable)
+	if got := decodeProblem(t, rec).Type; got != problemBatchUnavailable.uri() {
+		t.Errorf("type = %q, want %q", got, problemBatchUnavailable.uri())
 	}
 }

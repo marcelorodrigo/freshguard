@@ -16,7 +16,7 @@ import {
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ModalDialog from '../components/ModalDialog.vue';
-import { errorMessageKey, fieldErrorKey } from '../errorMessages';
+import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { formatDate } from '../format';
 import { pushToast } from '../toast';
 
@@ -351,7 +351,7 @@ async function submit(): Promise<void> {
     }
   } catch (error) {
     if (error instanceof ApiError) {
-      for (const [field, rule] of Object.entries(error.fields)) {
+      for (const { field, rule } of error.violations) {
         if (field in formErrors) {
           formErrors[field as keyof typeof formErrors] = t(fieldErrorKey(rule));
         }
@@ -398,7 +398,7 @@ async function deletePending(pending: PendingDelete): Promise<void> {
 }
 
 function reportDeleteFailure(error: unknown, single: boolean): void {
-  if (error instanceof ApiError && error.code === 'location_has_batches') {
+  if (isProblem(error, '/problems/location-has-batches')) {
     pushToast({
       level: 'error',
       title: t(single ? 'locations.deleteBlockedTitle' : 'locations.bulkBlockedTitle'),

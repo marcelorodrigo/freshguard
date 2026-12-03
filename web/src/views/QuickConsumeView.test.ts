@@ -243,7 +243,7 @@ describe('QuickConsumeView', () => {
 
   it('shows the unavailable toast when the batch disappeared first', async () => {
     vi.mocked(consumeBatch).mockRejectedValue(
-      new ApiError(409, 'batch_unavailable', 'no longer available'),
+      new ApiError(409, '/problems/batch-unavailable', 'Batch Unavailable'),
     );
 
     await mountView('/quick-consume?search=milk');
@@ -262,7 +262,7 @@ describe('QuickConsumeView', () => {
   });
 
   it('reports a failed search instead of rendering an empty list', async () => {
-    vi.mocked(searchItems).mockRejectedValue(new ApiError(500, 'internal', 'boom'));
+    vi.mocked(searchItems).mockRejectedValue(new ApiError(500, '/problems/internal', 'Internal Server Error'));
 
     await mountView('/quick-consume?search=milk');
 

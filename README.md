@@ -101,7 +101,7 @@ internal/store/    SQLite open, embedded migrations, reader/writer pools
 internal/auth/     users, argon2id, sessions
 internal/inventory/ items, batches, locations, tags
 internal/barcode/  Open Food Facts client
-internal/httpapi/  routes, middleware, JSON envelope, SPA serving
+internal/httpapi/  routes, middleware, RFC 9457 problems, SPA serving
 internal/web/      go:embed all:dist
 web/               Vue 3.5 + Vite + Tailwind 4 SPA
 ```
@@ -113,7 +113,7 @@ web/               Vue 3.5 + Vite + Tailwind 4 SPA
 | [docs/REWRITE.md](docs/REWRITE.md) | The contract: scope, freeze list, known deviations, decision log, budgets. |
 | [docs/architecture.md](docs/architecture.md) | Packages, request flow, SQLite concurrency, auth, the dev loop. |
 | [docs/schema.md](docs/schema.md) | DDL, invariants, the queries that replace stored columns. |
-| [docs/api.md](docs/api.md) | The v1 REST surface and error codes. |
+| [docs/api.md](docs/api.md) | The v1 REST surface and every problem it can answer. |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, first run, backup, upgrade, configuration. |
 | [docs/releases.md](docs/releases.md) | What bumps the version, how a release is cut, what the tag stamps. |
 | [docs/android.md](docs/android.md) | The Android capability host: the bridge contract, the probe, updates, permissions. |

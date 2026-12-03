@@ -99,7 +99,7 @@ describe('session', () => {
 
   it('treats a missing session as signed out', async () => {
     getHealthMock.mockResolvedValue(health(false));
-    getMeMock.mockRejectedValue(new ApiError(401, 'unauthorized', 'sign in'));
+    getMeMock.mockRejectedValue(new ApiError(401, '/problems/unauthorized', 'Unauthorized'));
 
     await ensureSession();
 

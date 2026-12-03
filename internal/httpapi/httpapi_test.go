@@ -122,7 +122,7 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestUnknownAPIPathReturnsJSONEnvelope(t *testing.T) {
+func TestUnknownAPIPathReturnsAProblem(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{"/api/v1/nope", "/api", "/api/"} {
@@ -133,22 +133,9 @@ func TestUnknownAPIPathReturnsJSONEnvelope(t *testing.T) {
 			t.Errorf("%s: status = %d, want 404", path, rec.Code)
 			continue
 		}
-		if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
-			t.Errorf("%s: Content-Type = %q, want JSON", path, got)
-		}
-
-		var body struct {
-			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Errorf("%s: decode: %v", path, err)
-			continue
-		}
-		if body.Error.Code != CodeNotFound {
-			t.Errorf("%s: code = %q, want %q", path, body.Error.Code, CodeNotFound)
+		body := decodeProblem(t, rec)
+		if body.Type != problemNotFound.uri() {
+			t.Errorf("%s: type = %q, want %q", path, body.Type, problemNotFound.uri())
 		}
 	}
 }
@@ -167,21 +154,9 @@ func TestDeletedMigrationEndpointIsGone(t *testing.T) {
 			t.Errorf("%s: status = %d, want 404", method, rec.Code)
 			continue
 		}
-		if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
-			t.Errorf("%s: Content-Type = %q, want JSON", method, got)
-		}
-
-		var body struct {
-			Error struct {
-				Code string `json:"code"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Errorf("%s: decode: %v", method, err)
-			continue
-		}
-		if body.Error.Code != CodeNotFound {
-			t.Errorf("%s: code = %q, want %q", method, body.Error.Code, CodeNotFound)
+		body := decodeProblem(t, rec)
+		if body.Type != problemNotFound.uri() {
+			t.Errorf("%s: type = %q, want %q", method, body.Type, problemNotFound.uri())
 		}
 	}
 }
@@ -209,8 +184,8 @@ func TestWrongMethodOnKnownAPIPathStaysJSON(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
-		t.Errorf("Content-Type = %q, want the error envelope", got)
+	if got := rec.Header().Get("Content-Type"); got != problemMediaType {
+		t.Errorf("Content-Type = %q, want %q", got, problemMediaType)
 	}
 }
 
