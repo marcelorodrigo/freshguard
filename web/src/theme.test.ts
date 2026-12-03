@@ -14,7 +14,8 @@ import {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  // Back to the default, so one test's choice cannot seed the next one.
+  // Storage is the only thing the module still shares between tests; the live
+  // preference lives in `installTheme`'s closure and dies with its disposer.
   setTheme('system');
   localStorage.clear();
   document.documentElement.classList.remove('dark');
