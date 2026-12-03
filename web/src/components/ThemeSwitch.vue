@@ -24,12 +24,13 @@ function labelKey(option: Theme): 'theme.system' | 'theme.light' | 'theme.dark' 
 </script>
 
 <template>
-  <div
-    class="flex items-center gap-1 rounded-xl border border-line bg-surface p-1"
-    role="group"
-    :aria-label="t('theme.group')"
+  <fieldset
+    class="m-0 flex min-w-0 items-center gap-1 rounded-xl border border-line bg-surface p-1"
     :data-test="`${testPrefix}-switch`"
   >
+    <legend class="sr-only">
+      {{ t('theme.group') }}
+    </legend>
     <button
       v-for="option in THEMES"
       :key="option"
@@ -67,5 +68,5 @@ function labelKey(option: Theme): 'theme.system' | 'theme.light' | 'theme.dark' 
       </svg>
       <span v-if="labels">{{ t(labelKey(option)) }}</span>
     </button>
-  </div>
+  </fieldset>
 </template>

@@ -38,7 +38,7 @@ afterEach(() => {
 describe('ThemeSwitch', () => {
   it('offers the three preferences in the order the module declares', () => {
     const wrapper = mountSwitch();
-    const buttons = wrapper.findAll('[role="group"] button');
+    const buttons = wrapper.findAll('fieldset button');
 
     expect(buttons).toHaveLength(3);
     expect(buttons.map((button) => button.attributes('data-test'))).toEqual([
@@ -46,7 +46,7 @@ describe('ThemeSwitch', () => {
       'theme-light',
       'theme-dark',
     ]);
-    expect(wrapper.find('[role="group"]').attributes('aria-label')).toBe(en.theme.group);
+    expect(wrapper.find('legend').text()).toBe(en.theme.group);
   });
 
   it('starts from the stored preference and marks it pressed', () => {
