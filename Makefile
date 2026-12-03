@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check check-web gotest web-test web-static cover fmt fmt-check vet staticcheck complexity token-parity workflows budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
+.PHONY: dev web server test check check-web check-head gotest web-test web-static cover fmt fmt-check vet staticcheck complexity token-parity workflows budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -96,6 +96,27 @@ token-parity: web/node_modules
 # The build also leaves the `internal/web/dist` that `make server` embeds, so a
 # Vite failure lands here rather than in the image or at release.
 check: fmt-check vet staticcheck complexity web-static web cover
+
+# `make check` answers for the working tree, so a colleague's half-finished
+# change makes it fail in a package this branch never touched — and the fix is
+# not to stash their work. This answers for the commit: the Go half of `check`,
+# run in a worktree of its own, gone again when the target exits. The SPA half is
+# absent on purpose: a fresh worktree has no `web/node_modules`, and `check-web`
+# reads `web/` only, where a Go change cannot lie.
+check-head:
+	@dir=$$(mktemp -d); \
+	trap 'git worktree remove --force "$$dir" >/dev/null 2>&1; rm -rf "$$dir"' EXIT INT TERM; \
+	git worktree add --detach --quiet "$$dir" HEAD || exit 1; \
+	unformatted=$$(cd "$$dir" && gofmt -l cmd internal); \
+	if [ -n "$$unformatted" ]; then \
+		echo "check-head: HEAD needs gofmt, run make fmt:"; \
+		echo "$$unformatted"; \
+		exit 1; \
+	fi; \
+	$(GO) -C "$$dir" vet ./... && \
+	$(GO) -C "$$dir" run honnef.co/go/tools/cmd/staticcheck ./... && \
+	$(GO) -C "$$dir" run github.com/uudashr/gocognit/cmd/gocognit -test -exact-recursion -over 15 cmd internal && \
+	$(GO) -C "$$dir" test ./...
 
 fmt:
 	gofmt -w cmd internal
