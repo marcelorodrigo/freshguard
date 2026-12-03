@@ -200,7 +200,8 @@ describe('createCollection', () => {
     const slow = deferred();
     const read = vi.fn<Read>()
       .mockResolvedValueOnce(page([makeRow('kept')]))
-      .mockImplementationOnce(async () => slow.promise);
+      .mockImplementationOnce(async () => slow.promise)
+      .mockResolvedValue(page([makeRow('fresh')]));
     const collection = create(read);
     await collection.load();
 
@@ -217,6 +218,14 @@ describe('createCollection', () => {
     // screen: Next would step into a page the box no longer asks for.
     expect(collection.rows.value).toEqual([makeRow('kept')]);
     expect(collection.cursors.value).toEqual({});
+    // It is still reading, just not for the page that was dropped.
+    expect(collection.loading.value).toBe(true);
+
+    // The debounced read is the one that publishes the new filter's page.
+    await vi.advanceTimersByTimeAsync(250);
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'milk' }));
+    expect(collection.rows.value).toEqual([makeRow('fresh')]);
+    expect(collection.loading.value).toBe(false);
 
     collection.dispose();
   });
