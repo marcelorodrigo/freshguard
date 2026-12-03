@@ -82,7 +82,12 @@ describe('prefillFields', () => {
     ).toEqual({ tags: ['spreads', 'en:dairy'] });
   });
 
-  it('does nothing for a not-found product', () => {
-    expect(prefillFields({ name: '', description: '', tags: [] }, { status: 'not_found' })).toEqual({});
+  it('does nothing for a product with no fillable field', () => {
+    expect(
+      prefillFields(
+        { name: '', description: '', tags: [] },
+        { status: 'success', name: '', description: ' ', tags: [] },
+      ),
+    ).toEqual({});
   });
 });

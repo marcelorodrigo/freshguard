@@ -180,7 +180,7 @@ rss: server
 	trap 'kill $$pid 2>/dev/null; rm -rf "$$tmp"' EXIT INT TERM; \
 	deadline=$$(($$(date +%s) + 10)); \
 	addr=""; \
-	until [ -n "$$addr" ] && curl -fsS --max-time 1 "http://$$addr/api/v1/health" >/dev/null 2>&1; do \
+	until [ -n "$$addr" ] && curl -fsS --max-time 1 "http://$$addr/api/health" >/dev/null 2>&1; do \
 		kill -0 $$pid 2>/dev/null || { echo "rss: server exited before answering"; cat "$$log"; exit 1; }; \
 		if [ "$$(date +%s)" -ge "$$deadline" ]; then \
 			echo "rss: server did not answer within 10 s"; cat "$$log"; exit 1; \
@@ -203,7 +203,7 @@ cold: server
 	pid=$$!; \
 	trap 'kill $$pid 2>/dev/null; rm -rf "$$tmp"' EXIT INT TERM; \
 	addr=""; \
-	until [ -n "$$addr" ] && curl -fsS --max-time 1 -o /dev/null "http://$$addr/api/v1/health" 2>/dev/null; do \
+	until [ -n "$$addr" ] && curl -fsS --max-time 1 -o /dev/null "http://$$addr/api/health" 2>/dev/null; do \
 		kill -0 $$pid 2>/dev/null || { echo "cold: server exited before answering"; cat "$$log"; exit 1; }; \
 		took=$$(( $$(ms) - start )); \
 		if [ $$took -gt "$(COLD_BUDGET_MS)" ]; then echo "cold: over budget after $${took} ms"; exit 1; fi; \

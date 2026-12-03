@@ -14,7 +14,7 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 
 ```
 ┌──────────────── browser / Android WebView ────────────────┐
-│  Vue 3 SPA (embedded)  ──fetch──►  /api/v1/*              │
+│  Vue 3 SPA (embedded)  ──fetch──►  /api/*                 │
 └───────────────────────────────┬───────────────────────────┘
                                 │  JSON over HTTP
 ┌───────────────────────────────▼───────────────────────────┐
@@ -51,7 +51,7 @@ Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never w
 
 ## Request flow
 
-`GET /api/v1/items/0190…` → `httpapi` mux (`"GET /api/v1/items/{id}"`) → `auth` middleware resolves the cookie or bearer token into a `User` in the request context → handler validates and calls `inventory` → `inventory` reads through the reader pool and writes through the writer → handler writes JSON or a problem object.
+`GET /api/items/0190…` → `httpapi` mux (`"GET /api/items/{id}"`) → `auth` middleware resolves the session cookie into a `User` in the request context → handler validates and calls `inventory` → `inventory` reads through the reader pool and writes through the writer → handler writes JSON or a problem object.
 
 Every write path is one transaction. There is no cross-request state, no cache to invalidate, and no event bus.
 
@@ -70,7 +70,7 @@ Every write path is one transaction. There is no cross-request state, no cache t
 - **Origin check**: non-GET requests authenticated by cookie must carry `Origin` (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. Bearer requests are exempt; v1 has no bearer clients.
 - **Must reset**: an admin-set temporary password sets `must_reset = 1`. Until the user chooses a new one, every endpoint except `GET /me`, `PATCH /me` and `DELETE /session` answers `403 must_reset`; signing out stays reachable so a flagged account is never trapped. A CLI reset link lets the user choose the password and clears the flag.
 - **Rate limits**: in-memory fixed-window counters — 10 login attempts per 15 minutes per IP+email, 600 requests per minute per IP for every other API route except health. The barcode route adds its own 60-per-minute per-user bucket.
-- **Setup**: `POST /api/v1/setup` succeeds only while `users` is empty; `GET /api/v1/health` reports `setup_required`.
+- **Setup**: `POST /api/setup` succeeds only while `users` is empty; `GET /api/health` reports `setup_required`.
 
 ## Embedded assets
 
@@ -94,7 +94,7 @@ Compression is left to the reverse proxy; if a deployment has none, add gzip in 
 - **Failures** replace the page with a retry/change-address panel; a failed subresource is ignored, because a missing font is not a missing server.
 - **Camera**: the page's `getUserMedia` is answered in `WebChromeClient.onPermissionRequest` — a WebView denies every request without it — and the runtime `CAMERA` grant is requested on first use. `getUserMedia` also needs a secure context, so scanning works when the server is served over https (or through `localhost`); over plain http the SPA falls back to typing the barcode, which is why `CAMERA` is declared optional with no `<uses-feature required>`.
 - **Cleartext is expected**: a household server is usually plain http on a LAN, so `usesCleartextTraffic` is on, and setup asks the user to confirm a cleartext address before anything is loaded.
-- **Proving the address first.** Every launch — and every "Connect" — probes `GET /api/v1/health` before the WebView loads a page, and turns the answer into one of four screens instead of a blank one. `docs/android.md` has the outcome table.
+- **Proving the address first.** Every launch — and every "Connect" — probes `GET /api/health` before the WebView loads a page, and turns the answer into one of four screens instead of a blank one. `docs/android.md` has the outcome table.
 - **The bridge and the digest.** `window.freshguardShell` is frozen at document start on the saved origin only, and the `notifications` capability schedules one inexact alarm per day of expiring stock. Both are described in `docs/android.md`; the update train is in `docs/releases.md`.
 - **Permissions**: `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS` (lazily), `ACCESS_LOCAL_NETWORK` (on setup, API 37+) and `CAMERA` (on first use, optional). Nothing else is declared.
 
@@ -106,7 +106,7 @@ Compression is left to the reverse proxy; if a deployment has none, add gzip in 
 
 - Base images are pinned by tag **and** digest: the tag stays readable and bot-bumpable, the digest is what runs.
 - The build stage pins `GOTOOLCHAIN=local`, so an image digest older than `go.mod` fails the build loudly instead of downloading a second compiler and voiding the pin.
-- `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label. A published release passes its tag verbatim (`v0.0.1`) and a branch build the short commit SHA, so the binary, `/api/v1/health` and the image label all name the same thing; `docs/releases.md` owns which build gets which.
+- `VERSION` is a build argument, because a Docker build has no git to describe; it lands in `-X main.version` and in the `org.opencontainers.image.version` label. A published release passes its tag verbatim (`v0.0.1`) and a branch build the short commit SHA, so the binary, `/api/health` and the image label all name the same thing; `docs/releases.md` owns which build gets which.
 - The probe is `/freshguard healthcheck`, not `curl`: there is no curl in a distroless image.
 - `docker-compose.yml` is one service with the named volume `freshguard-data` at `/data`. It carries `build:` so a checkout starts without a registry, and takes `FRESHGUARD_IMAGE` to run the published image instead.
 - `make image-size` measures the image against the same 30 MB budget as the binary; `govulncheck` and `pnpm audit --prod` run beside it, so an advisory fails CI.
@@ -132,7 +132,7 @@ Nothing is required: `./freshguard` in an empty directory starts a working serve
 | Command | Purpose |
 | --- | --- |
 | `freshguard` / `freshguard serve` | Run the server. |
-| `freshguard healthcheck` | Exit 0 when `GET /api/v1/health` answers; the container probe. |
+| `freshguard healthcheck` | Exit 0 when `GET /api/health` answers; the container probe. |
 | `freshguard version` | Print the build version from `-ldflags`. |
 | `freshguard user create --name --email [--admin]` | Create an account when the setup page is not an option; the first account is always an administrator. |
 | `freshguard user password <email>` | Print a single-use reset link (uses `FRESHGUARD_BASE_URL`). |
@@ -150,7 +150,7 @@ Prerequisites: Go 1.27+, Node 26+, pnpm 12+. Go alone builds and runs the server
 | `make check` | `gofmt -l`, `go vet`, `staticcheck`, `gocognit`, `vue-tsc`, ESLint, `vite build`, then one `go test`/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
 | `make cover` | The test pass inside `make check`: `go test -count=1 -covermode=atomic -coverprofile=coverage.out` and `pnpm run test:coverage`. |
 | `make size` | Strip and report binary size; fails above 30 MB. |
-| `make rss` | Start the binary on a temp data dir, `curl /api/v1/health`, report `ps -o rss=`. Fails above 50 MB. |
+| `make rss` | Start the binary on a temp data dir, `curl /api/health`, report `ps -o rss=`. Fails above 50 MB. |
 | `make cold` | Time the first response on a fresh data dir. Fails above 200 ms. |
 | `make budgets` | `size`, `rss` and `cold`: the numbers CI enforces. |
 | `make audit` | `govulncheck` over the Go module graph and `pnpm audit --prod --audit-level moderate`; an advisory fails the build. |
@@ -165,7 +165,7 @@ No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the
 | --- | --- | --- |
 | `internal/store` | `go test` with `t.TempDir()` | Migration idempotency, pragmas, `user_version`. |
 | `internal/pagination` | table-driven `go test`, no database | Cursor round-trip, every unusable `limit`/`sort`/`cursor`, the keyset predicate, the page's links in both directions. |
-| `internal/inventory` | table-driven `go test` | Search tiers and determinism, consume, computed quantity, atomic bulk delete, cycle rejection, tag upsert, keyset pages over ties and absent sort keys. |
+| `internal/inventory` | table-driven `go test` | Search tiers and determinism, consume, computed quantity, cycle rejection, tag upsert, keyset pages over ties and absent sort keys. |
 | `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules, keyset paging over ties. |
 | `internal/barcode` | `httptest` fake OFF | Success, not found, invalid, upstream failure, timeout, retry, cache TTLs. |
 | `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, the page object and its links, the problem table, SPA fallback. |
@@ -177,7 +177,7 @@ No browser E2E in v1. The port's screen-by-screen walkthrough ran once, at `v0.0
 
 ```sh
 make size       # wc -c on bin/freshguard after strip
-make rss        # ps -o rss= after GET /api/v1/health on a fresh data dir
+make rss        # ps -o rss= after GET /api/health on a fresh data dir
 make cold       # time to the first health response on a fresh data dir
 make image-size # docker image inspect --format '{{.Size}}' on the built image
 ```

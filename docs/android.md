@@ -58,7 +58,7 @@ cd web && UPDATE_SHELL_FIXTURES=1 pnpm vitest run src/shell.test.ts
 
 ## Onboarding: prove the server, then load it
 
-Setup asks for one address, parses it (`ServerAddress`), and then probes `GET <origin>/api/v1/health` — 10 s connect, 10 s read, redirects not followed, the WebView's cookies attached so an already-signed-in session passes a wall it has already paid for.
+Setup asks for one address, parses it (`ServerAddress`), and then probes `GET <origin>/api/health` — 10 s connect, 10 s read, redirects not followed, the WebView's cookies attached so an already-signed-in session passes a wall it has already paid for.
 
 The probe runs on **every launch**, including when an address is already stored: the setup screen appears with the address filled in, says "Checking the server…", and either hands over to the SPA or shows the outcome below. That is one local request, and it is what keeps a moved server, an expired certificate or a stranger on the same LAN address from loading a page nobody can interpret.
 
@@ -88,7 +88,7 @@ There is no CI check for the native colours. `make android` runs lint, the JVM t
 
 The phone computes nothing about inventory and the server schedules nothing. One read-only endpoint and one local alarm replace a cron, a delivery channel and a second process.
 
-1. The SPA reads `GET /api/v1/reminders` — up to 50 batches inside **their own location's** `expiration_notify_days` window.
+1. The SPA reads `GET /api/reminders` — up to 50 batches inside **their own location's** `expiration_notify_days` window.
 2. It groups those rows into one digest per day, for the next seven days, dropping days with nothing in them.
 3. It hands the whole schedule over with `scheduleNotifications`, on every load and on resume while the session is live.
 4. Android schedules one `PendingIntent` per day, at 09:00 local, with a `Uri` identity (`freshguard://reminder/YYYY-MM-DD`), using `setAndAllowWhileIdle`.

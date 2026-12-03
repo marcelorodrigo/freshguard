@@ -24,7 +24,7 @@ FROM locations l
 LEFT JOIN locations p ON p.id = l.parent_id
 LEFT JOIN batches b ON b.location_id = l.id`
 
-// locationSortable is the sort surface of GET /api/v1/locations.
+// locationSortable is the sort surface of GET /api/locations.
 func locationSortable() pagination.Sortable {
 	return pagination.Sortable{
 		Fields: []pagination.Field{
@@ -297,51 +297,6 @@ func (s *Service) DeleteLocation(ctx context.Context, locationID string) error {
 		return fmt.Errorf("commit delete location: %w", err)
 	}
 	return nil
-}
-
-// BulkDeleteLocations deletes every listed location in one transaction. One
-// location that still holds batches refuses the whole selection, matching the
-// old bulk action; missing and duplicate ids are ignored.
-func (s *Service) BulkDeleteLocations(ctx context.Context, locationIDs []string) (int, error) {
-	unique := uniqueNonEmpty(locationIDs)
-	if len(unique) == 0 {
-		return 0, nil
-	}
-
-	tx, err := s.db.Writer().BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("begin bulk delete locations: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	inUse, err := locationsWithBatches(ctx, tx, unique)
-	if err != nil {
-		return 0, err
-	}
-	if len(inUse) > 0 {
-		return 0, &LocationHasBatchesError{IDs: inUse}
-	}
-
-	selected, err := jsonIDs(unique)
-	if err != nil {
-		return 0, err
-	}
-
-	result, err := tx.ExecContext(ctx,
-		"DELETE FROM locations WHERE id IN (SELECT value FROM json_each(?))", selected)
-	if err != nil {
-		return 0, fmt.Errorf("bulk delete locations: %w", err)
-	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count bulk deleted locations: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit bulk delete locations: %w", err)
-	}
-
-	return int(deleted), nil
 }
 
 // location reads one location with its parent name and batch count.

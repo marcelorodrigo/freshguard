@@ -261,27 +261,6 @@ func jsonIDs(ids []string) (string, error) {
 	return string(encoded), nil
 }
 
-// uniqueNonEmpty trims, drops blanks and removes duplicate ids while keeping
-// the caller's order.
-func uniqueNonEmpty(values []string) []string {
-	unique := make([]string, 0, len(values))
-	seen := make(map[string]struct{}, len(values))
-
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
-			continue
-		}
-		if _, exists := seen[value]; exists {
-			continue
-		}
-		seen[value] = struct{}{}
-		unique = append(unique, value)
-	}
-
-	return unique
-}
-
 func formatTime(t time.Time) string {
 	return t.UTC().Format(timeLayout)
 }

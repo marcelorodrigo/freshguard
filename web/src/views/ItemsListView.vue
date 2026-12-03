@@ -4,10 +4,11 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
 import {
-  bulkDeleteItems,
+  deleteEach,
   deleteItem,
   cursorOf,
   listItems,
+  type DeleteOutcome,
   type Item,
   type ItemSort,
 } from '../api';
@@ -193,13 +194,35 @@ async function confirmDelete(): Promise<void> {
       await deleteItem(pending.id);
       pushToast({ level: 'success', title: t('items.deleted') });
     } else {
-      await bulkDeleteItems([...selected.value]);
-      pushToast({ level: 'success', title: t('items.bulkDeleted') });
+      const chosen = items.value.filter((item) => selected.value.includes(item.id));
+      selected.value = [];
+      if (chosen.length > 0) {
+        reportBulkOutcome(await deleteEach(chosen, deleteItem));
+      }
     }
     await load();
   } catch (error) {
     pushToast({ level: 'error', title: t(errorMessageKey(error)) });
   }
+}
+
+/**
+ * Reports a per-row delete: the rows that went are gone either way, so the
+ * message names the ones that did not rather than claiming nothing happened.
+ */
+function reportBulkOutcome(outcome: DeleteOutcome): void {
+  if (outcome.failed.length === 0) {
+    pushToast({ level: 'success', title: t('items.bulkDeleted') });
+    return;
+  }
+
+  pushToast({
+    level: 'error',
+    title: t('items.bulkDeletePartial'),
+    body: t('items.bulkDeleteFailedNames', {
+      names: outcome.failed.map((row) => row.name).join(', '),
+    }),
+  });
 }
 </script>
 

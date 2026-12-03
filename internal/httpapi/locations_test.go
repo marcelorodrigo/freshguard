@@ -11,7 +11,7 @@ func createLocationHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, body ma
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/locations",
+		path:    "/api/locations",
 		body:    body,
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -27,7 +27,7 @@ func listLocationsHTTP(t *testing.T, env *testEnv, cookie *http.Cookie) location
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/locations",
+		path:   "/api/locations",
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
@@ -65,7 +65,7 @@ func TestCreateLocationHTTP(t *testing.T) {
 
 	unauthorized := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/locations",
+		path:   "/api/locations",
 		body:   map[string]any{"name": "Fridge"},
 	})
 	if unauthorized.Code != http.StatusUnauthorized {
@@ -86,7 +86,7 @@ func TestUpdateAndDeleteLocationHTTP(t *testing.T) {
 
 	patch := env.send(t, request{
 		method: http.MethodPatch,
-		path:   "/api/v1/locations/" + child.ID,
+		path:   "/api/locations/" + child.ID,
 		body: map[string]any{
 			"name":      "Fridge door",
 			"parent_id": nil,
@@ -104,7 +104,7 @@ func TestUpdateAndDeleteLocationHTTP(t *testing.T) {
 
 	deleted := env.send(t, request{
 		method:  http.MethodDelete,
-		path:    "/api/v1/locations/" + child.ID,
+		path:    "/api/locations/" + child.ID,
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -127,7 +127,7 @@ func TestUnknownLocationHTTP(t *testing.T) {
 	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
 		missing := env.send(t, request{
 			method:  method,
-			path:    "/api/v1/locations/loc-missing",
+			path:    "/api/locations/loc-missing",
 			body:    map[string]any{"name": "Missing"},
 			cookie:  cookie,
 			headers: itemOrigin,
@@ -150,7 +150,7 @@ func TestLocationValidationProblem(t *testing.T) {
 
 	blank := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/locations",
+		path:    "/api/locations",
 		body:    map[string]any{"name": "  "},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -164,7 +164,7 @@ func TestLocationValidationProblem(t *testing.T) {
 
 	unknownParent := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/locations",
+		path:   "/api/locations",
 		body: map[string]any{
 			"name":      "Fridge",
 			"parent_id": "loc-missing",
@@ -187,7 +187,7 @@ func TestLocationValidationProblem(t *testing.T) {
 
 	cycle := env.send(t, request{
 		method:  http.MethodPatch,
-		path:    "/api/v1/locations/" + root.ID,
+		path:    "/api/locations/" + root.ID,
 		body:    map[string]any{"parent_id": child.ID},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -210,7 +210,7 @@ func TestLocationDeleteBlockedByBatchesHTTP(t *testing.T) {
 
 	blocked := env.send(t, request{
 		method:  http.MethodDelete,
-		path:    "/api/v1/locations/loc-fridge",
+		path:    "/api/locations/loc-fridge",
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -222,7 +222,7 @@ func TestLocationDeleteBlockedByBatchesHTTP(t *testing.T) {
 	if body.Type != problemLocationHasBatches.uri() {
 		t.Errorf("type = %q, want %q", body.Type, problemLocationHasBatches.uri())
 	}
-	if body.Instance != "/api/v1/locations/loc-fridge" {
+	if body.Instance != "/api/locations/loc-fridge" {
 		t.Errorf("instance = %q, want the location path", body.Instance)
 	}
 	if !strings.Contains(body.Detail, "loc-fridge") {
@@ -232,60 +232,5 @@ func TestLocationDeleteBlockedByBatchesHTTP(t *testing.T) {
 	list := listLocationsHTTP(t, env, cookie)
 	if len(list.Items) != 1 || list.Items[0].BatchCount != 1 {
 		t.Errorf("locations = %+v, want the fridge with its batch", list.Items)
-	}
-}
-
-func TestBulkDeleteLocationsHTTP(t *testing.T) {
-	t.Parallel()
-
-	env := newTestEnv(t)
-	cookie, _ := env.setup(t)
-	empty := createLocationHTTP(t, env, cookie, map[string]any{"name": "Empty"})
-	populated := createLocationHTTP(t, env, cookie, map[string]any{"name": "Fridge"})
-
-	item := createItemHTTP(t, env, cookie, map[string]any{"name": "Milk"})
-	createBatchHTTP(t, env, cookie, item.ID, map[string]any{
-		"location_id": populated.ID, "expires_at": "2026-02-10", "quantity": 2,
-	})
-
-	blocked := env.send(t, request{
-		method:  http.MethodPost,
-		path:    "/api/v1/locations/bulk-delete",
-		body:    map[string]any{"ids": []string{empty.ID, populated.ID}},
-		cookie:  cookie,
-		headers: itemOrigin,
-	})
-	if blocked.Code != http.StatusConflict {
-		t.Fatalf("bulk delete = %d, want 409: %s", blocked.Code, blocked.Body.String())
-	}
-	body := decodeProblem(t, blocked)
-	if body.Type != problemLocationHasBatches.uri() || !strings.Contains(body.Detail, populated.ID) {
-		t.Errorf("body = %+v, want location-has-batches naming %s", body, populated.ID)
-	}
-
-	list := listLocationsHTTP(t, env, cookie)
-	if len(list.Items) != 2 {
-		t.Errorf("locations = %+v, want both kept", list.Items)
-	}
-
-	deleted := env.send(t, request{
-		method: http.MethodPost,
-		path:   "/api/v1/locations/bulk-delete",
-		body: map[string]any{
-			"ids": []string{empty.ID, empty.ID, "loc-missing"},
-		},
-		cookie:  cookie,
-		headers: itemOrigin,
-	})
-	if deleted.Code != http.StatusOK {
-		t.Fatalf("bulk delete without batches = %d, want 200: %s", deleted.Code, deleted.Body.String())
-	}
-	if count := decodeBody[map[string]int](t, deleted)["deleted"]; count != 1 {
-		t.Errorf("deleted = %d, want 1: duplicates and missing ids are skipped", count)
-	}
-
-	list = listLocationsHTTP(t, env, cookie)
-	if len(list.Items) != 1 || !strings.EqualFold(list.Items[0].Name, "Fridge") {
-		t.Errorf("locations = %+v, want only the populated fridge", list.Items)
 	}
 }

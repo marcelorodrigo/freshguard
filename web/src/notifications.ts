@@ -1,7 +1,7 @@
 /**
  * Expiry reminders, as the Android shell needs them.
  *
- * The server computes *what* is expiring (`GET /api/v1/reminders`, one row per
+ * The server computes *what* is expiring (`GET /api/reminders`, one row per
  * batch inside its location's window); the SPA groups those rows into one
  * digest per day and hands the whole schedule to the phone, which owns the
  * alarm. There is no server job, no push and no token — the price is that the

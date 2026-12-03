@@ -46,7 +46,9 @@ func newRateLimiter(limit int, window time.Duration) *rateLimiter {
 	}
 }
 
-func (l *rateLimiter) allow(key string, now time.Time) bool {
+// allow spends one unit of key's budget. When the bucket is full it reports
+// how long the client has to wait, which is what Retry-After answers.
+func (l *rateLimiter) allow(key string, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
@@ -68,15 +70,15 @@ func (l *rateLimiter) allow(key string, now time.Time) bool {
 			}
 		}
 		l.entries[key] = rateEntry{count: 1, reset: now.Add(l.window)}
-		return true
+		return true, 0
 	}
 	if entry.count >= l.limit {
-		return false
+		return false, entry.reset.Sub(now)
 	}
 
 	entry.count++
 	l.entries[key] = entry
-	return true
+	return true, 0
 }
 
 func (l *rateLimiter) sweep(now time.Time) {

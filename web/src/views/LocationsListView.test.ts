@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import {
   ApiError,
-  bulkDeleteLocations,
   createLocation,
   deleteLocation,
   listLocations,
@@ -22,7 +21,6 @@ vi.mock('../api', async () => {
 
   return {
     ...actual,
-    bulkDeleteLocations: vi.fn(),
     createLocation: vi.fn(),
     deleteLocation: vi.fn(),
     listLocations: vi.fn(),
@@ -66,11 +64,11 @@ function page(
 ): Page<Location> {
   return {
     items,
-    self: 'http://example.com/api/v1/locations?limit=10&sort=name',
-    first: 'http://example.com/api/v1/locations?limit=10&sort=name',
+    self: 'http://example.com/api/locations?limit=10&sort=name',
+    first: 'http://example.com/api/locations?limit=10&sort=name',
     prev: links.prev,
     next: links.next,
-    last: 'http://example.com/api/v1/locations?limit=10&sort=name',
+    last: 'http://example.com/api/locations?limit=10&sort=name',
     query: { sort: 'name' },
   };
 }
@@ -118,7 +116,6 @@ beforeEach(() => {
   vi.mocked(createLocation).mockResolvedValue(kitchen);
   vi.mocked(updateLocation).mockResolvedValue(kitchen);
   vi.mocked(deleteLocation).mockResolvedValue(undefined);
-  vi.mocked(bulkDeleteLocations).mockResolvedValue({ deleted: 3 });
 });
 
 describe('LocationsListView', () => {
@@ -258,7 +255,7 @@ describe('LocationsListView', () => {
     );
   });
 
-  it('bulk deletes every selected location atomically', async () => {
+  it('deletes every selected location one at a time', async () => {
     await mountView();
     await wrapper.find('[data-test="locations-select-all"]').setValue(true);
     await wrapper.find('[data-test="locations-bulk-delete"]').trigger('click');
@@ -270,10 +267,10 @@ describe('LocationsListView', () => {
     await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
-    expect(bulkDeleteLocations).toHaveBeenCalledWith([
-      kitchen.id,
-      fridge.id,
-      shelf.id,
+    expect(vi.mocked(deleteLocation).mock.calls).toEqual([
+      [kitchen.id],
+      [fridge.id],
+      [shelf.id],
     ]);
     expect(pushToast).toHaveBeenCalledWith({
       level: 'success',
@@ -281,20 +278,23 @@ describe('LocationsListView', () => {
     });
   });
 
-  it('deletes nothing when a bulk selection contains inventory', async () => {
-    vi.mocked(bulkDeleteLocations).mockRejectedValue(
-      new ApiError(409, '/problems/location-has-batches', 'Location Has Batches'),
-    );
+  it('keeps the rows that still hold inventory and names them', async () => {
+    vi.mocked(deleteLocation).mockImplementation(async (id: string) => {
+      if (id === fridge.id) {
+        throw new ApiError(409, '/problems/location-has-batches', 'Location Has Batches');
+      }
+    });
     await mountView();
     await wrapper.find('[data-test="locations-select-all"]').setValue(true);
     await wrapper.find('[data-test="locations-bulk-delete"]').trigger('click');
     await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
+    expect(deleteLocation).toHaveBeenCalledTimes(3);
     expect(pushToast).toHaveBeenCalledWith({
       level: 'error',
       title: en.locations.bulkBlockedTitle,
-      body: en.locations.bulkBlockedBody,
+      body: 'Locations that still contain inventory were kept: Fridge.',
     });
     expect(pushToast).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: en.locations.bulkDeleted }),
@@ -310,7 +310,7 @@ describe('LocationsListView', () => {
         return page([shelf]);
       }
       return page([kitchen, fridge], {
-        next: 'http://example.com/api/v1/locations?cursor=next-page&limit=10&sort=name',
+        next: 'http://example.com/api/locations?cursor=next-page&limit=10&sort=name',
       });
     });
 
@@ -340,11 +340,11 @@ describe('LocationsListView', () => {
       }
       if (filters.cursor === 'next-page') {
         return page([shelf], {
-          prev: 'http://example.com/api/v1/locations?cursor=back&limit=10&sort=name',
+          prev: 'http://example.com/api/locations?cursor=back&limit=10&sort=name',
         });
       }
       return page([kitchen], {
-        next: 'http://example.com/api/v1/locations?cursor=next-page&limit=10&sort=name',
+        next: 'http://example.com/api/locations?cursor=next-page&limit=10&sort=name',
       });
     });
 

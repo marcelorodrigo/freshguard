@@ -4,12 +4,13 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import {
-  bulkDeleteItems,
+  ApiError,
   deleteItem,
   listItems,
   type Item,
   type Page,
 } from '../api';
+import { pushToast } from '../toast';
 import { en } from '../locales/en';
 import ItemsListView from './ItemsListView.vue';
 
@@ -18,7 +19,6 @@ vi.mock('../api', async () => {
 
   return {
     ...actual,
-    bulkDeleteItems: vi.fn(),
     deleteItem: vi.fn(),
     listItems: vi.fn(),
   };
@@ -46,11 +46,11 @@ function makeItem(overrides: Partial<Item> = {}): Item {
 function page(items: Item[], links: { next?: string; prev?: string } = {}): Page<Item> {
   return {
     items,
-    self: 'http://example.com/api/v1/items?limit=10&sort=name',
-    first: 'http://example.com/api/v1/items?limit=10&sort=name',
+    self: 'http://example.com/api/items?limit=10&sort=name',
+    first: 'http://example.com/api/items?limit=10&sort=name',
     prev: links.prev,
     next: links.next,
-    last: 'http://example.com/api/v1/items?limit=10&sort=name',
+    last: 'http://example.com/api/items?limit=10&sort=name',
     query: { sort: 'name' },
   };
 }
@@ -80,7 +80,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listItems).mockResolvedValue(page([makeItem()]));
   vi.mocked(deleteItem).mockResolvedValue(undefined);
-  vi.mocked(bulkDeleteItems).mockResolvedValue({ deleted: 1 });
 });
 
 afterEach(() => {
@@ -98,11 +97,11 @@ describe('ItemsListView', () => {
   });
 
   it('navigates with the page links instead of a page counter', async () => {
-    const next = 'http://example.com/api/v1/items?cursor=next-page&limit=10&sort=name';
+    const next = 'http://example.com/api/items?cursor=next-page&limit=10&sort=name';
     vi.mocked(listItems).mockImplementation(async (filters = {}) => {
       if (filters.cursor === 'next-page') {
         return page([makeItem({ id: 'item-2', name: 'Bread' })], {
-          prev: 'http://example.com/api/v1/items?cursor=back&limit=10&sort=name',
+          prev: 'http://example.com/api/items?cursor=back&limit=10&sort=name',
         });
       }
       return page([makeItem()], { next });
@@ -136,7 +135,7 @@ describe('ItemsListView', () => {
   it('drops the page links as soon as the search text changes', async () => {
     vi.mocked(listItems).mockImplementation(async () =>
       page([makeItem()], {
-        next: 'http://example.com/api/v1/items?cursor=next-page&limit=10&sort=name',
+        next: 'http://example.com/api/items?cursor=next-page&limit=10&sort=name',
       }),
     );
 
@@ -153,7 +152,7 @@ describe('ItemsListView', () => {
   });
 
   it('returns to the first page when the next page comes back empty', async () => {
-    const next = 'http://example.com/api/v1/items?cursor=gone&limit=10&sort=name';
+    const next = 'http://example.com/api/items?cursor=gone&limit=10&sort=name';
     vi.mocked(listItems).mockImplementation(async (filters = {}) => {
       if (filters.cursor === 'gone') {
         // Another client deleted the rows this page held: an empty page
@@ -186,6 +185,33 @@ describe('ItemsListView', () => {
     await flushPromises();
     expect(listItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: 'name', cursor: undefined }),
+    );
+  });
+
+  it('deletes the selection one row at a time and names the row that stayed', async () => {
+    const milk = makeItem({ id: 'item-1', name: 'Milk' });
+    const bread = makeItem({ id: 'item-2', name: 'Bread' });
+    vi.mocked(listItems).mockResolvedValue(page([milk, bread]));
+    vi.mocked(deleteItem).mockImplementation(async (id: string) => {
+      if (id === bread.id) {
+        throw new ApiError(404, '/problems/not-found', 'Not Found');
+      }
+    });
+    await mountView();
+
+    await wrapper.find('#select-all-items').setValue(true);
+    await wrapper.find('[data-test="bulk-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(vi.mocked(deleteItem).mock.calls).toEqual([[milk.id], [bread.id]]);
+    expect(pushToast).toHaveBeenCalledWith({
+      level: 'error',
+      title: en.items.bulkDeletePartial,
+      body: 'Not deleted: Bread',
+    });
+    expect(pushToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: en.items.bulkDeleted }),
     );
   });
 });

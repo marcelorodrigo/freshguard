@@ -263,7 +263,7 @@ func TestRunServerServesHealthAndShutsDown(t *testing.T) {
 		done <- runServer(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), listener)
 	}()
 
-	target := "http://" + listener.Addr().String() + "/api/v1/health"
+	target := "http://" + listener.Addr().String() + "/api/health"
 	body := waitForHealth(t, target)
 	if !strings.Contains(body, `"setup_required":true`) {
 		t.Errorf("health = %s, want setup_required true on a fresh directory", body)
@@ -331,7 +331,7 @@ func TestHealthcheck(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
 	ts := httptest.NewServer(mux)
@@ -359,15 +359,15 @@ func TestHealthURL(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]string{
-		":8080":             "http://127.0.0.1:8080/api/v1/health",
-		"127.0.0.1:9000":    "http://127.0.0.1:9000/api/v1/health",
-		"0.0.0.0:9000":      "http://127.0.0.1:9000/api/v1/health",
-		"[::]:9000":         "http://[::1]:9000/api/v1/health",
-		"http://app:8080":   "http://app:8080/api/v1/health",
-		"https://app.test":  "https://app.test/api/v1/health",
-		"https://app.test/": "https://app.test/api/v1/health",
-		"http://[::1]:8080": "http://[::1]:8080/api/v1/health",
-		"app.test":          "http://app.test/api/v1/health",
+		":8080":             "http://127.0.0.1:8080/api/health",
+		"127.0.0.1:9000":    "http://127.0.0.1:9000/api/health",
+		"0.0.0.0:9000":      "http://127.0.0.1:9000/api/health",
+		"[::]:9000":         "http://[::1]:9000/api/health",
+		"http://app:8080":   "http://app:8080/api/health",
+		"https://app.test":  "https://app.test/api/health",
+		"https://app.test/": "https://app.test/api/health",
+		"http://[::1]:8080": "http://[::1]:8080/api/health",
+		"app.test":          "http://app.test/api/health",
 	}
 
 	for addr, want := range tests {

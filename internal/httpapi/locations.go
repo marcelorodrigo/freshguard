@@ -92,7 +92,7 @@ func (s *server) createLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, newLocationResponse(location))
+	s.created(w, r, "/api/locations/"+location.ID, newLocationResponse(location))
 }
 
 type updateLocationRequest struct {
@@ -159,26 +159,4 @@ func (s *server) deleteLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 	}
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type bulkDeleteLocationsRequest struct {
-	IDs []string `json:"ids"`
-}
-
-func (s *server) bulkDeleteLocations(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	var req bulkDeleteLocationsRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-
-	deleted, err := s.inventory.BulkDeleteLocations(r.Context(), req.IDs)
-	if err != nil {
-		if writeInventoryError(w, r, err) {
-			return
-		}
-		s.internal(w, r, "bulk delete locations", err)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted})
 }

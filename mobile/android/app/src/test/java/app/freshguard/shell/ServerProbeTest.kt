@@ -38,7 +38,7 @@ class ServerProbeTest {
         val result = ServerProbe(transport).probe("http://192.168.1.10:8080/")
 
         assertEquals(ProbeResult.Ok(version = "0.1.0", setupRequired = true), result)
-        assertEquals(listOf("http://192.168.1.10:8080/api/v1/health"), transport.requested)
+        assertEquals(listOf("http://192.168.1.10:8080/api/health"), transport.requested)
     }
 
     @Test
@@ -55,7 +55,7 @@ class ServerProbeTest {
 
         ServerProbe(transport).probe("https://example.com/freshguard/")
 
-        assertEquals(listOf("https://example.com/freshguard/api/v1/health"), transport.requested)
+        assertEquals(listOf("https://example.com/freshguard/api/health"), transport.requested)
     }
 
     @Test
@@ -158,8 +158,8 @@ class ServerProbeTest {
     fun `a proxy rewriting the path is followed once`() {
         val transport = FakeTransport { url ->
             when (url) {
-                "https://stock.example.com/api/v1/health" ->
-                    ProbeResponse(307, "https://stock.example.com/freshguard/api/v1/health", "")
+                "https://stock.example.com/api/health" ->
+                    ProbeResponse(307, "https://stock.example.com/freshguard/api/health", "")
                 else -> ProbeResponse(200, null, healthBody())
             }
         }
@@ -169,8 +169,8 @@ class ServerProbeTest {
         assertEquals(ProbeResult.Ok(version = "0.1.0", setupRequired = true), result)
         assertEquals(
             listOf(
-                "https://stock.example.com/api/v1/health",
-                "https://stock.example.com/freshguard/api/v1/health",
+                "https://stock.example.com/api/health",
+                "https://stock.example.com/freshguard/api/health",
             ),
             transport.requested,
         )
@@ -178,7 +178,7 @@ class ServerProbeTest {
 
     @Test
     fun `a redirect loop ends as a login wall instead of spinning`() {
-        val result = probe { ProbeResponse(307, "/api/v1/health", "") }
+        val result = probe { ProbeResponse(307, "/api/health", "") }
             .probe("https://stock.example.com/")
 
         assertEquals(ProbeResult.LoginWall, result)

@@ -66,10 +66,10 @@ const location: Location = {
 function locationPage(items: Location[], next?: string): Page<Location> {
   return {
     items,
-    self: 'http://example.com/api/v1/locations?limit=100&sort=name',
-    first: 'http://example.com/api/v1/locations?limit=100&sort=name',
+    self: 'http://example.com/api/locations?limit=100&sort=name',
+    first: 'http://example.com/api/locations?limit=100&sort=name',
     next,
-    last: 'http://example.com/api/v1/locations?limit=100&sort=name',
+    last: 'http://example.com/api/locations?limit=100&sort=name',
     query: { sort: 'name' },
   };
 }
@@ -232,7 +232,7 @@ describe('ItemFormView batches', () => {
     const freezer: Location = { ...location, id: 'loc-freezer', name: 'Freezer' };
     vi.mocked(listLocations)
       .mockResolvedValueOnce(
-        locationPage([location], 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name'),
+        locationPage([location], 'http://example.com/api/locations?cursor=page2&limit=100&sort=name'),
       )
       .mockResolvedValueOnce(locationPage([freezer]));
 
@@ -505,7 +505,9 @@ describe('ItemFormView barcode lookup', () => {
 
   it('shows the not-found toast', async () => {
     await mountView();
-    vi.mocked(lookupBarcode).mockResolvedValue({ status: 'not_found' });
+    vi.mocked(lookupBarcode).mockRejectedValue(
+      new ApiError(404, '/problems/not-found', 'Not Found'),
+    );
 
     const barcode = wrapper.find('[data-test="item-barcode"]');
     await barcode.setValue('3017620422003');
@@ -554,7 +556,9 @@ describe('ItemFormView barcode lookup', () => {
     await flushPromises();
     expect(lookupBarcode).not.toHaveBeenCalled();
 
-    vi.mocked(lookupBarcode).mockResolvedValue({ status: 'not_found' });
+    vi.mocked(lookupBarcode).mockRejectedValue(
+      new ApiError(404, '/problems/not-found', 'Not Found'),
+    );
     await barcode.setValue('3017620422003');
     await barcode.trigger('blur');
     await flushPromises();

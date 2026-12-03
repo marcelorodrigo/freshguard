@@ -7,7 +7,7 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/inventory"
 )
 
-// reminderResponse is one row of GET /api/v1/reminders: enough for the client
+// reminderResponse is one row of GET /api/reminders: enough for the client
 // to group a digest by day without a second request, and no timestamps the
 // digest cannot show.
 type reminderResponse struct {

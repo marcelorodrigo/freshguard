@@ -81,7 +81,7 @@ func TestProblemBodies(t *testing.T) {
 func recordProblem(tc problemCase) *httptest.ResponseRecorder {
 	writer := newProblem(tc.kind).because(tc.detail)
 	if tc.conflicted {
-		writer = writer.at(httptest.NewRequest(http.MethodDelete, "/api/v1/locations/0190a1b2", nil))
+		writer = writer.at(httptest.NewRequest(http.MethodDelete, "/api/locations/0190a1b2", nil))
 	}
 
 	rec := httptest.NewRecorder()
@@ -124,7 +124,7 @@ func assertProblemBody(t *testing.T, rec *httptest.ResponseRecorder, tc problemC
 
 	wantInstance := ""
 	if tc.conflicted {
-		wantInstance = "/api/v1/locations/0190a1b2"
+		wantInstance = "/api/locations/0190a1b2"
 	}
 	if body.Instance != wantInstance {
 		t.Errorf("instance = %q, want %q", body.Instance, wantInstance)

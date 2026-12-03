@@ -99,7 +99,7 @@ CREATE INDEX batches_expires_at ON batches(expires_at);
 CREATE INDEX batches_location_id ON batches(location_id);
 ```
 
-No schema change is pending. Reminders were the one candidate — `locations.last_reminder_sent_at` — and they are computed by the client from `GET /api/v1/reminders` instead, so the column is not built (D29); `api_tokens` is a non-goal for the same reason (D20). A table or column arrives in a numbered migration when a decision row says so, never ahead of it.
+No schema change is pending. Reminders were the one candidate — `locations.last_reminder_sent_at` — and they are computed by the client from `GET /api/reminders` instead, so the column is not built (D29); `api_tokens` is a non-goal for the same reason (D20). A table or column arrives in a numbered migration when a decision row says so, never ahead of it.
 
 ## Invariants
 

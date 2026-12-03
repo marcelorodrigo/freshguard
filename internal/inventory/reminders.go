@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// remindersLimit is the number of rows GET /api/v1/reminders returns, fixed by
+// remindersLimit is the number of rows GET /api/reminders returns, fixed by
 // docs/api.md.
 const remindersLimit = 50
 

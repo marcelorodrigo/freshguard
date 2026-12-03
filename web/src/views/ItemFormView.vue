@@ -264,15 +264,6 @@ async function runLookup(raw: string): Promise<void> {
       return;
     }
 
-    if (product.status === 'not_found') {
-      pushToast({
-        level: 'warning',
-        title: t('barcode.notFoundTitle'),
-        body: t('barcode.notFoundBody'),
-      });
-      return;
-    }
-
     const populated = applyPrefill(prefillFields(form, product));
     if (populated.length === 0) {
       pushToast({
@@ -295,6 +286,15 @@ async function runLookup(raw: string): Promise<void> {
 
     if (isProblem(error, '/problems/invalid-barcode')) {
       notifyInvalidBarcode();
+      return;
+    }
+
+    if (isProblem(error, '/problems/not-found')) {
+      pushToast({
+        level: 'warning',
+        title: t('barcode.notFoundTitle'),
+        body: t('barcode.notFoundBody'),
+      });
       return;
     }
 

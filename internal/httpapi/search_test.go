@@ -38,7 +38,7 @@ func searchHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, term string) se
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/search?q=" + term,
+		path:   "/api/search?q=" + term,
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
@@ -51,7 +51,7 @@ func TestSearchRequiresSession(t *testing.T) {
 	t.Parallel()
 
 	env := newTestEnv(t)
-	rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/search?q=milk"})
+	rec := env.send(t, request{method: http.MethodGet, path: "/api/search?q=milk"})
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GET /search without a session = %d, want 401", rec.Code)
@@ -119,7 +119,7 @@ func TestConsumeRequiresSession(t *testing.T) {
 	env := newTestEnv(t)
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/batches/batch-1/consume",
+		path:    "/api/batches/batch-1/consumptions",
 		headers: itemOrigin,
 	})
 
@@ -137,7 +137,7 @@ func TestConsumeDecrementsThenDeletesTheBatch(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/batches/" + batch.ID + "/consume",
+		path:    "/api/batches/" + batch.ID + "/consumptions",
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -155,7 +155,7 @@ func TestConsumeDecrementsThenDeletesTheBatch(t *testing.T) {
 
 	rec = env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/batches/" + batch.ID + "/consume",
+		path:    "/api/batches/" + batch.ID + "/consumptions",
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -182,7 +182,7 @@ func TestConsumeMissingBatchIsConflict(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/batches/missing/consume",
+		path:    "/api/batches/missing/consumptions",
 		cookie:  cookie,
 		headers: itemOrigin,
 	})

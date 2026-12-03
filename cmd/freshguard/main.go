@@ -94,7 +94,7 @@ func usage(w io.Writer) {
 
 usage:
   freshguard [serve]      run the server (default)
-  freshguard healthcheck  exit 0 when GET /api/v1/health answers
+  freshguard healthcheck  exit 0 when GET /api/health answers
   freshguard user create --name <name> --email <email> [--admin]
                           create an account; the password is read from stdin
   freshguard user password <email>
@@ -381,7 +381,7 @@ func healthURL(addr string) string {
 
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return scheme + addr + "/api/v1/health"
+		return scheme + addr + "/api/health"
 	}
 
 	switch host {
@@ -391,5 +391,5 @@ func healthURL(addr string) string {
 		host = "::1"
 	}
 
-	return scheme + net.JoinHostPort(host, port) + "/api/v1/health"
+	return scheme + net.JoinHostPort(host, port) + "/api/health"
 }
