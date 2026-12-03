@@ -21,6 +21,9 @@ const openAPIFile = "../../docs/openapi.yaml"
 // openAPISchemas is the prefix a schema reference carries.
 const openAPISchemas = "#/components/schemas/"
 
+// openAPISessionScheme is the cookie scheme every protected operation requires.
+const openAPISessionScheme = "fgSession"
+
 // openAPIResponses is the prefix a response reference carries.
 const openAPIResponses = "#/components/responses/"
 
@@ -309,7 +312,7 @@ func TestOpenAPIDocumentPinsTheContract(t *testing.T) {
 	}
 
 	assertAPIID(t, doc.Info.APIID)
-	assertCookieSessionDeviation(t, doc.Components.SecuritySchemes["fgSession"])
+	assertCookieSessionDeviation(t, doc.Components.SecuritySchemes[openAPISessionScheme])
 }
 
 // assertAPIID checks the immutable identifier is a UUIDv7 (#215), not a name.
@@ -425,7 +428,11 @@ func declaredParameters(t *testing.T, doc openAPIDocument, endpoint openAPIEndpo
 
 	collect := func(params []openAPIParameter) {
 		for _, param := range params {
-			declared[doc.resolveParameter(t, param).Name] = true
+			resolved := doc.resolveParameter(t, param)
+			if resolved.In != "path" {
+				continue
+			}
+			declared[resolved.Name] = true
 		}
 	}
 
@@ -543,8 +550,8 @@ func assertSuccessMediaType(t *testing.T, endpoint openAPIEndpoint) {
 			}
 			continue
 		}
-		if !slices.Contains(types, want) {
-			t.Errorf("%s %s %s is declared as %v, want %s",
+		if !slices.Equal(types, []string{want}) {
+			t.Errorf("%s %s %s is declared as %v, want only %s",
 				endpoint.method, endpoint.path, status, types, want)
 		}
 	}
@@ -606,10 +613,28 @@ func TestOpenAPIRequiresASessionOnEveryOperation(t *testing.T) {
 		switch {
 		case public && len(security) != 0:
 			t.Errorf("%s is public but declares a security requirement", key)
-		case !public && len(security) == 0:
-			t.Errorf("%s requires no credential", key)
+		case !public && !requiresSession(security):
+			t.Errorf("%s requires no %s credential", key, openAPISessionScheme)
 		}
 	}
+}
+
+// requiresSession reports whether every security alternative on one operation
+// demands the cookie. An empty alternative is the anonymous one, a requirement
+// naming another scheme is not this one, and no alternative at all requires
+// nothing.
+func requiresSession(security []map[string][]string) bool {
+	if len(security) == 0 {
+		return false
+	}
+
+	for _, alternative := range security {
+		if _, named := alternative[openAPISessionScheme]; !named {
+			return false
+		}
+	}
+
+	return true
 }
 
 // TestOpenAPIPagesAreOneShape covers #254: the three collections answer the

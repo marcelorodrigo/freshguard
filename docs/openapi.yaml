@@ -727,7 +727,9 @@ components:
         `http bearer` or `oauth2` scheme with one permission per endpoint.
         FreshGuard uses the session the SPA already has: an `HttpOnly`,
         `SameSite=Lax` cookie, `Secure` on HTTPS, plus an `Origin` check on every
-        non-GET (D5, D19, D20). Administrator-only operations are gated by the
+        cookie-authenticated non-GET; `GET` and `HEAD` are exempt, and the
+        public operations that issue a credential never reach it (D5, D19,
+        D20). Administrator-only operations are gated by the
         user's role, not by a scope. Nothing consumes the API outside this app's
         own SPA and Android shell, so a bearer token would be a credential at
         rest protecting nothing.
@@ -815,9 +817,9 @@ components:
       required: true
       schema: {type: string, format: uri}
     FlowID:
-      description: 'The request''s correlation id: the caller''s own when it is a UUID, a fresh UUIDv7 otherwise. Present on every response, and logged as `flow_id`.'
+      description: 'The request''s correlation id: the caller''s own when it is a canonical UUID of any version, a fresh UUIDv7 otherwise. Present on every response, and logged as `flow_id`.'
       required: true
-      schema: {$ref: '#/components/schemas/UUID'}
+      schema: {$ref: '#/components/schemas/FlowID'}
 
   responses:
     Unauthorized:
@@ -929,6 +931,11 @@ components:
       description: A UUIDv7 in canonical text form.
       pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
       examples: ['0190a1b2-7c4d-7d2e-9f10-2a5c8e1b3d47']
+    FlowID:
+      type: string
+      description: A UUID in canonical text form, any version. A caller's `X-Flow-ID` is accepted as readily as the fresh UUIDv7 the server generates when the header is absent or is not one.
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      examples: ['0190a1b2-7c4d-7d2e-9f10-2a5c8e1b3d47', 'f47ac10b-58cc-4372-a567-0e02b2c3d479']
     Timestamp:
       type: string
       description: RFC 3339 in UTC.
@@ -1009,7 +1016,9 @@ components:
         earliest_expiration:
           type: string
           description: The computed minimum expiration, or an empty string when the item has no batch.
-          format: date
+          anyOf:
+            - {format: date}
+            - {const: ''}
         batch_count: {type: integer}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         updated_at: {$ref: '#/components/schemas/Timestamp'}
@@ -1029,7 +1038,12 @@ components:
           type: array
           items: {type: string}
         quantity: {type: integer}
-        earliest_expiration: {type: string, format: date}
+        earliest_expiration:
+          type: string
+          description: The computed minimum expiration, or an empty string when the item has no batch.
+          anyOf:
+            - {format: date}
+            - {const: ''}
         batch_count: {type: integer}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         updated_at: {$ref: '#/components/schemas/Timestamp'}
