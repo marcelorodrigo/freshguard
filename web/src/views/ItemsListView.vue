@@ -6,10 +6,10 @@ import { RouterLink } from 'vue-router';
 import {
   bulkDeleteItems,
   deleteItem,
+  cursorOf,
   listItems,
   type Item,
   type ItemSort,
-  type PageMeta,
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { errorMessageKey } from '../errorMessages';
@@ -19,13 +19,15 @@ import { pushToast } from '../toast';
 const { t } = useI18n();
 
 const items = ref<Item[]>([]);
-const meta = ref<PageMeta>({ page: 1, per_page: 10, total: 0, pages: 0 });
+/** The neighbouring pages this one names; an absent one is a disabled button. */
+const cursors = ref<{ next?: string; prev?: string }>({});
+/** The cursor this page was read at, so a reload re-reads the same page. */
+const cursor = ref<string | undefined>(undefined);
 const loading = ref(false);
 const failure = ref('');
 const search = ref('');
 const sort = ref<ItemSort>('name');
 const dir = ref<'asc' | 'desc'>('asc');
-const page = ref(1);
 const selected = ref<string[]>([]);
 
 const columns = reactive({
@@ -45,8 +47,9 @@ const allSelected = computed(
   () => items.value.length > 0 && items.value.every((item) => selected.value.includes(item.id)),
 );
 
-const pageLabel = computed(
-  () => `${meta.value.page} ${t('common.of')} ${meta.value.pages}`,
+/** The order as the API spells it: a "-" prefix descends. */
+const order = computed<ItemSort | `-${ItemSort}`>(() =>
+  dir.value === 'desc' ? `-${sort.value}` : sort.value,
 );
 
 async function load(): Promise<void> {
@@ -56,13 +59,12 @@ async function load(): Promise<void> {
   try {
     const result = await listItems({
       q: search.value.trim(),
-      sort: sort.value,
-      dir: dir.value,
-      page: page.value,
-      per_page: 10,
+      sort: order.value,
+      limit: 10,
+      cursor: cursor.value,
     });
-    items.value = result.data;
-    meta.value = result.meta;
+    items.value = result.items;
+    cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
     selected.value = [];
   } catch (error) {
     items.value = [];
@@ -77,7 +79,7 @@ watch(search, () => {
     clearTimeout(searchTimer);
   }
   searchTimer = setTimeout(() => {
-    page.value = 1;
+    cursor.value = undefined;
     void load();
   }, 250);
 });
@@ -96,7 +98,7 @@ function sortBy(field: ItemSort): void {
     sort.value = field;
     dir.value = 'asc';
   }
-  page.value = 1;
+  cursor.value = undefined;
   void load();
 }
 
@@ -107,11 +109,32 @@ function sortMark(field: ItemSort): string {
   return dir.value === 'asc' ? '↑' : '↓';
 }
 
-function goTo(next: number): void {
-  if (next < 1 || (meta.value.pages > 0 && next > meta.value.pages)) {
+/** Reads the page a link points at; an absent neighbour is a disabled button. */
+function goTo(link: string | undefined): void {
+  if (link === undefined) {
     return;
   }
-  page.value = next;
+  cursor.value = link;
+  void load();
+}
+
+/**
+ * Re-reads the page a delete left behind. An emptied page answers no links at
+ * all, so it steps back to the page before it, or to the first page when it is
+ * already the first: a delete never leaves the screen on a page it cannot leave.
+ */
+async function reloadAfterDelete(): Promise<void> {
+  const previous = cursors.value.prev;
+  await load();
+
+  if (items.value.length > 0) {
+    return;
+  }
+  if (previous !== undefined) {
+    goTo(previous);
+    return;
+  }
+  cursor.value = undefined;
   void load();
 }
 
@@ -143,19 +166,12 @@ async function confirmDelete(): Promise<void> {
   try {
     if (pending.kind === 'single') {
       await deleteItem(pending.id);
-      if (items.value.length === 1 && page.value > 1) {
-        page.value -= 1;
-      }
       pushToast({ level: 'success', title: t('items.deleted') });
     } else {
-      const ids = [...selected.value];
-      await bulkDeleteItems(ids);
-      if (ids.length === items.value.length && page.value > 1) {
-        page.value -= 1;
-      }
+      await bulkDeleteItems([...selected.value]);
       pushToast({ level: 'success', title: t('items.bulkDeleted') });
     }
-    await load();
+    await reloadAfterDelete();
   } catch (error) {
     pushToast({ level: 'error', title: t(errorMessageKey(error)) });
   }
@@ -303,6 +319,7 @@ async function confirmDelete(): Promise<void> {
               <button
                 type="button"
                 class="inline-flex items-center gap-1"
+                data-test="sort-name"
                 @click="sortBy('name')"
               >
                 {{ t('common.name') }} {{ sortMark('name') }}
@@ -379,6 +396,7 @@ async function confirmDelete(): Promise<void> {
             v-for="item in items"
             :key="item.id"
             class="hover:bg-surface-sunken"
+            data-test="item-row"
           >
             <td class="px-3 py-3">
               <input
@@ -497,24 +515,25 @@ async function confirmDelete(): Promise<void> {
     </div>
 
     <div
-      v-if="!loading && meta.total > 0"
-      class="mt-4 flex items-center justify-between text-sm text-ink-muted"
+      v-if="!loading && (cursors.prev !== undefined || cursors.next !== undefined)"
+      class="mt-4 flex items-center justify-end text-sm text-ink-muted"
     >
-      <p>{{ pageLabel }}</p>
       <div class="flex gap-2">
         <button
           type="button"
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="meta.page <= 1"
-          @click="goTo(meta.page - 1)"
+          :disabled="cursors.prev === undefined"
+          data-test="items-previous"
+          @click="goTo(cursors.prev)"
         >
           {{ t('common.previous') }}
         </button>
         <button
           type="button"
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="meta.pages === 0 || meta.page >= meta.pages"
-          @click="goTo(meta.page + 1)"
+          :disabled="cursors.next === undefined"
+          data-test="items-next"
+          @click="goTo(cursors.next)"
         >
           {{ t('common.next') }}
         </button>

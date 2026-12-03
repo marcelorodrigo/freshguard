@@ -6,13 +6,14 @@ import {
   ApiError,
   bulkDeleteLocations,
   createLocation,
+  cursorOf,
   deleteLocation,
+  listEveryPage,
   listLocations,
   updateLocation,
   type Location,
   type LocationInput,
   type LocationSort,
-  type PageMeta,
 } from '../api';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ModalDialog from '../components/ModalDialog.vue';
@@ -24,13 +25,15 @@ const { t } = useI18n();
 
 const locations = ref<Location[]>([]);
 const allLocations = ref<Location[]>([]);
-const meta = ref<PageMeta>({ page: 1, per_page: 10, total: 0, pages: 0 });
+/** The neighbouring pages this one names; an absent one is a disabled button. */
+const cursors = ref<{ next?: string; prev?: string }>({});
+/** The cursor this page was read at, so a reload re-reads the same page. */
+const cursor = ref<string | undefined>(undefined);
 const loading = ref(false);
 const failure = ref('');
 const search = ref('');
 const sort = ref<LocationSort>('name');
 const dir = ref<'asc' | 'desc'>('asc');
-const page = ref(1);
 const selected = ref<string[]>([]);
 
 const columns = reactive({
@@ -72,8 +75,9 @@ const allSelected = computed(
     locations.value.every((location) => selected.value.includes(location.id)),
 );
 
-const pageLabel = computed(
-  () => `${meta.value.page} ${t('common.of')} ${meta.value.pages}`,
+/** The order as the API spells it: a "-" prefix descends. */
+const order = computed<LocationSort | `-${LocationSort}`>(() =>
+  dir.value === 'desc' ? `-${sort.value}` : sort.value,
 );
 
 /** The parent search filters the select's options; the selected one stays. */
@@ -112,13 +116,12 @@ async function load(): Promise<void> {
   try {
     const result = await listLocations({
       q: search.value.trim(),
-      sort: sort.value,
-      dir: dir.value,
-      page: page.value,
-      per_page: 10,
+      sort: order.value,
+      limit: 10,
+      cursor: cursor.value,
     });
-    locations.value = result.data;
-    meta.value = result.meta;
+    locations.value = result.items;
+    cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
     selected.value = [];
   } catch (error) {
     locations.value = [];
@@ -134,14 +137,9 @@ async function loadAllLocations(): Promise<void> {
   optionsError.value = '';
 
   try {
-    const first = await listLocations({ per_page: 100 });
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, first.meta.pages - 1) }, (_, index) =>
-        listLocations({ per_page: 100, page: index + 2 }),
-      ),
+    allLocations.value = await listEveryPage((cursor) =>
+      listLocations({ limit: 100, cursor }),
     );
-
-    allLocations.value = [first, ...rest].flatMap((result) => result.data);
   } catch (error) {
     allLocations.value = [];
     optionsError.value = t(errorMessageKey(error));
@@ -155,7 +153,7 @@ watch(search, () => {
     clearTimeout(searchTimer);
   }
   searchTimer = setTimeout(() => {
-    page.value = 1;
+    cursor.value = undefined;
     void load();
   }, 250);
 });
@@ -178,7 +176,7 @@ function sortBy(field: LocationSort): void {
     sort.value = field;
     dir.value = 'asc';
   }
-  page.value = 1;
+  cursor.value = undefined;
   void load();
 }
 
@@ -189,11 +187,32 @@ function sortMark(field: LocationSort): string {
   return dir.value === 'asc' ? '↑' : '↓';
 }
 
-function goTo(next: number): void {
-  if (next < 1 || (meta.value.pages > 0 && next > meta.value.pages)) {
+/** Reads the page a link points at; an absent neighbour is a disabled button. */
+function goTo(link: string | undefined): void {
+  if (link === undefined) {
     return;
   }
-  page.value = next;
+  cursor.value = link;
+  void load();
+}
+
+/**
+ * Re-reads the page a delete left behind. An emptied page answers no links at
+ * all, so it steps back to the page before it, or to the first page when it is
+ * already the first: a delete never leaves the screen on a page it cannot leave.
+ */
+async function reloadAfterDelete(): Promise<void> {
+  const previous = cursors.value.prev;
+  await load();
+
+  if (locations.value.length > 0) {
+    return;
+  }
+  if (previous !== undefined) {
+    goTo(previous);
+    return;
+  }
+  cursor.value = undefined;
   void load();
 }
 
@@ -365,7 +384,8 @@ async function submit(): Promise<void> {
 
   formOpen.value = false;
   editingID.value = null;
-  await Promise.all([load(), loadAllLocations()]);
+  await reloadAfterDelete();
+  await loadAllLocations();
 }
 
 function askDelete(location: Location): void {
@@ -382,18 +402,11 @@ function askBulkDelete(): void {
 async function deletePending(pending: PendingDelete): Promise<void> {
   if (pending.kind === 'single') {
     await deleteLocation(pending.location.id);
-    if (locations.value.length === 1 && page.value > 1) {
-      page.value -= 1;
-    }
     pushToast({ level: 'success', title: t('locations.deleted') });
     return;
   }
 
-  const ids = [...selected.value];
-  await bulkDeleteLocations(ids);
-  if (ids.length === locations.value.length && page.value > 1) {
-    page.value -= 1;
-  }
+  await bulkDeleteLocations([...selected.value]);
   pushToast({ level: 'success', title: t('locations.bulkDeleted') });
 }
 
@@ -423,7 +436,8 @@ async function confirmDelete(): Promise<void> {
     reportDeleteFailure(error, pending.kind === 'single');
   }
 
-  await Promise.all([load(), loadAllLocations()]);
+  await reloadAfterDelete();
+  await loadAllLocations();
 }
 </script>
 
@@ -721,24 +735,25 @@ async function confirmDelete(): Promise<void> {
     </div>
 
     <div
-      v-if="!loading && meta.total > 0"
-      class="mt-4 flex items-center justify-between text-sm text-ink-muted"
+      v-if="!loading && (cursors.prev !== undefined || cursors.next !== undefined)"
+      class="mt-4 flex items-center justify-end text-sm text-ink-muted"
     >
-      <p>{{ pageLabel }}</p>
       <div class="flex gap-2">
         <button
           type="button"
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="meta.page <= 1"
-          @click="goTo(meta.page - 1)"
+          :disabled="cursors.prev === undefined"
+          data-test="locations-previous"
+          @click="goTo(cursors.prev)"
         >
           {{ t('common.previous') }}
         </button>
         <button
           type="button"
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="meta.pages === 0 || meta.page >= meta.pages"
-          @click="goTo(meta.page + 1)"
+          :disabled="cursors.next === undefined"
+          data-test="locations-next"
+          @click="goTo(cursors.next)"
         >
           {{ t('common.next') }}
         </button>

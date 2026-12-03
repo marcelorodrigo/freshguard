@@ -17,6 +17,7 @@ import {
   type Batch,
   type ItemDetail,
   type Location,
+  type Page,
 } from '../api';
 import { en } from '../locales/en';
 import { pushToast } from '../toast';
@@ -60,6 +61,18 @@ const location: Location = {
   created_at: '2026-01-24T08:27:26Z',
   updated_at: '2026-01-24T08:27:26Z',
 };
+
+/** One page of the location collection, with the link that resumes past it. */
+function locationPage(items: Location[], next?: string): Page<Location> {
+  return {
+    items,
+    self: 'http://example.com/api/v1/locations?limit=100&sort=name',
+    first: 'http://example.com/api/v1/locations?limit=100&sort=name',
+    next,
+    last: 'http://example.com/api/v1/locations?limit=100&sort=name',
+    query: { sort: 'name' },
+  };
+}
 
 function makeBatch(id: string, expiresAt: string, quantity: number): Batch {
   return {
@@ -122,10 +135,7 @@ beforeEach(() => {
 
   vi.mocked(getItem).mockImplementation(async () => current);
   vi.mocked(listTags).mockResolvedValue([]);
-  vi.mocked(listLocations).mockResolvedValue({
-    data: [location],
-    meta: { page: 1, per_page: 100, total: 1, pages: 1 },
-  });
+  vi.mocked(listLocations).mockResolvedValue(locationPage([location]));
 });
 
 describe('ItemFormView batches', () => {
@@ -221,19 +231,21 @@ describe('ItemFormView batches', () => {
   it('loads every page of locations for the picker', async () => {
     const freezer: Location = { ...location, id: 'loc-freezer', name: 'Freezer' };
     vi.mocked(listLocations)
-      .mockResolvedValueOnce({
-        data: [location],
-        meta: { page: 1, per_page: 100, total: 2, pages: 2 },
-      })
-      .mockResolvedValueOnce({
-        data: [freezer],
-        meta: { page: 2, per_page: 100, total: 2, pages: 2 },
-      });
+      .mockResolvedValueOnce(
+        locationPage([location], 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name'),
+      )
+      .mockResolvedValueOnce(locationPage([freezer]));
 
     await mountView();
 
-    expect(listLocations).toHaveBeenNthCalledWith(1, { per_page: 100 });
-    expect(listLocations).toHaveBeenNthCalledWith(2, { per_page: 100, page: 2 });
+    expect(listLocations).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ limit: 100 }),
+    );
+    expect(listLocations).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ limit: 100, cursor: 'page2' }),
+    );
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
     const options = wrapper.findAll('[data-test="batch-location"] option').map((option) => option.text());
@@ -251,10 +263,7 @@ describe('ItemFormView batches', () => {
       (wrapper.find('[data-test="batch-save"]').element as HTMLButtonElement).disabled,
     ).toBe(true);
 
-    vi.mocked(listLocations).mockResolvedValueOnce({
-      data: [],
-      meta: { page: 1, per_page: 100, total: 0, pages: 0 },
-    });
+    vi.mocked(listLocations).mockResolvedValueOnce(locationPage([]));
     await wrapper.find('[data-test="batches-locations-retry"]').trigger('click');
     await flushPromises();
 

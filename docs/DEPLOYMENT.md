@@ -99,7 +99,7 @@ Every setting is optional; an unset variable falls back to the default and an em
 | --- | --- | --- |
 | `FRESHGUARD_ADDR` | `:8080` | Listen address inside the container. |
 | `FRESHGUARD_DATA_DIR` | `/data` in the image, `./data` in the binary | Directory holding `freshguard.db`. Leave it at `/data` so it stays inside the volume. |
-| `FRESHGUARD_BASE_URL` | unset | Absolute URL used in links printed by the CLI. Set it in production. |
+| `FRESHGUARD_BASE_URL` | unset | Absolute origin used in the collection page links and in the reset links the CLI prints. Set it in production: behind a reverse proxy it is the only thing an absolute link can be built from, because `X-Forwarded-*` is never read. |
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `FRESHGUARD_SESSION_TTL` | `720h` | Sliding session lifetime. |
 | `FRESHGUARD_TZ` | the host zone | Zone for date-only logic and log timestamps. Set it: date boundaries are the difference between "expires today" and "expired". |

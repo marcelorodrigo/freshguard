@@ -13,15 +13,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
 
 const (
-	// DefaultPerPage is the Filament table page size.
-	DefaultPerPage = 10
-	// MaxPerPage caps a caller that asks for everything.
-	MaxPerPage = 100
-
 	// MaxNameLength, MaxBarcodeLength and MaxDescriptionLength bound item input.
 	MaxNameLength        = 255
 	MaxBarcodeLength     = 255
@@ -118,13 +114,12 @@ type Tag struct {
 	ItemCount int
 }
 
-// Page is one page of items and the metadata the API returns beside it.
-type Page struct {
-	Items   []Item
-	Page    int
-	PerPage int
-	Total   int
-	Pages   int
+// ItemPage is one page of items and the links to its neighbours.
+type ItemPage struct {
+	Items []Item
+	// Q is the filter the page answers, trimmed.
+	Q string
+	pagination.Page
 }
 
 // Location is one row of the location list.
@@ -140,13 +135,12 @@ type Location struct {
 	UpdatedAt            time.Time
 }
 
-// LocationPage is one page of locations and its metadata.
+// LocationPage is one page of locations and the links to its neighbours.
 type LocationPage struct {
 	Locations []Location
-	Page      int
-	PerPage   int
-	Total     int
-	Pages     int
+	// Q is the filter the page answers, trimmed.
+	Q string
+	pagination.Page
 }
 
 // LocationInput is the payload of location creation.
@@ -164,15 +158,6 @@ type LocationPatch struct {
 	Description          *string
 	ExpirationNotifyDays *int
 	ParentID             *string
-}
-
-// ListParams is the validated shape of an item list query.
-type ListParams struct {
-	Q       string
-	Sort    string
-	Dir     string
-	Page    int
-	PerPage int
 }
 
 // ItemInput is the payload of item creation.
@@ -297,35 +282,17 @@ func uniqueNonEmpty(values []string) []string {
 	return unique
 }
 
-func (p ListParams) normalized() ListParams {
-	if p.Page < 1 {
-		p.Page = 1
-	}
-	if p.PerPage <= 0 {
-		p.PerPage = DefaultPerPage
-	}
-	if p.PerPage > MaxPerPage {
-		p.PerPage = MaxPerPage
-	}
-
-	switch strings.TrimSpace(p.Sort) {
-	case "quantity", "earliest_expiration", "created_at", "updated_at":
-		p.Sort = strings.TrimSpace(p.Sort)
-	default:
-		p.Sort = "name"
-	}
-
-	if strings.EqualFold(strings.TrimSpace(p.Dir), "desc") {
-		p.Dir = "desc"
-	} else {
-		p.Dir = "asc"
-	}
-
-	return p
-}
-
 func formatTime(t time.Time) string {
 	return t.UTC().Format(timeLayout)
+}
+
+// nullableText renders a text value an aggregate may have left absent.
+func nullableText(value string) pagination.Value {
+	if value == "" {
+		return pagination.Null()
+	}
+
+	return pagination.Text(value)
 }
 
 func parseTime(value string) (time.Time, error) {

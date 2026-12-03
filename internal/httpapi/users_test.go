@@ -9,11 +9,6 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/auth"
 )
 
-type usersBody struct {
-	Data []userBody `json:"data"`
-	Meta pageMeta   `json:"meta"`
-}
-
 func (e *testEnv) createAccount(t *testing.T, name, email string, admin bool) auth.User {
 	t.Helper()
 
@@ -105,25 +100,25 @@ func TestListUsersHTTP(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/users?sort=name&dir=asc&page=1&per_page=2",
+		path:   "/api/v1/users?sort=name&limit=2",
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
-	body := decodeBody[usersBody](t, rec)
-	if len(body.Data) != 2 {
-		t.Fatalf("rows = %d, want 2", len(body.Data))
+	body := decodeBody[usersResponse](t, rec)
+	if len(body.Items) != 2 {
+		t.Fatalf("rows = %d, want 2", len(body.Items))
 	}
-	if body.Data[0].Name != "Ana" || body.Data[1].Name != "Bruno" {
-		t.Errorf("names = %s, %s; want Ana, Bruno", body.Data[0].Name, body.Data[1].Name)
+	if body.Items[0].Name != "Ana" || body.Items[1].Name != "Bruno" {
+		t.Errorf("names = %s, %s; want Ana, Bruno", body.Items[0].Name, body.Items[1].Name)
 	}
-	if body.Meta.Page != 1 || body.Meta.PerPage != 2 || body.Meta.Total != 4 || body.Meta.Pages != 2 {
-		t.Errorf("meta = %+v, want page 1, per_page 2, total 4, pages 2", body.Meta)
+	if body.Next == "" || body.Prev != "" {
+		t.Errorf("links = prev %q, next %q; want only next", body.Prev, body.Next)
 	}
-	if body.Data[0].Email != "ana@example.com" || !body.Data[0].IsAdmin {
-		t.Errorf("row = %+v, want the listed email and admin flag", body.Data[0])
+	if body.Items[0].Email != "ana@example.com" || !body.Items[0].IsAdmin {
+		t.Errorf("row = %+v, want the listed email and admin flag", body.Items[0])
 	}
 }
 
@@ -140,9 +135,9 @@ func TestListUsersHTTPSearch(t *testing.T) {
 	if searched.Code != http.StatusOK {
 		t.Fatalf("search status = %d, want 200", searched.Code)
 	}
-	found := decodeBody[usersBody](t, searched)
-	if len(found.Data) != 1 || found.Data[0].Name != "Bruno" {
-		t.Errorf("search rows = %+v, want only Bruno", found.Data)
+	found := decodeBody[usersResponse](t, searched)
+	if len(found.Items) != 1 || found.Items[0].Name != "Bruno" {
+		t.Errorf("search rows = %+v, want only Bruno", found.Items)
 	}
 }
 
@@ -153,22 +148,23 @@ func TestListUsersHTTPSort(t *testing.T) {
 
 	admins := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/users?sort=is_admin&dir=desc",
+		path:   "/api/v1/users?sort=-is_admin,+name",
 		cookie: cookie,
 	})
 	if admins.Code != http.StatusOK {
 		t.Fatalf("sort status = %d, want 200", admins.Code)
 	}
 
-	sorted := decodeBody[usersBody](t, admins)
-	if len(sorted.Data) != 4 {
-		t.Fatalf("rows = %d, want 4", len(sorted.Data))
+	sorted := decodeBody[usersResponse](t, admins)
+	if len(sorted.Items) != 4 {
+		t.Fatalf("rows = %d, want 4", len(sorted.Items))
 	}
-	if !sorted.Data[0].IsAdmin || !sorted.Data[1].IsAdmin || sorted.Data[2].IsAdmin {
-		t.Errorf("sorted rows = %+v, want the two admins first", sorted.Data)
+	if !sorted.Items[0].IsAdmin || !sorted.Items[1].IsAdmin || sorted.Items[2].IsAdmin {
+		t.Errorf("sorted rows = %+v, want the two admins first", sorted.Items)
 	}
-	if sorted.Data[0].Name != "Ana" || sorted.Data[1].Name != "Marcelo" {
-		t.Errorf("admin ordering = %s, %s; want Ana then Marcelo", sorted.Data[0].Name, sorted.Data[1].Name)
+	if sorted.Items[0].Name != "Ana" || sorted.Items[1].Name != "Marcelo" {
+		t.Errorf("admin ordering = %s, %s; want Ana then Marcelo",
+			sorted.Items[0].Name, sorted.Items[1].Name)
 	}
 }
 

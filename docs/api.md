@@ -15,14 +15,37 @@ JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shel
 ## Conventions
 
 - Requests and responses are `application/json; charset=utf-8`. Requests with a body must send `Content-Type: application/json`.
-- Success bodies are either a resource object or `{"data": [...], "meta": {...}}` for collections.
+- Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
 - Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
-- Collection queries: `?page=1&per_page=10` (max 100, default 10, matching the Filament table), `?sort=<field>&dir=asc|desc`, `?q=<term>`.
-- Collection responses: `{"data": [...], "meta": {"page": 1, "per_page": 10, "total": 42, "pages": 5}}`.
+- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
 - Deleting returns `204` with no body.
 - `GET`/`HEAD` are safe; `POST` creates; `PATCH` updates a subset; `PUT` is not used.
+
+## Collections
+
+`items`, `locations` and `users` answer the same page object:
+
+```json
+{
+  "items": [],
+  "self": "https://pantry.example.org/api/v1/items?limit=10&sort=name",
+  "first": "https://pantry.example.org/api/v1/items?limit=10&sort=name",
+  "prev": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
+  "next": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
+  "last": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
+  "query": { "q": "milk", "sort": "name" }
+}
+```
+
+- `limit` defaults to 10 and is capped at 100; `limit=0`, a negative or a non-numeric value is `422` `/problems/invalid-input` with `violations: [{"field":"limit","rule":"invalid"}]`.
+- `sort` is a comma list, each key prefixed `+` (ascending, the default) or `-` (descending): `?sort=-quantity,name`. An unknown field, an empty key, or the removed `dir` parameter is `422` with `{"field":"sort","rule":"invalid"}`. The default is `name`.
+- `cursor` is opaque: the base64url token a `prev`, `next`, `last` or `self` link carries. It names the sort, the filter, the direction and the row it resumes at, so a request may send only the cursor; `limit` is the request's own, and every link repeats it. An unusable cursor is `422` with `{"field":"cursor","rule":"invalid"}`, never a silent first page; a cursor built for another sort is refused the same way.
+- Paging is keyset, not offset: a page is the rows after a boundary, ordered by the sort keys and then by row id. A row sharing a sort key therefore has one fixed place, and a page boundary whose row has since been deleted still resumes where that row was.
+- `prev` and `next` are **absent** when there is no such page; `first` and `last` always exist. `last` lands on the page that ends the collection.
+- Links are absolute, built from `FRESHGUARD_BASE_URL` when the deployment sets one and from the request's own host and scheme otherwise. `X-Forwarded-*` is never read: a reverse proxy in front must set the base URL.
+- No response carries a total count or a page count (`#254`).
 
 ## Auth
 
@@ -160,10 +183,10 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 ### Items
 
-`GET /api/v1/items?q=milk&sort=quantity&dir=desc&page=1&per_page=10`
+`GET /api/v1/items?q=milk&sort=-quantity&limit=10`
 
 - `q` matches `name`, `description`, `barcode` and tag names (substring, case-insensitive).
-- `sort` ∈ `name`, `quantity`, `earliest_expiration`, `created_at`, `updated_at` (default `name asc`).
+- `sort` ∈ `name`, `quantity`, `earliest_expiration`, `created_at`, `updated_at` (default `name`). `quantity` and `earliest_expiration` order the computed values; an item with no batch has no earliest expiration and sorts after the ones that have, in both directions.
 
 `POST /api/v1/items`
 
@@ -187,7 +210,7 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 ### Batches
 
-`GET /api/v1/items/{id}/batches?sort=expires_at&dir=asc` — default `expires_at asc`, matching the relation manager.
+`GET /api/v1/items/{id}/batches?sort=expires_at&dir=asc` — default `expires_at asc`, matching the relation manager. One item's batches are a plain list, not a collection: no `limit` and no cursor.
 
 `POST /api/v1/items/{id}/batches`
 
@@ -208,7 +231,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 
 `DELETE /api/v1/batches/{id}` → `204`; an unknown id is `404` `/problems/not-found`.
 
-`GET /api/v1/locations` returns the paginated collection the batch form's location select reads: `id`, `name`, `description`, `expiration_notify_days`, `parent` (`null` for a root location), `batch_count`, `created_at`, `updated_at`. `q` matches name, description and parent name; `sort` ∈ `name`, `created_at`, `updated_at`.
+`GET /api/v1/locations` returns the collection the batch form's location select reads, a page at a time: `id`, `name`, `description`, `expiration_notify_days`, `parent` (`null` for a root location), `batch_count`, `created_at`, `updated_at`. `q` matches name, description and parent name; `sort` ∈ `name`, `created_at`, `updated_at`.
 
 `POST /api/v1/batches/{id}/consume`
 
@@ -220,7 +243,7 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 
 ### Locations
 
-`GET /api/v1/locations?q=fridge&sort=name&dir=asc` — `sort` ∈ `name`, `created_at`, `updated_at`; `q` matches name, description and parent name.
+`GET /api/v1/locations?q=fridge&sort=name` — `sort` ∈ `name`, `created_at`, `updated_at`; `q` matches name, description and parent name.
 
 `POST /api/v1/locations`
 
@@ -284,7 +307,7 @@ The window is per location, so the same date can appear for a location that noti
 
 ### Users (admin)
 
-`GET /api/v1/users?q=&sort=name&dir=asc` — `sort` ∈ `name`, `email`, `is_admin`, `created_at`; default `name asc`.
+`GET /api/v1/users?q=&sort=-is_admin,name` — `sort` ∈ `name`, `email`, `is_admin`, `created_at`; default `name`. Rows sharing a key are separated by their id, so a tie has one fixed order.
 
 `POST /api/v1/users`
 

@@ -5,14 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/marcelorodrigo/freshguard/internal/ids"
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 )
 
 const (
-	itemTieBreak = ", i.name ASC, i.id ASC"
-
 	// The SUM is safe because batch writes reject an item total beyond the
 	// signed 64-bit range in the same transaction as the insert or update.
 	itemSelect = `SELECT
@@ -25,71 +25,185 @@ FROM items i
 LEFT JOIN batches b ON b.item_id = i.id`
 )
 
+// itemSortable is the sort surface of GET /api/v1/items. The quantity and
+// earliest_expiration expressions are the select list's aliases, which SQLite
+// resolves in both ORDER BY and HAVING, so one definition serves both clauses.
+func itemSortable() pagination.Sortable {
+	return pagination.Sortable{
+		Fields: []pagination.Field{
+			{Name: "name", Expr: "i.name"},
+			{Name: "quantity", Expr: "quantity", Integer: true},
+			{Name: "earliest_expiration", Expr: "earliest_expiration", Nullable: true},
+			{Name: "created_at", Expr: "i.created_at"},
+			{Name: "updated_at", Expr: "i.updated_at"},
+		},
+		Default: "+name",
+		ID:      pagination.Field{Name: "id", Expr: "i.id"},
+	}
+}
+
+// itemKey renders one item's value for a sort field, as a cursor stores it.
+func itemKey(field string, item Item) pagination.Value {
+	switch field {
+	case "quantity":
+		return pagination.Number(int64(item.Quantity))
+	case "created_at":
+		return pagination.Text(formatTime(item.CreatedAt))
+	case "updated_at":
+		return pagination.Text(formatTime(item.UpdatedAt))
+	case "name":
+		return pagination.Text(item.Name)
+	default:
+		// An item with no batch has no earliest expiration.
+		return nullableText(item.EarliestExpiration)
+	}
+}
+
+// itemKeys renders the sort-key values of one row of a page, id last. It is nil
+// for a row the page does not have, which is how an empty page asks for no
+// links.
+func itemKeys(spec []pagination.Key, items []Item, index int) []pagination.Value {
+	if index < 0 || index >= len(items) {
+		return nil
+	}
+
+	values := make([]pagination.Value, 0, len(spec)+1)
+	for _, key := range spec {
+		values = append(values, itemKey(key.Field.Name, items[index]))
+	}
+
+	return append(values, pagination.Text(items[index].ID))
+}
+
 // ListItems returns one page with computed quantity and earliest expiration.
-func (s *Service) ListItems(ctx context.Context, params ListParams) (Page, error) {
-	params = params.normalized()
-	where, filterArgs := itemFilter(params.Q)
-
-	var total int
-	if err := s.db.Reader().QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM items i "+where, filterArgs...).Scan(&total); err != nil {
-		return Page{}, fmt.Errorf("count items: %w", err)
-	}
-
-	page := Page{
-		Items:   []Item{},
-		Page:    params.Page,
-		PerPage: params.PerPage,
-		Total:   total,
-	}
-	if total > 0 {
-		page.Pages = (total + params.PerPage - 1) / params.PerPage
-	}
-
-	offset := (params.Page - 1) * params.PerPage
-	query := itemSelect + " " + where +
-		" GROUP BY i.id ORDER BY " + itemOrder(params.Sort, params.Dir) +
-		" LIMIT ? OFFSET ?"
-
-	args := append(append([]any{}, filterArgs...), params.PerPage, offset)
-	rows, err := s.db.Reader().QueryContext(ctx, query, args...)
+func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPage, error) {
+	request, err := query.Parse(itemSortable())
 	if err != nil {
-		return Page{}, fmt.Errorf("list items: %w", err)
+		return ItemPage{}, err
+	}
+
+	items, span, err := s.itemPage(ctx, request)
+	if err != nil {
+		return ItemPage{}, err
+	}
+
+	final, err := s.itemTail(ctx, request, span)
+	if err != nil {
+		return ItemPage{}, err
+	}
+
+	if err := s.attachItemTags(ctx, items); err != nil {
+		return ItemPage{}, err
+	}
+
+	return ItemPage{
+		Items: items,
+		Q:     request.Filter,
+		Page: span.Page(request,
+			itemKeys(request.Sort, items, 0),
+			itemKeys(request.Sort, items, len(items)-1),
+			final),
+	}, nil
+}
+
+// itemPage reads one page of items in the direction the request travels.
+func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]Item, pagination.Span, error) {
+	where, filterArgs := itemFilter(request.Filter)
+	predicate, predicateArgs := pagination.Where(request.Cursor, itemSortable().ID)
+
+	statement := itemSelect + " " + where + " GROUP BY i.id"
+	if predicate != "" {
+		statement += " HAVING " + predicate
+	}
+	statement += " ORDER BY " +
+		pagination.Order(request.Sort, itemSortable().ID, request.Backward()) + " LIMIT ?"
+
+	// One row beyond the page tells the page whether another one follows.
+	args := slices.Concat(filterArgs, predicateArgs, []any{request.Limit + 1})
+	items, err := s.readItems(ctx, statement, args)
+	if err != nil {
+		return nil, pagination.Span{}, err
+	}
+
+	span := pagination.Span{
+		Limit:    request.Limit,
+		Rows:     len(items),
+		Resumed:  request.Resumed(),
+		Backward: request.Backward(),
+	}
+
+	return pagination.Cut(items, span), span, nil
+}
+
+// itemTail reads the collection from its end to find where its final page
+// starts, which is what the `last` link points at. It runs only when a page
+// follows the one being answered, so the result always has a row to name.
+func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
+	if !span.More() {
+		return nil, nil
+	}
+
+	where, filterArgs := itemFilter(request.Filter)
+	statement := itemSelect + " " + where + " GROUP BY i.id ORDER BY " +
+		pagination.Order(request.Sort, itemSortable().ID, true) + " LIMIT ?"
+
+	items, err := s.readItems(ctx, statement, slices.Concat(filterArgs, []any{request.Limit + 1}))
+	if err != nil {
+		return nil, err
+	}
+
+	// The cursor resumes after the row it names, so the final page starts one
+	// row past the one named here.
+	return itemKeys(request.Sort, items, request.Limit), nil
+}
+
+// readItems runs one page query and scans its rows in order.
+func (s *Service) readItems(ctx context.Context, statement string, args []any) ([]Item, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, statement, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list items: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
+	items := []Item{}
 	for rows.Next() {
 		item, err := scanItem(rows)
 		if err != nil {
-			return Page{}, fmt.Errorf("scan item: %w", err)
+			return nil, fmt.Errorf("scan item: %w", err)
 		}
-		page.Items = append(page.Items, item)
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return Page{}, fmt.Errorf("read items: %w", err)
+		return nil, fmt.Errorf("read items: %w", err)
 	}
 
-	if len(page.Items) == 0 {
-		return page, nil
+	return items, nil
+}
+
+// attachItemTags fills in the tags of one page in a single read.
+func (s *Service) attachItemTags(ctx context.Context, items []Item) error {
+	if len(items) == 0 {
+		return nil
 	}
 
-	itemIDs := make([]string, len(page.Items))
-	for i := range page.Items {
-		itemIDs[i] = page.Items[i].ID
+	itemIDs := make([]string, len(items))
+	for i := range items {
+		itemIDs[i] = items[i].ID
 	}
 
 	tags, err := s.tagsForItems(ctx, s.db.Reader(), itemIDs)
 	if err != nil {
-		return Page{}, err
+		return err
 	}
-	for i := range page.Items {
-		page.Items[i].Tags = tags[page.Items[i].ID]
-		if page.Items[i].Tags == nil {
-			page.Items[i].Tags = []string{}
+
+	for i := range items {
+		items[i].Tags = tags[items[i].ID]
+		if items[i].Tags == nil {
+			items[i].Tags = []string{}
 		}
 	}
 
-	return page, nil
+	return nil
 }
 
 // Get returns one item with its tags and batches. One read-only transaction
@@ -450,21 +564,6 @@ func itemFilter(term string) (string, []any) {
 	)`
 
 	return where, []any{pattern, pattern, pattern, pattern}
-}
-
-func itemOrder(sort, dir string) string {
-	switch sort {
-	case "quantity":
-		return "quantity " + dir + itemTieBreak
-	case "earliest_expiration":
-		return "earliest_expiration IS NULL ASC, earliest_expiration " + dir + itemTieBreak
-	case "created_at":
-		return "i.created_at " + dir + itemTieBreak
-	case "updated_at":
-		return "i.updated_at " + dir + itemTieBreak
-	default:
-		return "i.name " + dir + ", i.id " + dir
-	}
 }
 
 func escapeLike(value string) string {

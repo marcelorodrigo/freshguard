@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
 
@@ -844,44 +845,38 @@ func TestListUsers(t *testing.T) {
 	createMember(t, f, "Carla", "carla@example.net", false)
 
 	tests := map[string]struct {
-		params ListUsersParams
+		params pagination.Query
 		want   []string
 	}{
 		"default": {
-			params: ListUsersParams{},
+			params: pagination.Query{},
 			want:   []string{"Ana", "Bruno", "Carla", "Marcelo"},
 		},
 		"search by name": {
-			params: ListUsersParams{Q: "brun"},
+			params: pagination.Query{Q: "brun"},
 			want:   []string{"Bruno"},
 		},
 		"search by email": {
-			params: ListUsersParams{Q: "example.net"},
+			params: pagination.Query{Q: "example.net"},
 			want:   []string{"Carla"},
 		},
 		"search is case-insensitive": {
-			params: ListUsersParams{Q: "ANA@EXAMPLE.COM"},
+			params: pagination.Query{Q: "ANA@EXAMPLE.COM"},
 			want:   []string{"Ana"},
 		},
 		"sort email descending": {
-			params: ListUsersParams{Sort: "email", Dir: "desc"},
+			params: pagination.Query{Sort: "-email"},
 			want:   []string{"Marcelo", "Carla", "Bruno", "Ana"},
 		},
 		"sort admins first": {
-			params: ListUsersParams{Sort: "is_admin", Dir: "desc"},
+			// The tie-break is the row's id, so the test names the second key
+			// it wants among rows that share the first.
+			params: pagination.Query{Sort: "-is_admin,+name"},
 			want:   []string{"Ana", "Marcelo", "Bruno", "Carla"},
 		},
 		"sort created descending": {
-			params: ListUsersParams{Sort: "created_at", Dir: "desc"},
+			params: pagination.Query{Sort: "-created_at,+name"},
 			want:   []string{"Carla", "Bruno", "Ana", "Marcelo"},
-		},
-		"second page": {
-			params: ListUsersParams{Page: 2, PerPage: 2},
-			want:   []string{"Carla", "Marcelo"},
-		},
-		"unknown sort falls back to name": {
-			params: ListUsersParams{Sort: "password_hash"},
-			want:   []string{"Ana", "Bruno", "Carla", "Marcelo"},
 		},
 	}
 
@@ -907,29 +902,101 @@ func TestListUsersPagination(t *testing.T) {
 	createMember(t, f, "Bruno", "bruno@example.org", false)
 	createMember(t, f, "Carla", "carla@example.net", false)
 
-	page, err := f.svc.ListUsers(context.Background(), ListUsersParams{Page: 2, PerPage: 2})
+	first, err := f.svc.ListUsers(context.Background(), pagination.Query{Limit: "2"})
 	if err != nil {
 		t.Fatalf("ListUsers: %v", err)
 	}
-	if page.Page != 2 || page.PerPage != 2 || page.Total != 4 || page.Pages != 2 {
-		t.Errorf("meta = %+v, want page 2, per_page 2, total 4, pages 2", page)
+	if got := userNames(first.Users); !slices.Equal(got, []string{"Ana", "Bruno"}) {
+		t.Errorf("first page names = %v, want Ana and Bruno", got)
+	}
+	if first.Next == "" || first.Prev != "" {
+		t.Errorf("first page links = prev %q, next %q; want only next", first.Prev, first.Next)
 	}
 
-	capped, err := f.svc.ListUsers(context.Background(), ListUsersParams{PerPage: 500})
+	second, err := f.svc.ListUsers(context.Background(), pagination.Query{Cursor: first.Next})
 	if err != nil {
 		t.Fatalf("ListUsers: %v", err)
 	}
-	if capped.PerPage != maxUsersPerPage {
-		t.Errorf("per_page = %d, want the %d cap", capped.PerPage, maxUsersPerPage)
-	}
-
-	if got := userNames(page.Users); !slices.Equal(got, []string{"Carla", "Marcelo"}) {
+	if got := userNames(second.Users); !slices.Equal(got, []string{"Carla", "Marcelo"}) {
 		t.Errorf("second page names = %v, want Carla and Marcelo", got)
 	}
-	for _, listed := range page.Users {
+	if second.Next != "" || second.Prev == "" {
+		t.Errorf("second page links = prev %q, next %q; want only prev", second.Prev, second.Next)
+	}
+
+	for _, listed := range second.Users {
 		if listed.ID == "" {
 			t.Error("a listed user has no id")
 		}
+	}
+
+	capped, err := f.svc.ListUsers(context.Background(), pagination.Query{Limit: "500"})
+	if err != nil {
+		t.Fatalf("ListUsers: %v", err)
+	}
+	if capped.Limit != pagination.MaxLimit {
+		t.Errorf("limit = %d, want the %d cap", capped.Limit, pagination.MaxLimit)
+	}
+}
+
+// TestListUsersWalksTies pages a collection whose first key holds only two
+// distinct values, so most page boundaries fall inside a run of rows that share
+// it. Every account is still seen exactly once.
+func TestListUsersWalksTies(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	f.firstAdmin(t)
+	createMember(t, f, "Ana", "ana@example.com", true)
+	createMember(t, f, "Bruno", "bruno@example.org", false)
+	createMember(t, f, "Carla", "carla@example.net", false)
+
+	seen := []string{}
+	cursor := ""
+	for range 4 {
+		page, err := f.svc.ListUsers(context.Background(),
+			pagination.Query{Sort: "-is_admin", Limit: "1", Cursor: cursor})
+		if err != nil {
+			t.Fatalf("ListUsers: %v", err)
+		}
+
+		seen = append(seen, userNames(page.Users)...)
+		if page.Next == "" {
+			break
+		}
+		cursor = page.Next
+	}
+
+	slices.Sort(seen)
+	if want := []string{"Ana", "Bruno", "Carla", "Marcelo"}; !slices.Equal(seen, want) {
+		t.Errorf("walked %v, want every account once in %v", seen, want)
+	}
+}
+
+func TestListUsersRejectsAnUnusableQuery(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+
+	tests := map[string]struct {
+		params pagination.Query
+		field  string
+	}{
+		"dir is gone":  {params: pagination.Query{Dir: "desc"}, field: "sort"},
+		"unknown sort": {params: pagination.Query{Sort: "password_hash"}, field: "sort"},
+		"bad limit":    {params: pagination.Query{Limit: "0"}, field: "limit"},
+		"bad cursor":   {params: pagination.Query{Cursor: "nope"}, field: "cursor"},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := f.svc.ListUsers(context.Background(), tc.params)
+
+			var invalid *pagination.InvalidError
+			if !errors.As(err, &invalid) || invalid.Field != tc.field {
+				t.Fatalf("err = %v, want an InvalidError for %s", err, tc.field)
+			}
+		})
 	}
 }
 

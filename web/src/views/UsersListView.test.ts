@@ -63,10 +63,16 @@ function makeUser(overrides: Partial<User> = {}): User {
   };
 }
 
-function page(data: User[]): Page<User> {
+/** One page of the account collection, with the link that resumes past it. */
+function page(items: User[], links: { next?: string; prev?: string } = {}): Page<User> {
   return {
-    data,
-    meta: { page: 1, per_page: 10, total: data.length, pages: data.length > 0 ? 1 : 0 },
+    items,
+    self: 'http://example.com/api/v1/users?limit=10&sort=name',
+    first: 'http://example.com/api/v1/users?limit=10&sort=name',
+    prev: links.prev,
+    next: links.next,
+    last: 'http://example.com/api/v1/users?limit=10&sort=name',
+    query: { sort: 'name' },
   };
 }
 
@@ -259,10 +265,48 @@ describe('UsersListView', () => {
     await flushPromises();
 
     expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ q: 'ana', page: 1 }),
+      expect.objectContaining({ q: 'ana', cursor: undefined }),
     );
 
     vi.useRealTimers();
+  });
+
+  it('navigates with the page links instead of a page counter', async () => {
+    vi.mocked(listUsers).mockImplementation(async (filters = {}) => {
+      if (filters.cursor === 'next-page') {
+        return page([ana], {
+          prev: 'http://example.com/api/v1/users?cursor=back&limit=10&sort=name',
+        });
+      }
+      return page([admin], {
+        next: 'http://example.com/api/v1/users?cursor=next-page&limit=10&sort=name',
+      });
+    });
+
+    await mountView();
+
+    // The page answers no total, so the counter and the count label are gone.
+    expect(wrapper.find('[data-test="users-page"]').exists()).toBe(false);
+    expect(en.common).not.toHaveProperty('page');
+    expect(en.common).not.toHaveProperty('of');
+    expect(
+      wrapper.find('[data-test="users-previous"]').attributes('disabled'),
+    ).toBeDefined();
+
+    await wrapper.find('[data-test="users-next"]').trigger('click');
+    await flushPromises();
+
+    expect(listUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'next-page' }),
+    );
+    expect(wrapper.findAll('[data-test="user-row"]')).toHaveLength(1);
+
+    await wrapper.find('[data-test="users-previous"]').trigger('click');
+    await flushPromises();
+
+    expect(listUsers).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'back' }),
+    );
   });
 
   it('sorts by email in both directions', async () => {
@@ -271,13 +315,13 @@ describe('UsersListView', () => {
     await wrapper.find('[data-test="sort-email"]').trigger('click');
     await flushPromises();
     expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'email', dir: 'asc' }),
+      expect.objectContaining({ sort: 'email' }),
     );
 
     await wrapper.find('[data-test="sort-email"]').trigger('click');
     await flushPromises();
     expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'email', dir: 'desc' }),
+      expect.objectContaining({ sort: '-email' }),
     );
   });
 

@@ -3,10 +3,12 @@ package inventory
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
 
@@ -204,7 +206,7 @@ func TestListComputesQuantityAndEarliestExpiration(t *testing.T) {
 	env.addBatch(t, "batch-2", milk.ID, locationID, "2026-02-01", 2)
 	env.addBatch(t, "batch-1", milk.ID, locationID, "2026-01-15", 3)
 
-	page, err := env.service.ListItems(context.Background(), ListParams{})
+	page, err := env.service.ListItems(context.Background(), pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}
@@ -233,7 +235,7 @@ func TestListComputesQuantityAndEarliestExpiration(t *testing.T) {
 		t.Fatalf("delete batch: %v", err)
 	}
 
-	page, err = env.service.ListItems(context.Background(), ListParams{})
+	page, err = env.service.ListItems(context.Background(), pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListItems after delete: %v", err)
 	}
@@ -272,7 +274,7 @@ func TestListSearch(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.term, func(t *testing.T) {
-			page, err := env.service.ListItems(context.Background(), ListParams{Q: tc.term})
+			page, err := env.service.ListItems(context.Background(), pagination.Query{Q: tc.term})
 			if err != nil {
 				t.Fatalf("ListItems(%q): %v", tc.term, err)
 			}
@@ -283,8 +285,10 @@ func TestListSearch(t *testing.T) {
 	}
 }
 
-func TestListSortAndPagination(t *testing.T) {
-	t.Parallel()
+// seedItems creates twelve items, the first three with a batch, and returns the
+// environment. Their names order the same way as their batches' quantities.
+func seedItems(t *testing.T) *testEnv {
+	t.Helper()
 
 	env := newTestEnv(t)
 	const locationID = "0190a1b2-0000-7000-8000-000000000010"
@@ -297,51 +301,280 @@ func TestListSortAndPagination(t *testing.T) {
 		}
 	}
 
-	first, err := env.service.ListItems(context.Background(), ListParams{})
+	return env
+}
+
+// walkItems reads a whole collection one page at a time, following next.
+func walkItems(t *testing.T, env *testEnv, query pagination.Query) []string {
+	t.Helper()
+
+	seen := []string{}
+	for range 100 {
+		page, err := env.service.ListItems(context.Background(), query)
+		if err != nil {
+			t.Fatalf("ListItems: %v", err)
+		}
+
+		seen = append(seen, itemNames(page.Items)...)
+		if page.Next == "" {
+			break
+		}
+		query.Cursor = page.Next
+	}
+
+	return seen
+}
+
+func TestListPages(t *testing.T) {
+	t.Parallel()
+
+	env := seedItems(t)
+	ctx := context.Background()
+
+	first, err := env.service.ListItems(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListItems page 1: %v", err)
 	}
-	if len(first.Items) != 10 || first.Total != 12 || first.Pages != 2 {
-		t.Fatalf("page 1 = %d items, total %d, pages %d; want 10, 12, 2",
-			len(first.Items), first.Total, first.Pages)
+	if len(first.Items) != 10 {
+		t.Fatalf("page 1 = %d items, want 10", len(first.Items))
+	}
+	if first.Next == "" || first.Prev != "" {
+		t.Errorf("page 1 links = prev %q, next %q; want only next", first.Prev, first.Next)
+	}
+	if first.Last == "" {
+		t.Error("page 1 has no last link, want the final page")
 	}
 
-	second, err := env.service.ListItems(context.Background(), ListParams{Page: 2})
+	second, err := env.service.ListItems(ctx, pagination.Query{Cursor: first.Next})
 	if err != nil {
 		t.Fatalf("ListItems page 2: %v", err)
 	}
 	if got := strings.Join(itemNames(second.Items), ","); got != "Item 11,Item 12" {
 		t.Errorf("page 2 = %q, want Item 11,Item 12", got)
 	}
-
-	descending, err := env.service.ListItems(context.Background(), ListParams{
-		Sort: "name", Dir: "desc", PerPage: 3,
-	})
-	if err != nil {
-		t.Fatalf("ListItems desc: %v", err)
+	if second.Next != "" || second.Prev == "" {
+		t.Errorf("page 2 links = prev %q, next %q; want only prev", second.Prev, second.Next)
 	}
-	if got := strings.Join(itemNames(descending.Items), ","); got != "Item 12,Item 11,Item 10" {
-		t.Errorf("name desc = %q, want Item 12,Item 11,Item 10", got)
+	if second.Last != second.Self {
+		t.Errorf("page 2 last = %q, want its own self %q", second.Last, second.Self)
 	}
 
-	byQuantity, err := env.service.ListItems(context.Background(), ListParams{
-		Sort: "quantity", Dir: "desc", PerPage: 3,
-	})
+	back, err := env.service.ListItems(ctx, pagination.Query{Cursor: second.Prev})
 	if err != nil {
-		t.Fatalf("ListItems quantity: %v", err)
+		t.Fatalf("ListItems back: %v", err)
 	}
-	if got := strings.Join(itemNames(byQuantity.Items), ","); got != "Item 03,Item 02,Item 01" {
-		t.Errorf("quantity desc = %q, want Item 03,Item 02,Item 01", got)
+	if got := strings.Join(itemNames(back.Items), ","); got != strings.Join(itemNames(first.Items), ",") {
+		t.Errorf("previous page = %q, want page 1 again", got)
 	}
 
-	byExpiration, err := env.service.ListItems(context.Background(), ListParams{
-		Sort: "earliest_expiration", Dir: "asc", PerPage: 3,
-	})
+	// The last link lands on the page that ends the collection.
+	end, err := env.service.ListItems(ctx, pagination.Query{Cursor: first.Last})
 	if err != nil {
-		t.Fatalf("ListItems expiration: %v", err)
+		t.Fatalf("ListItems last: %v", err)
 	}
-	if got := strings.Join(itemNames(byExpiration.Items), ","); got != "Item 01,Item 02,Item 03" {
-		t.Errorf("expiration asc = %q, want Item 01,Item 02,Item 03", got)
+	if names := itemNames(end.Items); len(names) != 10 || names[9] != "Item 12" {
+		t.Errorf("last page = %v, want 10 rows ending with Item 12", names)
+	}
+}
+
+func TestListSorts(t *testing.T) {
+	t.Parallel()
+
+	env := seedItems(t)
+
+	tests := []struct {
+		name  string
+		sort  string
+		limit string
+		want  string
+	}{
+		{name: "name descending", sort: "-name", limit: "3", want: "Item 12,Item 11,Item 10"},
+		{name: "quantity descending", sort: "-quantity", limit: "3", want: "Item 03,Item 02,Item 01"},
+		{
+			name:  "earliest expiration ascending keeps the items without a batch last",
+			sort:  "earliest_expiration",
+			limit: "3",
+			want:  "Item 01,Item 02,Item 03",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			page, err := env.service.ListItems(context.Background(),
+				pagination.Query{Sort: test.sort, Limit: test.limit})
+			if err != nil {
+				t.Fatalf("ListItems(%s): %v", test.sort, err)
+			}
+			if got := strings.Join(itemNames(page.Items), ","); got != test.want {
+				t.Errorf("%s = %q, want %q", test.sort, got, test.want)
+			}
+		})
+	}
+}
+
+// TestListPagesAcrossTies walks a collection whose sort key holds only one
+// value: every page boundary falls inside a run of rows sharing that key, which
+// is where an offset-based page would repeat or skip a row.
+func TestListPagesAcrossTies(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	names := []string{"Milk", "Bread", "Butter", "Cheese", "Yogurt", "Cream", "Rice"}
+
+	const locationID = "0190a1b2-0000-7000-8000-000000000010"
+	env.addLocation(t, locationID)
+
+	for i, name := range names {
+		item := createItem(t, env, ItemInput{Name: name})
+		// Every row holds the same quantity, so only the tie-breaker separates
+		// the pages.
+		env.addBatch(t, "batch-"+twoDigits(i), item.ID, locationID, "2026-02-01", 1)
+	}
+
+	seen := walkItems(t, env, pagination.Query{Sort: "quantity", Limit: "2"})
+	if got := strings.Join(seen, ","); got != strings.Join(names, ",") {
+		t.Errorf("walked %q, want every item once in %q", got, strings.Join(names, ","))
+	}
+}
+
+// TestListCursorSurvivesDelete resumes from a page whose last row is gone: the
+// cursor carries the boundary's values, so the page after it is still the page
+// after it.
+func TestListCursorSurvivesDelete(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	for i := 1; i <= 6; i++ {
+		createItem(t, env, ItemInput{Name: "Item " + twoDigits(i)})
+	}
+
+	first, err := env.service.ListItems(context.Background(), pagination.Query{Limit: "3"})
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	if len(first.Items) != 3 || first.Next == "" {
+		t.Fatalf("page 1 = %d items, next %q; want a full page with a next link",
+			len(first.Items), first.Next)
+	}
+
+	if err := env.service.DeleteItem(context.Background(), first.Items[2].ID); err != nil {
+		t.Fatalf("DeleteItem: %v", err)
+	}
+
+	second, err := env.service.ListItems(context.Background(), pagination.Query{Cursor: first.Next})
+	if err != nil {
+		t.Fatalf("ListItems after delete: %v", err)
+	}
+	if got := strings.Join(itemNames(second.Items), ","); got != "Item 04,Item 05,Item 06" {
+		t.Errorf("page after the deleted boundary = %q, want Item 04,Item 05,Item 06", got)
+	}
+}
+
+func TestListRejectsAnUnusableQuery(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+
+	tests := []struct {
+		name  string
+		query pagination.Query
+		field string
+	}{
+		{name: "dir is gone", query: pagination.Query{Dir: "desc"}, field: "sort"},
+		{name: "unknown sort", query: pagination.Query{Sort: "colour"}, field: "sort"},
+		{name: "bad limit", query: pagination.Query{Limit: "lots"}, field: "limit"},
+		{name: "bad cursor", query: pagination.Query{Cursor: "not-a-cursor"}, field: "cursor"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := env.service.ListItems(context.Background(), test.query)
+
+			var invalid *pagination.InvalidError
+			if !errors.As(err, &invalid) || invalid.Field != test.field {
+				t.Fatalf("err = %v, want an InvalidError for %s", err, test.field)
+			}
+		})
+	}
+}
+
+// TestListPagesPastMissingValues walks a collection whose sort key is absent on
+// half its rows. An item without a batch has no earliest expiration, and those
+// rows stay at the end both ways, so no page boundary lands inside a run the
+// other direction would order differently.
+func TestListPagesPastMissingValues(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	const locationID = "0190a1b2-0000-7000-8000-000000000010"
+	env.addLocation(t, locationID)
+
+	// Three items with a batch and three without, interleaved by name.
+	dates := map[string]string{"Alpha": "2026-03-01", "Bravo": "", "Charlie": "2026-01-01",
+		"Delta": "", "Echo": "2026-02-01", "Foxtrot": ""}
+	for name, expires := range dates {
+		item := createItem(t, env, ItemInput{Name: name})
+		if expires != "" {
+			env.addBatch(t, "batch-"+name, item.ID, locationID, expires, 1)
+		}
+	}
+
+	for _, sort := range []string{"earliest_expiration", "-earliest_expiration"} {
+		seen := walkItems(t, env, pagination.Query{Sort: sort, Limit: "2"})
+		if len(seen) != len(dates) {
+			t.Errorf("%s walked %d items, want %d: %v", sort, len(dates), len(seen), seen)
+		}
+
+		tail := slices.Clone(seen[len(seen)-3:])
+		slices.Sort(tail)
+		if got := strings.Join(tail, ","); got != "Bravo,Delta,Foxtrot" {
+			t.Errorf("%s ended with %q, want the items without a batch last", sort, got)
+		}
+	}
+
+	ascending, err := env.service.ListItems(context.Background(),
+		pagination.Query{Sort: "earliest_expiration", Limit: "10"})
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+
+	// The dated items order by their date; the undated ones follow in the
+	// order their ids break the tie, so the test only names their set.
+	names := itemNames(ascending.Items)
+	if got := strings.Join(names[:3], ","); got != "Charlie,Echo,Alpha" {
+		t.Errorf("earliest expiration asc = %q, want the dated items first", got)
+	}
+	undated := slices.Clone(names[3:])
+	slices.Sort(undated)
+	if got := strings.Join(undated, ","); got != "Bravo,Delta,Foxtrot" {
+		t.Errorf("the items without a batch = %q, want them after the dated ones", got)
+	}
+}
+
+// TestListEmptyCollectionHasNoLinks keeps the first page of an empty collection
+// link-free but sortable: the client gets an order to page by, not a crash.
+func TestListEmptyCollectionHasNoLinks(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+
+	page, err := env.service.ListItems(context.Background(), pagination.Query{})
+	if err != nil {
+		t.Fatalf("ListItems: %v", err)
+	}
+	if len(page.Items) != 0 {
+		t.Fatalf("items = %d, want none", len(page.Items))
+	}
+	if page.Self != "" || page.Prev != "" || page.Next != "" || page.Last != "" {
+		t.Errorf("links = self %q, prev %q, next %q, last %q; want none",
+			page.Self, page.Prev, page.Next, page.Last)
+	}
+	if got := pagination.Format(page.Sort); got != "name" {
+		t.Errorf("sort = %q, want the default name", got)
 	}
 }
 
@@ -443,7 +676,7 @@ func TestBulkDeleteIsAtomicAndIgnoresMissingIDs(t *testing.T) {
 		t.Errorf("deleted = %d, want 2", deleted)
 	}
 
-	page, err := env.service.ListItems(context.Background(), ListParams{})
+	page, err := env.service.ListItems(context.Background(), pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListItems: %v", err)
 	}

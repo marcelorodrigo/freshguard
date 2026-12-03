@@ -51,8 +51,6 @@ export const en = {
     saving: 'Saving…',
     columns: 'Columns',
     search: 'Search',
-    page: 'Page',
-    of: 'of',
     previous: 'Previous',
     next: 'Next',
     close: 'Close',

@@ -25,6 +25,7 @@ const (
 
 type testEnv struct {
 	handler   http.Handler
+	server    *server
 	auth      *auth.Service
 	inventory *inventory.Service
 	db        *store.Store
@@ -65,6 +66,7 @@ func newTestEnvWithOFF(t *testing.T, offBaseURL string) *testEnv {
 
 	return &testEnv{
 		handler:   logRequests(srv.logger, mux),
+		server:    srv,
 		auth:      svc,
 		inventory: stock,
 		db:        db,

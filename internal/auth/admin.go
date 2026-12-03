@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
 
@@ -16,29 +18,12 @@ import (
 // last administrator survives; an administrator cannot take their own rights
 // away.
 
-const (
-	// defaultUsersPerPage and maxUsersPerPage match the paginated collections
-	// in docs/api.md.
-	defaultUsersPerPage = 10
-	maxUsersPerPage     = 100
-)
-
-// ListUsersParams is the query of GET /api/v1/users.
-type ListUsersParams struct {
-	Q       string
-	Sort    string
-	Dir     string
-	Page    int
-	PerPage int
-}
-
-// UserPage is one page of accounts and the metadata the API returns beside it.
+// UserPage is one page of accounts and the links to its neighbours.
 type UserPage struct {
-	Users   []User
-	Page    int
-	PerPage int
-	Total   int
-	Pages   int
+	Users []User
+	// Q is the filter the page answers, trimmed.
+	Q string
+	pagination.Page
 }
 
 // AdminUserPatch is the payload of PATCH /api/v1/users/{id}. A nil field is
@@ -50,78 +35,152 @@ type AdminUserPatch struct {
 	Password *string
 }
 
+// userSortable is the sort surface of GET /api/v1/users.
+func userSortable() pagination.Sortable {
+	return pagination.Sortable{
+		Fields: []pagination.Field{
+			{Name: "name", Expr: "name"},
+			{Name: "email", Expr: "email"},
+			{Name: "is_admin", Expr: "is_admin", Integer: true},
+			{Name: "created_at", Expr: "created_at"},
+		},
+		Default: "+name",
+		ID:      pagination.Field{Name: "id", Expr: "id"},
+	}
+}
+
+// userKey renders one account's value for a sort field.
+func userKey(field string, user User) pagination.Value {
+	switch field {
+	case "email":
+		return pagination.Text(user.Email)
+	case "is_admin":
+		return pagination.Bool(user.IsAdmin)
+	case "created_at":
+		return pagination.Text(formatTime(user.CreatedAt))
+	default:
+		return pagination.Text(user.Name)
+	}
+}
+
+// userKeys renders the sort-key values of one row of a page, id last.
+func userKeys(spec []pagination.Key, users []User, index int) []pagination.Value {
+	if index < 0 || index >= len(users) {
+		return nil
+	}
+
+	values := make([]pagination.Value, 0, len(spec)+1)
+	for _, key := range spec {
+		values = append(values, userKey(key.Field.Name, users[index]))
+	}
+
+	return append(values, pagination.Text(users[index].ID))
+}
+
 // ListUsers returns one page of accounts, optionally filtered by a name or
 // email fragment.
-func (s *Service) ListUsers(ctx context.Context, params ListUsersParams) (UserPage, error) {
-	params = params.normalized()
-	where, filterArgs := userFilter(params.Q)
-
-	var total int
-	if err := s.db.Reader().QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM users "+where, filterArgs...).Scan(&total); err != nil {
-		return UserPage{}, fmt.Errorf("count users: %w", err)
-	}
-
-	page := UserPage{
-		Users:   []User{},
-		Page:    params.Page,
-		PerPage: params.PerPage,
-		Total:   total,
-	}
-	if total > 0 {
-		page.Pages = (total + params.PerPage - 1) / params.PerPage
-	}
-
-	offset := (params.Page - 1) * params.PerPage
-	query := selectUsers + " FROM users " + where +
-		" ORDER BY " + userOrder(params.Sort, params.Dir) + " LIMIT ? OFFSET ?"
-
-	args := append(append([]any{}, filterArgs...), params.PerPage, offset)
-	rows, err := s.db.Reader().QueryContext(ctx, query, args...)
+func (s *Service) ListUsers(ctx context.Context, query pagination.Query) (UserPage, error) {
+	request, err := query.Parse(userSortable())
 	if err != nil {
-		return UserPage{}, fmt.Errorf("list users: %w", err)
+		return UserPage{}, err
+	}
+
+	users, span, err := s.userPage(ctx, request)
+	if err != nil {
+		return UserPage{}, err
+	}
+
+	final, err := s.userTail(ctx, request, span)
+	if err != nil {
+		return UserPage{}, err
+	}
+
+	return UserPage{
+		Users: users,
+		Q:     request.Filter,
+		Page: span.Page(request,
+			userKeys(request.Sort, users, 0),
+			userKeys(request.Sort, users, len(users)-1),
+			final),
+	}, nil
+}
+
+// userPage reads one page of accounts in the direction the request travels.
+func (s *Service) userPage(ctx context.Context, request pagination.Request) ([]User, pagination.Span, error) {
+	where, filterArgs := userFilter(request.Filter)
+	predicate, predicateArgs := pagination.Where(request.Cursor, userSortable().ID)
+
+	statement := selectUsers + " FROM users " + where
+	if predicate != "" {
+		if where == "" {
+			statement += " WHERE "
+		} else {
+			statement += " AND "
+		}
+		statement += predicate
+	}
+	statement += " ORDER BY " +
+		pagination.Order(request.Sort, userSortable().ID, request.Backward()) + " LIMIT ?"
+
+	// One row beyond the page tells the page whether another one follows.
+	args := slices.Concat(filterArgs, predicateArgs, []any{request.Limit + 1})
+	users, err := s.readUsers(ctx, statement, args)
+	if err != nil {
+		return nil, pagination.Span{}, err
+	}
+
+	span := pagination.Span{
+		Limit:    request.Limit,
+		Rows:     len(users),
+		Resumed:  request.Resumed(),
+		Backward: request.Backward(),
+	}
+
+	return pagination.Cut(users, span), span, nil
+}
+
+// userTail reads the collection from its end to find where its final page
+// starts, which is what the `last` link points at.
+func (s *Service) userTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
+	if !span.More() {
+		return nil, nil
+	}
+
+	where, filterArgs := userFilter(request.Filter)
+	statement := selectUsers + " FROM users " + where + " ORDER BY " +
+		pagination.Order(request.Sort, userSortable().ID, true) + " LIMIT ?"
+
+	users, err := s.readUsers(ctx, statement, slices.Concat(filterArgs, []any{request.Limit + 1}))
+	if err != nil {
+		return nil, err
+	}
+
+	// The cursor resumes after the row it names, so the final page starts one
+	// row past the one named here.
+	return userKeys(request.Sort, users, request.Limit), nil
+}
+
+// readUsers runs one page query and scans its rows in order.
+func (s *Service) readUsers(ctx context.Context, statement string, args []any) ([]User, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, statement, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list users: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
+	users := []User{}
 	for rows.Next() {
 		user, err := scanUser(rows)
 		if err != nil {
-			return UserPage{}, fmt.Errorf("scan user: %w", err)
+			return nil, fmt.Errorf("scan user: %w", err)
 		}
-		page.Users = append(page.Users, user)
+		users = append(users, user)
 	}
 	if err := rows.Err(); err != nil {
-		return UserPage{}, fmt.Errorf("read users: %w", err)
+		return nil, fmt.Errorf("read users: %w", err)
 	}
 
-	return page, nil
-}
-
-func (p ListUsersParams) normalized() ListUsersParams {
-	if p.Page < 1 {
-		p.Page = 1
-	}
-	if p.PerPage <= 0 {
-		p.PerPage = defaultUsersPerPage
-	}
-	if p.PerPage > maxUsersPerPage {
-		p.PerPage = maxUsersPerPage
-	}
-
-	switch strings.TrimSpace(p.Sort) {
-	case "email", "is_admin", "created_at":
-		p.Sort = strings.TrimSpace(p.Sort)
-	default:
-		p.Sort = "name"
-	}
-
-	if strings.EqualFold(strings.TrimSpace(p.Dir), "desc") {
-		p.Dir = "desc"
-	} else {
-		p.Dir = "asc"
-	}
-
-	return p
+	return users, nil
 }
 
 func userFilter(term string) (string, []any) {
@@ -137,21 +196,6 @@ func userFilter(term string) (string, []any) {
 	)`
 
 	return where, []any{pattern, pattern}
-}
-
-func userOrder(sort, dir string) string {
-	const tieBreak = ", name ASC, id ASC"
-
-	switch sort {
-	case "email":
-		return "email " + dir + tieBreak
-	case "is_admin":
-		return "is_admin " + dir + tieBreak
-	case "created_at":
-		return "created_at " + dir + tieBreak
-	default:
-		return "name " + dir + ", id " + dir
-	}
 }
 
 // escapeLike makes %, _ and \ literal in a LIKE pattern.

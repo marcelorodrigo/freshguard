@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/marcelorodrigo/freshguard/internal/auth"
@@ -43,16 +42,10 @@ type batchResponse struct {
 	UpdatedAt string      `json:"updated_at"`
 }
 
-type pageMeta struct {
-	Page    int `json:"page"`
-	PerPage int `json:"per_page"`
-	Total   int `json:"total"`
-	Pages   int `json:"pages"`
-}
-
+// itemsResponse is one page of items: the rows and the links around them.
 type itemsResponse struct {
-	Data []itemResponse `json:"data"`
-	Meta pageMeta       `json:"meta"`
+	Items []itemResponse `json:"items"`
+	pageLinks
 }
 
 type tagResponse struct {
@@ -98,16 +91,11 @@ func newItemDetailResponse(item inventory.Item) itemDetailResponse {
 }
 
 func (s *server) listItems(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	query := r.URL.Query()
-
-	page, err := s.inventory.ListItems(r.Context(), inventory.ListParams{
-		Q:       query.Get("q"),
-		Sort:    query.Get("sort"),
-		Dir:     query.Get("dir"),
-		Page:    queryInt(r, "page"),
-		PerPage: queryInt(r, "per_page"),
-	})
+	page, err := s.inventory.ListItems(r.Context(), collectionQuery(r))
 	if err != nil {
+		if writePaginationError(w, err) {
+			return
+		}
 		s.internal(w, r, "list items", err)
 		return
 	}
@@ -118,13 +106,8 @@ func (s *server) listItems(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	}
 
 	writeJSON(w, http.StatusOK, itemsResponse{
-		Data: items,
-		Meta: pageMeta{
-			Page:    page.Page,
-			PerPage: page.PerPage,
-			Total:   page.Total,
-			Pages:   page.Pages,
-		},
+		Items:     items,
+		pageLinks: s.newPageLinks(r, page.Page, page.Q),
 	})
 }
 
@@ -276,14 +259,4 @@ func writeInventoryError(w http.ResponseWriter, r *http.Request, err error) bool
 	}
 
 	return true
-}
-
-// queryInt reads a positive integer query parameter; invalid values are left
-// to the service, whose defaults match docs/api.md.
-func queryInt(r *http.Request, name string) int {
-	value, err := strconv.Atoi(r.URL.Query().Get(name))
-	if err != nil {
-		return 0
-	}
-	return value
 }

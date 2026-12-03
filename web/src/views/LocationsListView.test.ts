@@ -59,10 +59,19 @@ function makeLocation(overrides: Partial<Location> = {}): Location {
   };
 }
 
-function page(data: Location[], perPage = 10): Page<Location> {
+/** One page of the location collection, with the link that resumes past it. */
+function page(
+  items: Location[],
+  links: { next?: string; prev?: string } = {},
+): Page<Location> {
   return {
-    data,
-    meta: { page: 1, per_page: perPage, total: data.length, pages: data.length > 0 ? 1 : 0 },
+    items,
+    self: 'http://example.com/api/v1/locations?limit=10&sort=name',
+    first: 'http://example.com/api/v1/locations?limit=10&sort=name',
+    prev: links.prev,
+    next: links.next,
+    last: 'http://example.com/api/v1/locations?limit=10&sort=name',
+    query: { sort: 'name' },
   };
 }
 
@@ -101,8 +110,8 @@ beforeEach(() => {
   listed = [...all];
 
   vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
-    if (filters.per_page === 100) {
-      return page(all, 100);
+    if (filters.limit === 100) {
+      return page(all);
     }
     return page(listed);
   });
@@ -292,25 +301,84 @@ describe('LocationsListView', () => {
     );
   });
 
+  it('navigates with the page links instead of a page counter', async () => {
+    vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
+      if (filters.limit === 100) {
+        return page(all);
+      }
+      if (filters.cursor === 'next-page') {
+        return page([shelf]);
+      }
+      return page([kitchen, fridge], {
+        next: 'http://example.com/api/v1/locations?cursor=next-page&limit=10&sort=name',
+      });
+    });
+
+    await mountView();
+
+    // The page answers no total, so the counter and the count label are gone.
+    expect(wrapper.find('[data-test="locations-page"]').exists()).toBe(false);
+    expect(en.common).not.toHaveProperty('page');
+    expect(en.common).not.toHaveProperty('of');
+    expect(
+      wrapper.find('[data-test="locations-previous"]').attributes('disabled'),
+    ).toBeDefined();
+
+    await wrapper.find('[data-test="locations-next"]').trigger('click');
+    await flushPromises();
+
+    expect(listLocations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'next-page' }),
+    );
+    expect(wrapper.findAll('[data-test="location-row"]')).toHaveLength(1);
+  });
+
+  it('offers the way back after stepping forward', async () => {
+    vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
+      if (filters.limit === 100) {
+        return page(all);
+      }
+      if (filters.cursor === 'next-page') {
+        return page([shelf], {
+          prev: 'http://example.com/api/v1/locations?cursor=back&limit=10&sort=name',
+        });
+      }
+      return page([kitchen], {
+        next: 'http://example.com/api/v1/locations?cursor=next-page&limit=10&sort=name',
+      });
+    });
+
+    await mountView();
+    await wrapper.find('[data-test="locations-next"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.find('[data-test="locations-previous"]').trigger('click');
+    await flushPromises();
+
+    expect(listLocations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: 'back' }),
+    );
+  });
+
   it('searches and sorts through the collection query', async () => {
     await mountView();
 
     await wrapper.find('[data-test="sort-name"]').trigger('click');
     expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'name', dir: 'desc' }),
+      expect.objectContaining({ sort: '-name' }),
     );
 
     await wrapper.find('[data-test="location-column-created"]').setValue(true);
     await wrapper.find('[data-test="sort-created_at"]').trigger('click');
     expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'created_at', dir: 'asc' }),
+      expect.objectContaining({ sort: 'created_at' }),
     );
 
     vi.useFakeTimers();
     await wrapper.find('[data-test="locations-search"]').setValue('fridge');
     await vi.advanceTimersByTimeAsync(300);
     expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ q: 'fridge', page: 1 }),
+      expect.objectContaining({ q: 'fridge', cursor: undefined }),
     );
     vi.useRealTimers();
   });

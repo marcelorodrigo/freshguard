@@ -45,8 +45,6 @@ export const ptBR: MessageSchema = {
     saving: 'Salvando…',
     columns: 'Colunas',
     search: 'Pesquisar',
-    page: 'Página',
-    of: 'de',
     previous: 'Anterior',
     next: 'Próxima',
     close: 'Fechar',

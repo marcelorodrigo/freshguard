@@ -5,10 +5,10 @@ import { useI18n } from 'vue-i18n';
 import {
   ApiError,
   createUser,
+  cursorOf,
   deleteUser,
   listUsers,
   updateUser,
-  type PageMeta,
   type User,
   type UserSort,
 } from '../api';
@@ -22,13 +22,15 @@ import { pushToast } from '../toast';
 const { t } = useI18n();
 
 const users = ref<User[]>([]);
-const meta = ref<PageMeta>({ page: 1, per_page: 10, total: 0, pages: 0 });
+/** The neighbouring pages this one names; an absent one is a disabled button. */
+const cursors = ref<{ next?: string; prev?: string }>({});
+/** The cursor this page was read at, so a reload re-reads the same page. */
+const cursor = ref<string | undefined>(undefined);
 const loading = ref(false);
 const failure = ref('');
 const search = ref('');
 const sort = ref<UserSort>('name');
 const dir = ref<'asc' | 'desc'>('asc');
-const page = ref(1);
 const columns = reactive({ created: false, updated: false });
 
 const formOpen = ref(false);
@@ -48,8 +50,9 @@ const editingSelf = computed(
 const formTitle = computed(() =>
   editingID.value === null ? t('users.createTitle') : t('users.editTitle'),
 );
-const pageLabel = computed(
-  () => `${meta.value.page} ${t('common.of')} ${meta.value.pages}`,
+/** The order as the API spells it: a "-" prefix descends. */
+const order = computed<UserSort | `-${UserSort}`>(() =>
+  dir.value === 'desc' ? `-${sort.value}` : sort.value,
 );
 
 async function load(): Promise<void> {
@@ -59,13 +62,12 @@ async function load(): Promise<void> {
   try {
     const result = await listUsers({
       q: search.value.trim(),
-      sort: sort.value,
-      dir: dir.value,
-      page: page.value,
-      per_page: 10,
+      sort: order.value,
+      limit: 10,
+      cursor: cursor.value,
     });
-    users.value = result.data;
-    meta.value = result.meta;
+    users.value = result.items;
+    cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
   } catch (error) {
     users.value = [];
     failure.value = t(errorMessageKey(error));
@@ -79,7 +81,7 @@ watch(search, () => {
     clearTimeout(searchTimer);
   }
   searchTimer = setTimeout(() => {
-    page.value = 1;
+    cursor.value = undefined;
     void load();
   }, 250);
 });
@@ -101,7 +103,7 @@ function sortBy(field: UserSort): void {
     sort.value = field;
     dir.value = 'asc';
   }
-  page.value = 1;
+  cursor.value = undefined;
   void load();
 }
 
@@ -112,11 +114,32 @@ function sortMark(field: UserSort): string {
   return dir.value === 'asc' ? '↑' : '↓';
 }
 
-function goTo(next: number): void {
-  if (next < 1 || (meta.value.pages > 0 && next > meta.value.pages)) {
+/** Reads the page a link points at; an absent neighbour is a disabled button. */
+function goTo(link: string | undefined): void {
+  if (link === undefined) {
     return;
   }
-  page.value = next;
+  cursor.value = link;
+  void load();
+}
+
+/**
+ * Re-reads the page a delete left behind. An emptied page answers no links at
+ * all, so it steps back to the page before it, or to the first page when it is
+ * already the first: a delete never leaves the screen on a page it cannot leave.
+ */
+async function reloadAfterDelete(): Promise<void> {
+  const previous = cursors.value.prev;
+  await load();
+
+  if (users.value.length > 0) {
+    return;
+  }
+  if (previous !== undefined) {
+    goTo(previous);
+    return;
+  }
+  cursor.value = undefined;
   void load();
 }
 
@@ -305,15 +328,12 @@ async function confirmDelete(): Promise<void> {
 
   try {
     await deleteUser(pending.id);
-    if (users.value.length === 1 && page.value > 1) {
-      page.value -= 1;
-    }
     pushToast({ level: 'success', title: t('users.deleted') });
   } catch (error) {
     reportDeleteFailure(error);
   }
 
-  await load();
+  await reloadAfterDelete();
 }
 </script>
 
@@ -564,25 +584,24 @@ async function confirmDelete(): Promise<void> {
     </div>
 
     <div
-      v-if="meta.pages > 1"
+      v-if="cursors.prev !== undefined || cursors.next !== undefined"
       class="mt-4 flex items-center justify-between text-sm text-ink-muted"
     >
       <button
         type="button"
         class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
-        :disabled="meta.page <= 1"
+        :disabled="cursors.prev === undefined"
         data-test="users-previous"
-        @click="goTo(meta.page - 1)"
+        @click="goTo(cursors.prev)"
       >
         {{ t('common.previous') }}
       </button>
-      <span data-test="users-page">{{ pageLabel }}</span>
       <button
         type="button"
         class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
-        :disabled="meta.page >= meta.pages"
+        :disabled="cursors.next === undefined"
         data-test="users-next"
-        @click="goTo(meta.page + 1)"
+        @click="goTo(cursors.next)"
       >
         {{ t('common.next') }}
       </button>
