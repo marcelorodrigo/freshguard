@@ -136,12 +136,22 @@ describe('createCollection', () => {
     await collection.load();
 
     collection.search.value = 'm';
-    collection.search.value = 'mi';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(100);
+
+    // The second edit lands while the first timer is still pending, so it must
+    // restart the pause rather than leave the first one to fire.
     collection.search.value = 'mil';
-    await vi.advanceTimersByTimeAsync(249);
+    await nextTick();
+
+    await vi.advanceTimersByTimeAsync(149);
     expect(read).toHaveBeenCalledTimes(1);
 
+    // The first timer's deadline passes in silence: that edit was replaced.
     await vi.advanceTimersByTimeAsync(1);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(100);
     expect(read).toHaveBeenCalledTimes(2);
     expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'mil' }));
 
@@ -185,6 +195,32 @@ describe('createCollection', () => {
     collection.dispose();
   });
 
+  it('drops a response that belongs to a filter the box has replaced', async () => {
+    vi.useFakeTimers();
+    const slow = deferred();
+    const read = vi.fn<Read>()
+      .mockResolvedValueOnce(page([makeRow('kept')]))
+      .mockImplementationOnce(async () => slow.promise);
+    const collection = create(read);
+    await collection.load();
+
+    // A read is still in flight when the box changes; the debounced read for
+    // the new filter has not started yet.
+    const stale = collection.load();
+    collection.search.value = 'milk';
+    await nextTick();
+
+    slow.settle(page([makeRow('stale')], { next: NEXT_PAGE }));
+    await stale;
+
+    // Its rows and links belong to the old filter, so they never reach the
+    // screen: Next would step into a page the box no longer asks for.
+    expect(collection.rows.value).toEqual([makeRow('kept')]);
+    expect(collection.cursors.value).toEqual({});
+
+    collection.dispose();
+  });
+
   it('keeps the newest rows when a replaced load fails', async () => {
     const slow = deferred();
     const read = vi.fn<Read>().mockImplementationOnce(async () => slow.promise);
@@ -223,6 +259,36 @@ describe('createCollection', () => {
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
 
     expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));
+    expect(collection.rows.value).toEqual([makeRow('a')]);
+
+    collection.dispose();
+  });
+
+  it('steps back through the displayed page when a reload empties it', async () => {
+    let pageTwoReads = 0;
+    const read = vi.fn<Read>(async (query) => {
+      if (query.cursor === 'page-two') {
+        pageTwoReads += 1;
+        // Another client deletes the rows between the read that displayed the
+        // page and the reload that follows an action on it.
+        return pageTwoReads === 1 ? page([makeRow('b')], { prev: BACK }) : page([]);
+      }
+      return page([makeRow('a')], {
+        next: 'http://example.com/api/rows?cursor=page-two',
+      });
+    });
+    const collection = create(read);
+    await collection.load();
+
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('b')]));
+
+    await collection.load();
+
+    // The reload of the displayed page finds nothing, so it follows that page's
+    // own Previous link: the cursor the emptied page carried, not the one the
+    // reload was asked for.
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'back' }));
     expect(collection.rows.value).toEqual([makeRow('a')]);
 
     collection.dispose();
@@ -332,6 +398,7 @@ describe('createCollection', () => {
     await collection.load();
 
     collection.search.value = 'milk';
+    await nextTick();
     collection.dispose();
     await vi.advanceTimersByTimeAsync(300);
     expect(read).toHaveBeenCalledTimes(1);

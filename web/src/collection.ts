@@ -181,6 +181,11 @@ export function createCollection<Row extends { id: string }, Sort extends string
   }
 
   const stopSearch = watch(search, () => {
+    // A response already in flight belongs to the filter the box just replaced:
+    // dropping its generation keeps its rows and cursor links off the screen
+    // while the debounced read for the new filter is still to come.
+    latestLoad += 1;
+
     // The cursor names the filter it was built for, so it stops being usable the
     // moment the box changes: clearing it here also disables Next and Previous
     // until the debounced read answers.
