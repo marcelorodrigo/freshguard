@@ -208,7 +208,7 @@ describe('ItemsListView', () => {
     expect(pushToast).toHaveBeenCalledWith({
       level: 'error',
       title: en.items.bulkDeletePartial,
-      body: 'Still there: Bread',
+      body: 'Not deleted: Bread',
     });
     expect(pushToast).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: en.items.bulkDeleted }),

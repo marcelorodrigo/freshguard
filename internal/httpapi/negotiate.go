@@ -58,7 +58,7 @@ func (s *server) negotiate(next http.Handler) http.Handler {
 				return
 			}
 
-			if carriesBody(r.Method) && !acceptsContentType(r.Header.Get("Content-Type")) {
+			if carriesBody(r.Method) && !acceptsContentType(r.Header.Get("Content-Type"), bodied(r)) {
 				newProblem(problemUnsupportedMediaType).
 					because("a write accepts " + plainJSON + " or " + versionedMediaType).
 					write(w)
@@ -86,6 +86,12 @@ func acceptsVersion(header string) bool {
 			continue
 		}
 
+		// q=0 is how a client says "not this one": a range it refuses cannot
+		// speak for it (RFC 9110 §12.5.1).
+		if refused(params) {
+			continue
+		}
+
 		switch mediaType {
 		case plainJSON, "*/*", "application/*":
 			return true
@@ -100,11 +106,13 @@ func acceptsVersion(header string) bool {
 }
 
 // acceptsContentType reports whether a request body is in a type the decoder can
-// read. An absent header is accepted: a consumption carries no body at all, and
-// refusing it for a header it does not need would be a lie about the failure.
-func acceptsContentType(header string) bool {
+// read. An absent header is accepted only when there is no body to read: a
+// consumption carries none, and refusing it for a header it does not need would
+// be a lie about the failure, while a body with no declared type is not
+// parseable and is a 415 like any other unusable one.
+func acceptsContentType(header string, hasBody bool) bool {
 	if strings.TrimSpace(header) == "" {
-		return true
+		return !hasBody
 	}
 
 	mediaType, params, err := mime.ParseMediaType(header)
@@ -127,6 +135,25 @@ func acceptsContentType(header string) bool {
 // DELETE carries no body here, so its Content-Type is not examined.
 func carriesBody(method string) bool {
 	return method == http.MethodPost || method == http.MethodPatch
+}
+
+// bodied reports whether the request carries something to parse. A chunked
+// request reports -1, which is a body too.
+func bodied(r *http.Request) bool {
+	return r.ContentLength != 0
+}
+
+// refused reports whether a media range carries q=0, the quality a client uses
+// to exclude a type from what it accepts.
+func refused(params map[string]string) bool {
+	quality, named := params["q"]
+	if !named {
+		return false
+	}
+
+	value, err := strconv.ParseFloat(quality, 64)
+
+	return err == nil && value == 0
 }
 
 // retiredPath reports whether a request addresses the pre-ADR surface. The mux

@@ -194,12 +194,11 @@ async function confirmDelete(): Promise<void> {
       await deleteItem(pending.id);
       pushToast({ level: 'success', title: t('items.deleted') });
     } else {
-      reportBulkOutcome(
-        await deleteEach(
-          items.value.filter((item) => selected.value.includes(item.id)),
-          deleteItem,
-        ),
-      );
+      const chosen = items.value.filter((item) => selected.value.includes(item.id));
+      selected.value = [];
+      if (chosen.length > 0) {
+        reportBulkOutcome(await deleteEach(chosen, deleteItem));
+      }
     }
     await load();
   } catch (error) {

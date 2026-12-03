@@ -479,12 +479,13 @@ async function confirmDelete(): Promise<void> {
       reportDeleteFailure(error);
     }
   } else {
-    reportBulkOutcome(
-      await deleteEach(
-        locations.value.filter((location) => selected.value.includes(location.id)),
-        deleteLocation,
-      ),
+    const chosen = locations.value.filter((location) =>
+      selected.value.includes(location.id),
     );
+    selected.value = [];
+    if (chosen.length > 0) {
+      reportBulkOutcome(await deleteEach(chosen, deleteLocation));
+    }
   }
 
   await load();

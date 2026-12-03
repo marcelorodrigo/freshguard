@@ -368,7 +368,7 @@ func checkPageLinks(t *testing.T, size int, order string) {
 	}
 
 	seen := []string{}
-	page := pageOf(t, env, cookie, "/api/v1/items?limit=3&sort="+url.QueryEscape(order))
+	page := pageOf(t, env, cookie, "/api/items?limit=3&sort="+url.QueryEscape(order))
 	var previous []string
 
 	for range 100 {
@@ -403,10 +403,10 @@ func follow(t *testing.T, link string) string {
 
 	query := parsed.Query()
 	if cursor := query.Get("cursor"); cursor != "" {
-		return "/api/v1/items?limit=3&cursor=" + cursor
+		return "/api/items?limit=3&cursor=" + cursor
 	}
 
-	return "/api/v1/items?limit=3&sort=" + url.QueryEscape(query.Get("sort"))
+	return "/api/items?limit=3&sort=" + url.QueryEscape(query.Get("sort"))
 }
 
 // checkLastEndsTheCollection follows `last`, which must land on a page whose own

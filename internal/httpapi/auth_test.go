@@ -313,17 +313,41 @@ func TestSetupValidation(t *testing.T) {
 func TestSetupRejectsMalformedJSON(t *testing.T) {
 	t.Parallel()
 
-	env := newTestEnv(t)
-
-	req := httptest.NewRequest(http.MethodPost, "/api/setup", strings.NewReader("{not json"))
-	rec := httptest.NewRecorder()
-	env.handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422", rec.Code)
+	cases := []struct {
+		name        string
+		contentType string
+		want        int
+		problem     problemType
+	}{
+		// Declared JSON that does not parse: the body is readable, so the
+		// failure is the body's content.
+		{"declared json", plainJSON, http.StatusUnprocessableEntity, problemInvalidInput},
+		// No declared type at all: there is nothing the decoder can parse it
+		// as, which is a 415 rather than a claim about the content.
+		{"no declared type", "", http.StatusUnsupportedMediaType, problemUnsupportedMediaType},
 	}
-	if got := decodeProblem(t, rec).Type; got != problemInvalidInput.uri() {
-		t.Errorf("type = %q, want %q", got, problemInvalidInput.uri())
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := newTestEnv(t)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/setup", strings.NewReader("{not json"))
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+
+			rec := httptest.NewRecorder()
+			env.handler.ServeHTTP(rec, req)
+
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
+			}
+			if got := decodeProblem(t, rec).Type; got != tc.problem.uri() {
+				t.Errorf("type = %q, want %q", got, tc.problem.uri())
+			}
+		})
 	}
 }
 

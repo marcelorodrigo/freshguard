@@ -32,6 +32,9 @@ func TestAcceptMatrix(t *testing.T) {
 		{apiMediaType + ";version=2", http.StatusNotAcceptable},
 		{apiMediaType + ";version=2, text/html", http.StatusNotAcceptable},
 		{"text/html", http.StatusNotAcceptable},
+		// q=0 excludes a range: it cannot rescue the request.
+		{"text/html, " + plainJSON + ";q=0", http.StatusNotAcceptable},
+		{"text/html, " + versionedMediaType + ";q=0", http.StatusNotAcceptable},
 	}
 
 	for _, tc := range cases {
@@ -97,6 +100,27 @@ func TestWriteContentTypeMatrix(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBodylessWriteNeedsNoContentType pins the other half of the 415 rule: a
+// write with nothing to parse is not refused for the header it does not need.
+func TestBodylessWriteNeedsNoContentType(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	rec := env.send(t, request{
+		method:  http.MethodPost,
+		path:    "/api/batches/missing/consumptions",
+		cookie:  cookie,
+		headers: map[string]string{"Origin": "http://example.com"},
+	})
+
+	// 409 is the batch's own rule; the point is that it is not a 415.
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 }
 
