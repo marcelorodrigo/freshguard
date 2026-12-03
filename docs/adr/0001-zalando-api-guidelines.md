@@ -120,7 +120,7 @@ Four pull requests, each green on `make check` and each revertable.
 
 ## Consequences
 
-- `make size`, `make rss` and `make cold` are untouched: no runtime dependency, no new binary path. `make cold`'s target path moves from `/api/v1/health` to `/api/health` in the same commit as the Makefile.
+- `make size`, `make rss` and `make cold` are untouched: no runtime dependency, no new binary path. `make cold`'s target path moved from `/api/v1/health` to `/api/health` in the same commit as the Makefile.
 - The Android app must ship in lockstep with the server once: `ServerProbe.HEALTH_PATH` moves. Old APKs are not supported — no user is running one.
 - A route change is now a spec change in the same pull request, enforced by the drift test. That is the `#100` API-first requirement, and it is the part that keeps the rest from rotting.
 - No OpenAPI **UI** is added: the spec is a document, not a served screen, so the freeze list is untouched.

@@ -25,7 +25,7 @@ FROM items i
 LEFT JOIN batches b ON b.item_id = i.id`
 )
 
-// itemSortable is the sort surface of GET /api/v1/items. The quantity and
+// itemSortable is the sort surface of GET /api/items. The quantity and
 // earliest_expiration expressions are the select list's aliases, which SQLite
 // resolves in both ORDER BY and HAVING, so one definition serves both clauses.
 func itemSortable() pagination.Sortable {
@@ -376,45 +376,6 @@ func (s *Service) DeleteItem(ctx context.Context, itemID string) error {
 		return fmt.Errorf("commit delete item: %w", err)
 	}
 	return nil
-}
-
-// BulkDelete removes every listed item in one transaction. Missing ids are
-// ignored, so the response reports how many rows actually existed.
-func (s *Service) BulkDelete(ctx context.Context, itemIDs []string) (int, error) {
-	unique := uniqueNonEmpty(itemIDs)
-	if len(unique) == 0 {
-		return 0, nil
-	}
-
-	tx, err := s.db.Writer().BeginTx(ctx, nil)
-	if err != nil {
-		return 0, fmt.Errorf("begin bulk delete items: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	args := make([]any, len(unique))
-	for i, itemID := range unique {
-		args[i] = itemID
-	}
-
-	result, err := tx.ExecContext(ctx,
-		"DELETE FROM items WHERE id IN ("+placeholders(len(unique))+")", args...)
-	if err != nil {
-		return 0, fmt.Errorf("bulk delete items: %w", err)
-	}
-	deleted, err := result.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("count bulk deleted items: %w", err)
-	}
-
-	if err := sweepUnusedTags(ctx, tx); err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit bulk delete items: %w", err)
-	}
-
-	return int(deleted), nil
 }
 
 func (s *Service) tagsForItems(ctx context.Context, q queryer, itemIDs []string) (map[string][]string, error) {

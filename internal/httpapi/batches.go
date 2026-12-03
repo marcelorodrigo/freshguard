@@ -54,7 +54,7 @@ func (s *server) createBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, newBatchResponse(batch))
+	s.created(w, r, "/api/batches/"+batch.ID, newBatchResponse(batch))
 }
 
 func (s *server) updateBatch(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -91,7 +91,10 @@ func (s *server) deleteBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) consumeBatch(w http.ResponseWriter, r *http.Request, _ auth.User) {
+// createConsumption removes one unit from a batch. It answers the batch's state
+// afterwards: not a 201, because consumption history is on the freeze list, so
+// there is no created resource to read back and no Location to point at.
+func (s *server) createConsumption(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	result, err := s.inventory.ConsumeBatch(r.Context(), r.PathValue("id"))
 	if err != nil {
 		if writeInventoryError(w, r, err) {

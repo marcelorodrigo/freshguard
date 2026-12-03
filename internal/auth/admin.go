@@ -26,7 +26,7 @@ type UserPage struct {
 	pagination.Page
 }
 
-// AdminUserPatch is the payload of PATCH /api/v1/users/{id}. A nil field is
+// AdminUserPatch is the payload of PATCH /api/users/{id}. A nil field is
 // left alone.
 type AdminUserPatch struct {
 	Name     *string
@@ -35,7 +35,7 @@ type AdminUserPatch struct {
 	Password *string
 }
 
-// userSortable is the sort surface of GET /api/v1/users.
+// userSortable is the sort surface of GET /api/users.
 func userSortable() pagination.Sortable {
 	return pagination.Sortable{
 		Fields: []pagination.Field{

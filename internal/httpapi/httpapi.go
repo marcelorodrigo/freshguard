@@ -40,10 +40,9 @@ type Options struct {
 	Now func() time.Time
 }
 
-// New builds the root handler: the API, the JSON envelope, and the SPA.
+// New builds the root handler: the API, the middleware chain around it, and the SPA.
 func New(opts Options) http.Handler {
-	srv := newServer(opts)
-	return logRequests(opts.Logger, srv.rateLimitAPI(srv.routes()))
+	return newServer(opts).handler()
 }
 
 func newServer(opts Options) *server {
@@ -95,55 +94,6 @@ type server struct {
 	barcodeLimiter *rateLimiter
 }
 
-// routes registers every endpoint. Keeping it a method lets a test add a probe
-// route to exercise middleware that guards endpoints added later.
-func (s *server) routes() *http.ServeMux {
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /api/v1/health", s.health)
-
-	mux.HandleFunc("POST /api/v1/setup", s.setup)
-	mux.HandleFunc("POST /api/v1/session", s.login)
-	mux.HandleFunc("DELETE /api/v1/session", s.authenticated(s.logout))
-	mux.HandleFunc("GET /api/v1/me", s.authenticated(s.me))
-	mux.HandleFunc("PATCH /api/v1/me", s.authenticated(s.updateMe))
-	mux.HandleFunc("GET /api/v1/password-resets/{token}", s.resetToken)
-	mux.HandleFunc("POST /api/v1/password-resets/{token}", s.resetPassword)
-
-	mux.HandleFunc("GET /api/v1/items", s.authenticated(s.listItems))
-	mux.HandleFunc("POST /api/v1/items", s.authenticated(s.createItem))
-	mux.HandleFunc("POST /api/v1/items/bulk-delete", s.authenticated(s.bulkDeleteItems))
-	mux.HandleFunc("GET /api/v1/items/{id}", s.authenticated(s.getItem))
-	mux.HandleFunc("PATCH /api/v1/items/{id}", s.authenticated(s.updateItem))
-	mux.HandleFunc("DELETE /api/v1/items/{id}", s.authenticated(s.deleteItem))
-	mux.HandleFunc("POST /api/v1/items/{id}/batches", s.authenticated(s.createBatch))
-	mux.HandleFunc("PATCH /api/v1/batches/{id}", s.authenticated(s.updateBatch))
-	mux.HandleFunc("DELETE /api/v1/batches/{id}", s.authenticated(s.deleteBatch))
-	mux.HandleFunc("POST /api/v1/batches/{id}/consume", s.authenticated(s.consumeBatch))
-	mux.HandleFunc("GET /api/v1/search", s.authenticated(s.search))
-	mux.HandleFunc("GET /api/v1/dashboard/recently-expired", s.authenticated(s.recentlyExpired))
-	mux.HandleFunc("GET /api/v1/reminders", s.authenticated(s.reminders))
-	mux.HandleFunc("GET /api/v1/locations", s.authenticated(s.listLocations))
-	mux.HandleFunc("POST /api/v1/locations", s.authenticated(s.createLocation))
-	mux.HandleFunc("POST /api/v1/locations/bulk-delete", s.authenticated(s.bulkDeleteLocations))
-	mux.HandleFunc("PATCH /api/v1/locations/{id}", s.authenticated(s.updateLocation))
-	mux.HandleFunc("DELETE /api/v1/locations/{id}", s.authenticated(s.deleteLocation))
-	mux.HandleFunc("GET /api/v1/tags", s.authenticated(s.listTags))
-	mux.HandleFunc("GET /api/v1/barcode/{code}", s.authenticated(s.barcodeLookup))
-
-	mux.HandleFunc("GET /api/v1/users", s.administrator(s.listUsers))
-	mux.HandleFunc("POST /api/v1/users", s.administrator(s.createUser))
-	mux.HandleFunc("PATCH /api/v1/users/{id}", s.administrator(s.updateUser))
-	mux.HandleFunc("DELETE /api/v1/users/{id}", s.administrator(s.deleteUser))
-	mux.HandleFunc("POST /api/v1/users/{id}/password", s.administrator(s.setUserPassword))
-
-	mux.HandleFunc("/api", s.notFound)
-	mux.HandleFunc("/api/", s.notFound)
-	mux.Handle("/", web.Handler(s.web))
-
-	return mux
-}
-
 type healthResponse struct {
 	Status        string `json:"status"`
 	Version       string `json:"version"`
@@ -158,7 +108,7 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, healthResponse{
+	writeProbeJSON(w, http.StatusOK, healthResponse{
 		Status:        "ok",
 		Version:       s.version,
 		SetupRequired: required,
@@ -170,7 +120,29 @@ func (s *server) notFound(w http.ResponseWriter, _ *http.Request) {
 	writeProblem(w, problemNotFound)
 }
 
+// created writes a 201 for a resource that now has an address, with the
+// Location header the guidelines require (docs/adr/0001 §Headers). The path is
+// absolute, like every collection link, so a client never has to resolve it.
+func (s *server) created(w http.ResponseWriter, r *http.Request, path string, payload any) {
+	w.Header().Set("Location", s.publicURL(r)+path)
+	writeJSON(w, http.StatusCreated, payload)
+}
+
+// writeJSON renders a resource response under the versioned media type: the
+// version is a parameter, not a path segment and not a charset, because JSON is
+// UTF-8 by definition (RFC 8259 §8.1).
 func writeJSON(w http.ResponseWriter, status int, payload any) {
+	writeJSONAs(w, versionedMediaType, status, payload)
+}
+
+// writeProbeJSON renders the health payload as plain JSON. The container probe,
+// the distroless healthcheck and the Android shell all read this one, and none
+// of them negotiates.
+func writeProbeJSON(w http.ResponseWriter, status int, payload any) {
+	writeJSONAs(w, plainJSON, status, payload)
+}
+
+func writeJSONAs(w http.ResponseWriter, contentType string, status int, payload any) {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		// A payload that cannot be encoded is a bug here, not a client error.
@@ -178,7 +150,7 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
@@ -187,9 +159,9 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 // a probe cannot exhaust the budget or be refused during a deploy.
 func (s *server) rateLimitAPI(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/v1/health" {
-			if !s.apiLimiter.allow(clientIP(r), s.now()) {
-				writeProblem(w, problemRateLimited)
+		if strings.HasPrefix(r.URL.Path, apiPath) && r.URL.Path != healthPath {
+			if allowed, retryAfter := s.apiLimiter.allow(clientIP(r), s.now()); !allowed {
+				writeRateLimited(w, retryAfter)
 				return
 			}
 		}
@@ -203,6 +175,11 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 		start := time.Now()
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
+		// The flow id is written before the handler can answer, so even a
+		// refusal carries the id its log line names.
+		flow := flowID(r)
+		w.Header().Set(flowIDHeader, flow)
+
 		next.ServeHTTP(recorder, r)
 
 		route := r.Pattern
@@ -211,6 +188,7 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 		}
 
 		logger.LogAttrs(r.Context(), slog.LevelInfo, "request",
+			slog.String("flow_id", flow),
 			slog.String("method", r.Method),
 			slog.String("route", route),
 			slog.Int("status", recorder.status),

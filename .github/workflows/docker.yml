@@ -200,7 +200,7 @@ jobs:
           docker run -d --name "$CONTAINER" -p "${PORT}:8080" "$IMAGE"
 
           for i in $(seq 1 30); do
-            if curl -fsS -o /dev/null "http://localhost:${PORT}/api/v1/health"; then
+            if curl -fsS -o /dev/null "http://localhost:${PORT}/api/health"; then
               echo "Health check passed (attempt $i)"
               break
             fi
@@ -241,7 +241,7 @@ jobs:
           # A restart replaces the process; the SQLite file must still be there.
           docker restart "$CONTAINER" >/dev/null
           for i in $(seq 1 30); do
-            if curl -fsS "http://localhost:${PORT}/api/v1/health" | grep -q '"setup_required":false'; then
+            if curl -fsS "http://localhost:${PORT}/api/health" | grep -q '"setup_required":false'; then
               echo "State survived the restart (attempt $i)"
               break
             fi

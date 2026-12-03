@@ -83,7 +83,10 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.setSessionCookie(w, r, session.Secret, session.ExpiresAt)
-	writeJSON(w, http.StatusCreated, sessionResponse{User: newUserResponse(session.User)})
+	// The created thing is the session, and the only address that represents it
+	// is the caller's own profile: the user row is admin-readable, and a member
+	// signing in could not read its own.
+	s.created(w, r, mePath, sessionResponse{User: newUserResponse(session.User)})
 }
 
 type loginRequest struct {
@@ -97,8 +100,8 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.loginLimiter.allow(loginKey(r, req.Email), s.now()) {
-		writeProblem(w, problemRateLimited)
+	if allowed, retryAfter := s.loginLimiter.allow(loginKey(r, req.Email), s.now()); !allowed {
+		writeRateLimited(w, retryAfter)
 		return
 	}
 
@@ -275,9 +278,9 @@ func (s *server) sessionFrom(w http.ResponseWriter, r *http.Request) (auth.Sessi
 // account: its own profile and signing out.
 func allowedWhileMustReset(r *http.Request) bool {
 	switch {
-	case r.URL.Path == "/api/v1/me":
+	case r.URL.Path == mePath:
 		return r.Method == http.MethodGet || r.Method == http.MethodPatch
-	case r.URL.Path == "/api/v1/session":
+	case r.URL.Path == sessionPath:
 		return r.Method == http.MethodDelete
 	default:
 		return false

@@ -84,7 +84,7 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 
 ## Kotlin conventions (mobile/android)
 
-- The app is a **capability host**, not a second frontend: setup asks for a server address, proves it with `GET /api/v1/health`, then loads that server's own origin in a `WebView`. Never bundle web assets, never add a native screen for something the SPA already draws. `docs/android.md` is the contract.
+- The app is a **capability host**, not a second frontend: setup asks for a server address, proves it with `GET /api/health`, then loads that server's own origin in a `WebView`. Never bundle web assets, never add a native screen for something the SPA already draws. `docs/android.md` is the contract.
 - One module, AndroidX only. No new runtime dependency without the same approval a Go package needs: the platform's `org.json` and `HttpURLConnection` cover JSON and HTTP, and `androidx.webkit` is what the bridge needs.
 - The bridge is one origin and the main frame only. `window.freshguardShell` is frozen at document start, `capabilities` names what exists, and every call answers — an unknown method gets an error token rather than a promise that never settles. When the WebView is too old or the page is on another origin, the object is **absent** and the app is the plain web app.
 - Nothing parses JSON by hand twice: the bridge envelope, the update manifest and the reminder schedule each have one parser with its own tests. The wire fixtures are written by `web/src/shell.test.ts` and asserted by the Kotlin test, so neither side invents its own envelope.

@@ -151,7 +151,7 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, newItemDetailResponse(item))
+	s.created(w, r, "/api/items/"+item.ID, newItemDetailResponse(item))
 }
 
 type updateItemRequest struct {
@@ -194,25 +194,6 @@ func (s *server) deleteItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 	}
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type bulkDeleteItemsRequest struct {
-	IDs []string `json:"ids"`
-}
-
-func (s *server) bulkDeleteItems(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	var req bulkDeleteItemsRequest
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-
-	deleted, err := s.inventory.BulkDelete(r.Context(), req.IDs)
-	if err != nil {
-		s.internal(w, r, "bulk delete items", err)
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted})
 }
 
 func (s *server) listTags(w http.ResponseWriter, r *http.Request, _ auth.User) {

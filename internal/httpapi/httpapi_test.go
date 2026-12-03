@@ -86,12 +86,12 @@ func TestHealth(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	testHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	testHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+	if got := rec.Header().Get("Content-Type"); got != plainJSON {
 		t.Errorf("Content-Type = %q", got)
 	}
 
@@ -125,7 +125,7 @@ func TestHealth(t *testing.T) {
 func TestUnknownAPIPathReturnsAProblem(t *testing.T) {
 	t.Parallel()
 
-	for _, path := range []string{"/api/v1/nope", "/api", "/api/"} {
+	for _, path := range []string{"/api/nope", "/api", "/api/"} {
 		rec := httptest.NewRecorder()
 		testHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 
@@ -148,7 +148,7 @@ func TestDeletedMigrationEndpointIsGone(t *testing.T) {
 		http.MethodPatch, http.MethodDelete, http.MethodOptions,
 	} {
 		rec := httptest.NewRecorder()
-		testHandler(t).ServeHTTP(rec, httptest.NewRequest(method, "/api/v1/migration", nil))
+		testHandler(t).ServeHTTP(rec, httptest.NewRequest(method, "/api/migration", nil))
 
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 404", method, rec.Code)
@@ -179,7 +179,7 @@ func TestWrongMethodOnKnownAPIPathStaysJSON(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	testHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/health", nil))
+	testHandler(t).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/health", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
@@ -207,8 +207,9 @@ func TestRequestLogUsesTheRoutePattern(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	logRequests(logger, srv.routes()).ServeHTTP(rec,
-		httptest.NewRequest(http.MethodGet, "/api/v1/password-resets/secret-token-value", nil))
+	mux := srv.mux()
+	srv.handlerWith(mux).ServeHTTP(rec,
+		httptest.NewRequest(http.MethodGet, "/api/password-resets/secret-token-value", nil))
 
 	if strings.Contains(logs.String(), "secret-token-value") {
 		t.Fatalf("request log leaked the token: %s", logs.String())

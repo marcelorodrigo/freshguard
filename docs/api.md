@@ -10,11 +10,15 @@ order: 40
 
 # HTTP API
 
-JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shell rides its session; the API is public and stable enough for `curl`, but there are no bearer tokens and none are planned (D20) — scripts use a session cookie.
+JSON over HTTP under `/api`, versioned in the media type rather than the path (`docs/adr/0001`). The SPA is the only client, and the Android shell rides its session; the API is public and stable enough for `curl`, but there are no bearer tokens and none are planned (D20) — scripts use a session cookie.
 
 ## Conventions
 
-- Requests and responses are `application/json; charset=utf-8`. Requests with a body must send `Content-Type: application/json`.
+- Resource requests and responses are `application/x.freshguard+json;version=1`. An absent `Accept`, a bare `application/json`, the versioned type, and the type without its parameter (`application/x.freshguard+json` — v1 is the latest version) all ask for v1, as does a wildcard, which is a client that did not care. `application/x.freshguard+json;version=2` is `406` `/problems/unsupported-version`. A write with a body accepts `Content-Type: application/json` or the versioned type and answers anything else as `415` `/problems/unsupported-media-type`. No media type carries `charset`: JSON is UTF-8 by definition (RFC 8259 §8.1). Responses carry `Vary: Accept, Content-Type`.
+- `GET /api/health` is the exception: it answers plain `application/json`, and it is exempt from negotiation and from the rate limit, because a probe negotiates nothing and must never be refused during a deploy.
+- A request that creates a resource answers `201` with a `Location`: the absolute address of what exists now. A write that creates nothing keeps its own status — `200` for signing in and for `consumptions`, `204` for a password reset — and carries no `Location`. Not every `Location` answers `GET`: a batch and a user are read through their item detail and their collection, so their address supports `PATCH`/`DELETE` only.
+- Every response carries `X-Flow-ID`: the caller's own when it is a UUID, a fresh UUIDv7 otherwise, echoed and logged as `flow_id`.
+- A bucket that refuses a request answers `429` with `Retry-After` in seconds, not with a rate-limit header family (`#153`).
 - Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
 - Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
@@ -30,11 +34,11 @@ JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shel
 ```json
 {
   "items": [],
-  "self": "https://pantry.example.org/api/v1/items?limit=10&sort=name",
-  "first": "https://pantry.example.org/api/v1/items?limit=10&sort=name",
-  "prev": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
-  "next": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
-  "last": "https://pantry.example.org/api/v1/items?cursor=…&limit=10&sort=name",
+  "self": "https://pantry.example.org/api/items?limit=10&sort=name",
+  "first": "https://pantry.example.org/api/items?limit=10&sort=name",
+  "prev": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
+  "next": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
+  "last": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
   "query": { "q": "milk", "sort": "name" }
 }
 ```
@@ -56,49 +60,47 @@ JSON over HTTP under `/api/v1`. The SPA is the only client, and the Android shel
 
 Cookie-authenticated **non-GET** requests must carry an `Origin` header (or `Sec-Fetch-Site: same-origin`) whose host equals the request host. A request without it is `403` `/problems/bad-origin`.
 
-`must_reset = 1` blocks everything except `GET /api/v1/me`, `PATCH /api/v1/me` and `DELETE /api/v1/session` with `403` `/problems/password-change-required`. Signing out stays reachable: a flagged account must not be trapped in the session it cannot use.
+`must_reset = 1` blocks everything except `GET /api/me`, `PATCH /api/me` and `DELETE /api/session` with `403` `/problems/password-change-required`. Signing out stays reachable: a flagged account must not be trapped in the session it cannot use.
 
-Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket. Exceeding one is `429` `/problems/rate-limited`.
+Rate limits: login is 10 per 15 min per IP+email; every other API route except health is 600 per minute per IP. The barcode route adds its own 60-per-minute per-user bucket. Exceeding one is `429` `/problems/rate-limited` with the seconds to wait in `Retry-After`.
 
 ## Routes
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/v1/health` | none | Liveness, version, `setup_required`. |
-| POST | `/api/v1/setup` | none, only while zero users | Create the first admin. |
-| POST | `/api/v1/session` | none | Log in. |
-| DELETE | `/api/v1/session` | session | Log out. |
-| GET | `/api/v1/me` | session | Current user. |
-| PATCH | `/api/v1/me` | session | Profile, email, password. |
-| GET | `/api/v1/password-resets/{token}` | none | Validate a reset link. |
-| POST | `/api/v1/password-resets/{token}` | none | Set the new password. |
-| GET | `/api/v1/items` | session | Paginated list, computed quantity. |
-| POST | `/api/v1/items` | session | Create. |
-| GET | `/api/v1/items/{id}` | session | Item with its batches. |
-| PATCH | `/api/v1/items/{id}` | session | Update. |
-| DELETE | `/api/v1/items/{id}` | session | Delete (batches cascade). |
-| POST | `/api/v1/items/bulk-delete` | session | Delete many. |
-| POST | `/api/v1/items/{id}/batches` | session | Add a batch. |
-| PATCH | `/api/v1/batches/{id}` | session | Update a batch. |
-| DELETE | `/api/v1/batches/{id}` | session | Delete a batch. |
-| POST | `/api/v1/batches/{id}/consume` | session | Consume one unit. |
-| GET | `/api/v1/locations` | session | Paginated list, parent name, batch count. |
-| POST | `/api/v1/locations` | session | Create. |
-| PATCH | `/api/v1/locations/{id}` | session | Update. |
-| DELETE | `/api/v1/locations/{id}` | session | Delete, `409` when it holds batches. |
-| POST | `/api/v1/locations/bulk-delete` | session | Atomic bulk delete. |
-| GET | `/api/v1/tags` | session | Tag suggestions. |
-| GET | `/api/v1/search` | session | Quick Consume tiered search. |
-| GET | `/api/v1/dashboard/recently-expired` | session | Five most expired batches. |
-| GET | `/api/v1/reminders` | session | Up to 50 batches inside their location's notify window. |
-| GET | `/api/v1/users` | admin | Paginated list. |
-| POST | `/api/v1/users` | admin | Create a member. |
-| PATCH | `/api/v1/users/{id}` | admin | Update. |
-| DELETE | `/api/v1/users/{id}` | admin | Delete (not self, not the last admin). |
-| POST | `/api/v1/users/{id}/password` | admin | Set a temporary password (`must_reset = 1`). |
-| GET | `/api/v1/barcode/{code}` | session | Open Food Facts lookup for form prefill. |
+| GET | `/api/health` | none | Liveness, version, `setup_required`. |
+| POST | `/api/setup` | none, only while zero users | Create the first admin. |
+| POST | `/api/session` | none | Log in. |
+| DELETE | `/api/session` | session | Log out. |
+| GET | `/api/me` | session | Current user. |
+| PATCH | `/api/me` | session | Profile, email, password. |
+| GET | `/api/password-resets/{token}` | none | Validate a reset link. |
+| POST | `/api/password-resets/{token}` | none | Set the new password. |
+| GET | `/api/items` | session | Paginated list, computed quantity. |
+| POST | `/api/items` | session | Create. |
+| GET | `/api/items/{id}` | session | Item with its batches. |
+| PATCH | `/api/items/{id}` | session | Update. |
+| DELETE | `/api/items/{id}` | session | Delete (batches cascade). |
+| POST | `/api/items/{id}/batches` | session | Add a batch. |
+| PATCH | `/api/batches/{id}` | session | Update a batch. |
+| DELETE | `/api/batches/{id}` | session | Delete a batch. |
+| POST | `/api/batches/{id}/consumptions` | session | Consume one unit. |
+| GET | `/api/locations` | session | Paginated list, parent name, batch count. |
+| POST | `/api/locations` | session | Create. |
+| PATCH | `/api/locations/{id}` | session | Update. |
+| DELETE | `/api/locations/{id}` | session | Delete, `409` when it holds batches. |
+| GET | `/api/tags` | session | Tag suggestions. |
+| GET | `/api/search` | session | Quick Consume tiered search. |
+| GET | `/api/dashboard/recently-expired` | session | Five most expired batches. |
+| GET | `/api/reminders` | session | Up to 50 batches inside their location's notify window. |
+| GET | `/api/users` | admin | Paginated list. |
+| POST | `/api/users` | admin | Create a member. |
+| PATCH | `/api/users/{id}` | admin | Update. |
+| DELETE | `/api/users/{id}` | admin | Delete (not self, not the last admin). |
+| POST | `/api/users/{id}/password` | admin | Set a temporary password (`must_reset = 1`). |
+| GET | `/api/barcode/{code}` | session | Open Food Facts lookup for form prefill. |
 
-Anything else under `/api/*` is `404` `/problems/not-found`; anything else is the SPA.
+Anything else under `/api/*` is `404` `/problems/not-found`, including every retired `/api/v1/…` path; anything else is the SPA. There is no bulk delete: a selection is one `DELETE` per row, and a row that refuses is reported on its own.
 
 ## Resources
 
@@ -136,15 +138,15 @@ Anything else under `/api/*` is `404` `/problems/not-found`; anything else is th
 
 ## Endpoints
 
-### `GET /api/v1/health`
+### `GET /api/health`
 
 ```json
 {"status":"ok","version":"v0.0.1","setup_required":true,"time":"2026-01-24T08:27:26Z"}
 ```
 
-Never authenticated and never rate-limited. Reads only the user count. `setup_required` is true while there are no accounts.
+Never authenticated, never rate-limited, and never negotiated: the body is plain `application/json` whatever `Accept` says. Reads only the user count. `setup_required` is true while there are no accounts.
 
-### `POST /api/v1/setup`
+### `POST /api/setup`
 
 Only while `users` is empty; otherwise `409` `/problems/conflict`.
 
@@ -152,9 +154,9 @@ Only while `users` is empty; otherwise `409` `/problems/conflict`.
 {"name":"Marcelo","email":"m@example.com","password":"correct horse battery staple"}
 ```
 
-`201` `{"user": {…}}` plus a `fg_session` cookie (the admin is logged in). Validation tokens: `name: required|max`, `email: required|email|max|unique`, `password: min|max`; the password is 8–255 characters.
+`201` `{"user": {…}}` plus a `fg_session` cookie (the admin is logged in) and `Location: /api/me`. Validation tokens: `name: required|max`, `email: required|email|max|unique`, `password: min|max`; the password is 8–255 characters.
 
-### `POST /api/v1/session`
+### `POST /api/session`
 
 ```json
 {"email":"m@example.com","password":"…"}
@@ -162,11 +164,11 @@ Only while `users` is empty; otherwise `409` `/problems/conflict`.
 
 `200` `{"user": {…}}` + `Set-Cookie`. `401` `/problems/unauthorized` for a wrong email or password (same body for both, no user enumeration). `403` `/problems/password-change-required` is not returned here — the user is logged in and the SPA shows the change-password screen.
 
-### `DELETE /api/v1/session`
+### `DELETE /api/session`
 
 `204`, clears the cookie and deletes the session row.
 
-### `GET /api/v1/me` · `PATCH /api/v1/me`
+### `GET /api/me` · `PATCH /api/me`
 
 `PATCH` accepts any subset of `name`, `email`, `password` (+ `current_password` when `password` is present). Setting a password clears `must_reset`.
 
@@ -176,18 +178,18 @@ Only while `users` is empty; otherwise `409` `/problems/conflict`.
 
 A missing `current_password` is `422` `/problems/invalid-input` with `violations: [{"field":"current_password","rule":"required"}]`; a wrong one is the same type with `mismatch`. Email collisions are `422` `/problems/invalid-input` with `[{"field":"email","rule":"unique"}]`.
 
-### `GET|POST /api/v1/password-resets/{token}`
+### `GET|POST /api/password-resets/{token}`
 
 `GET` → `200 {"email":"m@example.com"}` or `404` `/problems/not-found` (unknown, used or expired). `POST {"password":"…"}` → `204`, marks the token used, clears `must_reset`, and deletes every other reset token and session of that user.
 
 ### Items
 
-`GET /api/v1/items?q=milk&sort=-quantity&limit=10`
+`GET /api/items?q=milk&sort=-quantity&limit=10`
 
 - `q` matches `name`, `description`, `barcode` and tag names (substring, case-insensitive).
 - `sort` ∈ `name`, `quantity`, `earliest_expiration`, `created_at`, `updated_at` (default `name`). `quantity` and `earliest_expiration` order the computed values; an item with no batch has no earliest expiration and sorts after the ones that have, in both directions.
 
-`POST /api/v1/items`
+`POST /api/items`
 
 ```json
 {"name":"Whole milk","barcode":"7891000100103","description":"1 L","tags":["dairy"]}
@@ -195,23 +197,15 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 `201` with the detail object (empty `batches`). `name` required, ≤ 255; `barcode` ≤ 255; `description` ≤ 1000; tags are trimmed, emptied ones dropped, duplicates merged case-insensitively.
 
-`PATCH /api/v1/items/{id}` accepts the same fields, `tags` replaces the whole set.
+`PATCH /api/items/{id}` accepts the same fields, `tags` replaces the whole set.
 
-`DELETE /api/v1/items/{id}` cascades to batches and `item_tags`.
-
-`POST /api/v1/items/bulk-delete`
-
-```json
-{"ids":["0190…","0191…"]}
-```
-
-`200 {"deleted": 2}`; missing ids are ignored. Always atomic.
+`DELETE /api/items/{id}` cascades to batches and `item_tags`. Deleting a selection is one `DELETE` per row: there is no bulk endpoint, so one row's failure does not undo the others.
 
 ### Batches
 
-One item's batches are a plain list inside `GET /api/v1/items/{id}`, not a collection: no `limit` and no cursor.
+An item's batches travel inside its detail object (`GET /api/items/{id}`), ordered `expires_at asc`. They are one item's stock, not a collection: no `limit`, no cursor and no query.
 
-`POST /api/v1/items/{id}/batches`
+`POST /api/items/{id}/batches`
 
 ```json
 {"location_id":"0190…","expires_at":"2026-02-01","quantity":2}
@@ -226,25 +220,25 @@ One item's batches are a plain list inside `GET /api/v1/items/{id}`, not a colle
 
 Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`. An unknown item is `404` `/problems/not-found`. The item's computed total is bounded to the signed 64-bit range, so `quantity: max` rejects a write that would overflow `SUM`. The item's `quantity` and `earliest_expiration` are computed, so they change on the next read with no stored aggregate to drift.
 
-`PATCH /api/v1/batches/{id}` accepts `location_id`, `expires_at`, `quantity` (≥ 1) and returns the batch. A batch never exists with quantity zero: `quantity: 0` is `422` `/problems/invalid-input` with `violations: [{"field":"quantity","rule":"min"}]`, and the schema refuses a zero row.
+`PATCH /api/batches/{id}` accepts `location_id`, `expires_at`, `quantity` (≥ 1) and returns the batch. A batch never exists with quantity zero: `quantity: 0` is `422` `/problems/invalid-input` with `violations: [{"field":"quantity","rule":"min"}]`, and the schema refuses a zero row.
 
-`DELETE /api/v1/batches/{id}` → `204`; an unknown id is `404` `/problems/not-found`.
+`DELETE /api/batches/{id}` → `204`; an unknown id is `404` `/problems/not-found`.
 
-`GET /api/v1/locations` returns the collection the batch form's location select reads, a page at a time: `id`, `name`, `description`, `expiration_notify_days`, `parent` (`null` for a root location), `batch_count`, `created_at`, `updated_at`. `q` matches name, description and parent name; `sort` ∈ `name`, `created_at`, `updated_at`.
+`GET /api/locations` returns the collection the batch form's location select reads, a page at a time: `id`, `name`, `description`, `expiration_notify_days`, `parent` (`null` for a root location), `batch_count`, `created_at`, `updated_at`. `q` matches name, description and parent name; `sort` ∈ `name`, `created_at`, `updated_at`.
 
-`POST /api/v1/batches/{id}/consume`
+`POST /api/batches/{id}/consumptions`
 
 ```json
 {"item":{"id":"0190…","name":"Whole milk"},"batch":{"id":"0190…","quantity":1},"deleted":false}
 ```
 
-`batch` is `null` and `deleted` is `true` when the last unit was consumed. `409` `/problems/batch-unavailable` when the batch is gone or its quantity reached zero between the read and the write (the old "Item no longer available" toast).
+`batch` is `null` and `deleted` is `true` when the last unit was consumed. `409` `/problems/batch-unavailable` when the batch is gone or its quantity reached zero between the read and the write (the old "Item no longer available" toast). Not `201`: consumption history is on the freeze list, so there is no created resource to read back and no `Location` to point at.
 
 ### Locations
 
-`GET /api/v1/locations?q=fridge&sort=name` — `sort` ∈ `name`, `created_at`, `updated_at`; `q` matches name, description and parent name.
+`GET /api/locations?q=fridge&sort=name` — `sort` ∈ `name`, `created_at`, `updated_at`; `q` matches name, description and parent name.
 
-`POST /api/v1/locations`
+`POST /api/locations`
 
 ```json
 {"name":"Fridge","description":"Top shelf","expiration_notify_days":3,"parent_id":"0190…"}
@@ -252,25 +246,19 @@ Rule tokens: `location_id: required|exists`, `expires_at: required|date`, `quant
 
 `name` required ≤ 255; `description` ≤ 255; `expiration_notify_days` integer ≥ 0, default 0; `parent_id` nullable, must exist, must not create a cycle (`violations: [{"field":"parent_id","rule":"cycle"}]`).
 
-`PATCH /api/v1/locations/{id}` accepts the same fields. An omitted field is left alone; `"parent_id": null` makes the location a root location.
+`PATCH /api/locations/{id}` accepts the same fields. An omitted field is left alone; `"parent_id": null` makes the location a root location.
 
-`DELETE /api/v1/locations/{id}` → `204`; `409` `/problems/location-has-batches` when any batch points at it, with `instance` naming the location. Children become root locations.
+`DELETE /api/locations/{id}` → `204`; `409` `/problems/location-has-batches` when any batch points at it, with `instance` naming the location. Children become root locations.
 
-`POST /api/v1/locations/bulk-delete`
-
-```json
-{"ids":["0190…","0191…"]}
-```
-
-Atomic, matching the old bulk action: if **any** selected location holds batches, none is deleted and the whole request is `409` `/problems/location-has-batches` with `instance` set to the request path and `detail` naming the offending locations (`still holds batches: 0190…, 0191…`). Otherwise `200 {"deleted": 3}`; missing and duplicate ids are ignored, so `deleted` counts rows that existed.
+There is no bulk delete. A selection is one `DELETE` per row, so a location that still holds batches is refused on its own (`409` `/problems/location-has-batches` with `instance` naming it) while the others are deleted — the SPA reports which rows stayed.
 
 ### Tags
 
-`GET /api/v1/tags` → `{"data":[{"id":"0190…","name":"dairy","item_count":12}]}` — 50 most used, then by name.
+`GET /api/tags` → `{"data":[{"id":"0190…","name":"dairy","item_count":12}]}` — 50 most used, then by name.
 
 ### Search (Quick Consume)
 
-`GET /api/v1/search?q=mil`
+`GET /api/search?q=mil`
 
 - Terms shorter than 2 characters after trimming → `200 {"data":[]}` (the SPA does not even call it).
 - Fixed limit 10; tiered ordering per `schema.md`.
@@ -285,7 +273,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 
 ### Dashboard
 
-`GET /api/v1/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at asc`, then `id`. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
+`GET /api/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at asc`, then `id`. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
 
 ```json
 {"data":[{"id":"0190…","item_id":"0190…","item":{"id":"0190…","name":"Whole milk"},
@@ -295,7 +283,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 
 ### Reminders
 
-`GET /api/v1/reminders` → `{"data":[…]}` with up to 50 batches that are about to expire: `quantity > 0` and an `expires_at` between today and today plus **their own location's** `expiration_notify_days`, ordered `expires_at asc`, then `id`. No query parameters, no pagination metadata, no side effects — the client asks on every load and decides when to notify.
+`GET /api/reminders` → `{"data":[…]}` with up to 50 batches that are about to expire: `quantity > 0` and an `expires_at` between today and today plus **their own location's** `expiration_notify_days`, ordered `expires_at asc`, then `id`. No query parameters, no pagination metadata, no side effects — the client asks on every load and decides when to notify.
 
 ```json
 {"data":[{"id":"0190…","item":{"id":"0190…","name":"Whole milk"},
@@ -306,9 +294,9 @@ The window is per location, so the same date can appear for a location that noti
 
 ### Users (admin)
 
-`GET /api/v1/users?q=&sort=-is_admin,name` — `sort` ∈ `name`, `email`, `is_admin`, `created_at`; default `name`. Rows sharing a key are separated by their id, so a tie has one fixed order.
+`GET /api/users?q=&sort=-is_admin,name` — `sort` ∈ `name`, `email`, `is_admin`, `created_at`; default `name`. Rows sharing a key are separated by their id, so a tie has one fixed order.
 
-`POST /api/v1/users`
+`POST /api/users`
 
 ```json
 {"name":"Ana","email":"ana@example.com","password":"…","is_admin":false}
@@ -316,11 +304,11 @@ The window is per location, so the same date can appear for a location that noti
 
 `201`. The password is validated like setup. `is_admin` may only be set by an admin (which is the only caller).
 
-`PATCH /api/v1/users/{id}` accepts `name`, `email`, `is_admin`, `password`. Rules ported from `UserPolicy`: an admin cannot demote themselves (`409` `/problems/cannot-demote-self`, the old toggle was disabled on self), email stays unique, changing `is_admin` requires admin. A password set on another account is temporary: `must_reset = 1` and their sessions are revoked. A password set on your own account is an ordinary change and keeps you signed in.
+`PATCH /api/users/{id}` accepts `name`, `email`, `is_admin`, `password`. Rules ported from `UserPolicy`: an admin cannot demote themselves (`409` `/problems/cannot-demote-self`, the old toggle was disabled on self), email stays unique, changing `is_admin` requires admin. A password set on another account is temporary: `must_reset = 1` and their sessions are revoked. A password set on your own account is an ordinary change and keeps you signed in.
 
-`DELETE /api/v1/users/{id}` → `204`; `409` `/problems/cannot-delete-self`; `409` `/problems/last-admin` when the target is the only admin. The last-admin check comes first, so a sole administrator deleting themselves sees `last-admin`.
+`DELETE /api/users/{id}` → `204`; `409` `/problems/cannot-delete-self`; `409` `/problems/last-admin` when the target is the only admin. The last-admin check comes first, so a sole administrator deleting themselves sees `last-admin`.
 
-`POST /api/v1/users/{id}/password`
+`POST /api/users/{id}/password`
 
 ```json
 {"password":"…"}
@@ -330,12 +318,12 @@ The window is per location, so the same date can appear for a location that noti
 
 ### Barcode
 
-`GET /api/v1/barcode/7891000100103`
+`GET /api/barcode/7891000100103`
 
 | Case | Response |
 | --- | --- |
 | Found | `200 {"status":"success","name":"Whole milk","description":"…","tags":["dairy"]}` |
-| Valid, unknown | `200 {"status":"not_found"}` |
+| Valid, unknown | `404` `/problems/not-found`, `detail` says no product is named by this barcode |
 | Not 8–14 digits | `422` `/problems/invalid-barcode`, `detail` says 8 to 14 digits |
 | OFF unreachable or 5xx | `502` `/problems/upstream-unavailable` |
 
@@ -351,16 +339,18 @@ Every failure is `application/problem+json`, carrying `type`, `title` and `statu
 | 403 | `/problems/forbidden` | Admin-only route, non-admin caller. | |
 | 403 | `/problems/bad-origin` | Cookie-authenticated non-GET without a matching `Origin`. | |
 | 403 | `/problems/password-change-required` | `must_reset`. | |
-| 404 | `/problems/not-found` | Unknown id or route, including a known API path with the wrong method (the API catch-all answers a problem). | |
+| 404 | `/problems/not-found` | Unknown id or route, a retired `/api/v1/…` path, an unknown barcode, or a known API path with the wrong method (the API catch-all answers a problem). | |
+| 406 | `/problems/unsupported-version` | The request named a version this server does not serve. | |
 | 409 | `/problems/conflict` | Setup already complete. | |
 | 409 | `/problems/location-has-batches` | Delete blocked. | `instance`, `detail` naming the offenders. |
 | 409 | `/problems/batch-unavailable` | Consume lost the race. | `instance` |
 | 409 | `/problems/last-admin` | Deleting the only admin. | `instance` |
 | 409 | `/problems/cannot-delete-self` | Self-delete attempt. | `instance` |
 | 409 | `/problems/cannot-demote-self` | An admin removing their own administrator rights. | `instance` |
+| 415 | `/problems/unsupported-media-type` | A write carried a body in a type it cannot parse. | `detail` naming the accepted types |
 | 422 | `/problems/invalid-input` | Validation. | `violations`; `detail` when the body was not JSON |
 | 422 | `/problems/invalid-barcode` | Barcode is not 8–14 digits. | `detail` |
-| 429 | `/problems/rate-limited` | A bucket is empty. | |
+| 429 | `/problems/rate-limited` | A bucket is empty. | `Retry-After` header |
 | 502 | `/problems/upstream-unavailable` | Open Food Facts failed after retries. | |
 | 500 | `/problems/internal` | Anything unexpected. | fixed `title`, nothing else |
 
@@ -373,4 +363,4 @@ Every failure is `application/problem+json`, carrying `type`, `title` and `statu
 
 ## Beyond v1
 
-Nothing is pending here. Expiry reminders were the one addition after the port and they shipped in v1 as `GET /api/v1/reminders` (D29); API tokens are a non-goal (D20), so there is no `api_tokens` CRUD and no `read` scope to describe. A new route, field or credential arrives with a decision row in `docs/REWRITE.md` first and a section here second — never the other way round.
+Nothing is pending here. Expiry reminders were the one addition after the port and they shipped in v1 as `GET /api/reminders` (D29); API tokens are a non-goal (D20), so there is no `api_tokens` CRUD and no `read` scope to describe. A new route, field or credential arrives with a decision row in `docs/REWRITE.md` first and a section here second — never the other way round.

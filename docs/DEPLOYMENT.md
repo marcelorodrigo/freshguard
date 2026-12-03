@@ -24,7 +24,7 @@ docker compose up -d
 FRESHGUARD_IMAGE=marcelorodrigo/freshguard:latest docker compose up -d
 ```
 
-The health probe is the binary itself, `freshguard healthcheck`, which exits 0 when `GET /api/v1/health` answers. Nothing needs curl inside the image.
+The health probe is the binary itself, `freshguard healthcheck`, which exits 0 when `GET /api/health` answers. Nothing needs curl inside the image.
 
 ### Behind a reverse proxy
 
@@ -149,7 +149,7 @@ Downgrading an image that has already migrated the database is not supported: th
 
 ```sh
 docker compose exec freshguard /freshguard version    # v0.0.1 on a release image, the short SHA on a branch build
-curl -fsS localhost:8080/api/v1/health               # {"status":"ok",…}
+curl -fsS localhost:8080/api/health               # {"status":"ok",…}
 ```
 
 The same three numbers the project budgets — image ≤ 30 MB, RSS ≤ 50 MB, first response ≤ 200 ms — are enforced by `make image-size`, `make rss` and `make cold`, and by CI on every pull request.

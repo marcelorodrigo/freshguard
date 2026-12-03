@@ -13,7 +13,7 @@ func createItemHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, body map[st
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/items",
+		path:    "/api/items",
 		body:    body,
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -28,7 +28,7 @@ func TestItemsRequireSession(t *testing.T) {
 	t.Parallel()
 
 	env := newTestEnv(t)
-	rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/items"})
+	rec := env.send(t, request{method: http.MethodGet, path: "/api/items"})
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("GET /items without a session = %d, want 401", rec.Code)
@@ -80,7 +80,7 @@ func TestListItemAndTags(t *testing.T) {
 
 	list := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?q=milk&sort=-quantity&limit=10",
+		path:   "/api/items?q=milk&sort=-quantity&limit=10",
 		cookie: cookie,
 	})
 	if list.Code != http.StatusOK {
@@ -99,7 +99,7 @@ func TestListItemAndTags(t *testing.T) {
 
 	tags := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/tags",
+		path:   "/api/tags",
 		cookie: cookie,
 	})
 	if tags.Code != http.StatusOK {
@@ -127,7 +127,7 @@ func TestUpdateAndDeleteItem(t *testing.T) {
 	renamed := "Whole milk 3%"
 	patch := env.send(t, request{
 		method: http.MethodPatch,
-		path:   "/api/v1/items/" + created.ID,
+		path:   "/api/items/" + created.ID,
 		body: map[string]any{
 			"name": renamed,
 			"tags": []string{"fridge"},
@@ -145,7 +145,7 @@ func TestUpdateAndDeleteItem(t *testing.T) {
 
 	detail := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items/" + created.ID,
+		path:   "/api/items/" + created.ID,
 		cookie: cookie,
 	})
 	if detail.Code != http.StatusOK {
@@ -154,7 +154,7 @@ func TestUpdateAndDeleteItem(t *testing.T) {
 
 	deleted := env.send(t, request{
 		method:  http.MethodDelete,
-		path:    "/api/v1/items/" + created.ID,
+		path:    "/api/items/" + created.ID,
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -164,7 +164,7 @@ func TestUpdateAndDeleteItem(t *testing.T) {
 
 	missing := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items/" + created.ID,
+		path:   "/api/items/" + created.ID,
 		cookie: cookie,
 	})
 	if missing.Code != http.StatusNotFound {
@@ -183,7 +183,7 @@ func TestItemValidationProblem(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/items",
+		path:    "/api/items",
 		body:    map[string]any{"name": "  "},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -217,7 +217,7 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 
 	first := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items",
+		path:   "/api/items",
 		cookie: cookie,
 	})
 	if first.Code != http.StatusOK {
@@ -231,7 +231,7 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 
 	second := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?cursor=" + cursorOf(t, opened.Next),
+		path:   "/api/items?cursor=" + cursorOf(t, opened.Next),
 		cookie: cookie,
 	})
 	if second.Code != http.StatusOK {
@@ -245,7 +245,7 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 
 	search := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?q=shelf%2003",
+		path:   "/api/items?q=shelf%2003",
 		cookie: cookie,
 	})
 	if search.Code != http.StatusOK {
@@ -254,44 +254,6 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 	found := decodeBody[itemsResponse](t, search)
 	if len(found.Items) != 1 || found.Items[0].Name != "Item 03" {
 		t.Errorf("search = %+v, want Item 03", found.Items)
-	}
-}
-
-func TestBulkDeleteItemsHTTP(t *testing.T) {
-	t.Parallel()
-
-	env := newTestEnv(t)
-	cookie, _ := env.setup(t)
-
-	first := createItemHTTP(t, env, cookie, map[string]any{"name": "Milk"})
-	second := createItemHTTP(t, env, cookie, map[string]any{"name": "Bread"})
-	createItemHTTP(t, env, cookie, map[string]any{"name": "Butter"})
-
-	rec := env.send(t, request{
-		method: http.MethodPost,
-		path:   "/api/v1/items/bulk-delete",
-		body: map[string]any{
-			"ids": []string{first.ID, second.ID, "missing"},
-		},
-		cookie:  cookie,
-		headers: itemOrigin,
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("bulk delete = %d, want 200: %s", rec.Code, rec.Body.String())
-	}
-	body := decodeBody[map[string]int](t, rec)
-	if body["deleted"] != 2 {
-		t.Errorf("deleted = %d, want 2", body["deleted"])
-	}
-
-	list := env.send(t, request{
-		method: http.MethodGet,
-		path:   "/api/v1/items",
-		cookie: cookie,
-	})
-	remaining := decodeBody[itemsResponse](t, list)
-	if len(remaining.Items) != 1 || remaining.Items[0].Name != "Butter" {
-		t.Errorf("remaining = %+v, want Butter", remaining.Items)
 	}
 }
 

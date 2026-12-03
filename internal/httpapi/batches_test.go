@@ -28,7 +28,7 @@ func createBatchHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, itemID str
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/items/" + itemID + "/batches",
+		path:    "/api/items/" + itemID + "/batches",
 		body:    body,
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -89,7 +89,7 @@ func TestBatchUpdateAndDeleteRecomputeQuantity(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPatch,
-		path:    "/api/v1/batches/" + first.ID,
+		path:    "/api/batches/" + first.ID,
 		body:    map[string]any{"quantity": 7},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -108,7 +108,7 @@ func TestBatchUpdateAndDeleteRecomputeQuantity(t *testing.T) {
 
 	rec = env.send(t, request{
 		method:  http.MethodDelete,
-		path:    "/api/v1/batches/" + first.ID,
+		path:    "/api/batches/" + first.ID,
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -124,7 +124,7 @@ func TestBatchUpdateAndDeleteRecomputeQuantity(t *testing.T) {
 
 	rec = env.send(t, request{
 		method:  http.MethodDelete,
-		path:    "/api/v1/batches/" + first.ID,
+		path:    "/api/batches/" + first.ID,
 		cookie:  cookie,
 		headers: itemOrigin,
 	})
@@ -141,7 +141,7 @@ func getItemHTTP(t *testing.T, env *testEnv, cookie *http.Cookie, itemID string)
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items/" + itemID,
+		path:   "/api/items/" + itemID,
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
@@ -202,7 +202,7 @@ func TestBatchValidationProblem(t *testing.T) {
 
 			rec := env.send(t, request{
 				method:  http.MethodPost,
-				path:    "/api/v1/items/" + item.ID + "/batches",
+				path:    "/api/items/" + item.ID + "/batches",
 				body:    tc.body,
 				cookie:  cookie,
 				headers: itemOrigin,
@@ -231,7 +231,7 @@ func TestBatchUnknownParentResources(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPost,
-		path:    "/api/v1/items/item-missing/batches",
+		path:    "/api/items/item-missing/batches",
 		body:    map[string]any{"location_id": "loc-fridge", "expires_at": "2026-02-01", "quantity": 1},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -242,7 +242,7 @@ func TestBatchUnknownParentResources(t *testing.T) {
 
 	rec = env.send(t, request{
 		method:  http.MethodPatch,
-		path:    "/api/v1/batches/batch-missing",
+		path:    "/api/batches/batch-missing",
 		body:    map[string]any{"quantity": 1},
 		cookie:  cookie,
 		headers: itemOrigin,
@@ -253,7 +253,7 @@ func TestBatchUnknownParentResources(t *testing.T) {
 
 	rec = env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/items/item-missing/batches",
+		path:   "/api/items/item-missing/batches",
 		body:   map[string]any{"location_id": "loc-fridge", "expires_at": "2026-02-01", "quantity": 1},
 	})
 	if rec.Code != http.StatusUnauthorized {
@@ -271,7 +271,7 @@ func TestListLocationsHTTP(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/locations",
+		path:   "/api/locations",
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {

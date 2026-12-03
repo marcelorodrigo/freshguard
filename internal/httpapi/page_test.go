@@ -57,7 +57,7 @@ func TestCollectionPageIsALinkObject(t *testing.T) {
 	cookie, _ := env.setup(t)
 	seedItems(t, env, cookie, 12)
 
-	rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/items", cookie: cookie})
+	rec := env.send(t, request{method: http.MethodGet, path: "/api/items", cookie: cookie})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /items = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -83,7 +83,7 @@ func TestCollectionPageIsALinkObject(t *testing.T) {
 	if len(body.Items) != 10 {
 		t.Fatalf("first page = %d rows, want the default 10", len(body.Items))
 	}
-	if got := "http://example.com/api/v1/items?limit=10&sort=name"; body.Self != got || body.First != got {
+	if got := "http://example.com/api/items?limit=10&sort=name"; body.Self != got || body.First != got {
 		t.Errorf("self, first = %q, %q; want %q", body.Self, body.First, got)
 	}
 	if body.Prev != "" {
@@ -104,9 +104,9 @@ func TestCollectionPageWalksForwardAndBack(t *testing.T) {
 	cookie, _ := env.setup(t)
 	seedItems(t, env, cookie, 12)
 
-	first := pageOf(t, env, cookie, "/api/v1/items")
+	first := pageOf(t, env, cookie, "/api/items")
 
-	second := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, first.Next))
+	second := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, first.Next))
 	if len(second.Items) != 2 {
 		t.Errorf("second page = %d rows, want 2", len(second.Items))
 	}
@@ -118,7 +118,7 @@ func TestCollectionPageWalksForwardAndBack(t *testing.T) {
 	}
 
 	// Page two read backwards is page one again.
-	back := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, second.Prev))
+	back := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, second.Prev))
 	if got := len(back.Items); got != 10 {
 		t.Errorf("previous page = %d rows, want the 10 of page one", got)
 	}
@@ -131,9 +131,9 @@ func TestCollectionLastLinkLandsOnTheFinalPage(t *testing.T) {
 	cookie, _ := env.setup(t)
 	seedItems(t, env, cookie, 12)
 
-	first := pageOf(t, env, cookie, "/api/v1/items")
+	first := pageOf(t, env, cookie, "/api/items")
 
-	end := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, first.Last))
+	end := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, first.Last))
 	if len(end.Items) != 10 || end.Next != "" {
 		t.Fatalf("last page = %d rows, next %q; want 10 rows and no next link",
 			len(end.Items), end.Next)
@@ -144,8 +144,8 @@ func TestCollectionLastLinkLandsOnTheFinalPage(t *testing.T) {
 
 	// The same end is reached after walking forward and back: a backwards read
 	// that returns the first page still knows the collection continues.
-	second := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, first.Next))
-	back := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, second.Prev))
+	second := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, first.Next))
+	back := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, second.Prev))
 	if len(back.Items) != 10 || back.Next == "" {
 		t.Fatalf("step back = %d rows, next %q; want the first page with a next link",
 			len(back.Items), back.Next)
@@ -154,7 +154,7 @@ func TestCollectionLastLinkLandsOnTheFinalPage(t *testing.T) {
 		t.Fatal("the first page reached backwards has no last link")
 	}
 
-	walked := pageOf(t, env, cookie, "/api/v1/items?cursor="+cursorOf(t, back.Last))
+	walked := pageOf(t, env, cookie, "/api/items?cursor="+cursorOf(t, back.Last))
 	if got := walked.Items[len(walked.Items)-1].Name; got != "Item 12" {
 		t.Errorf("last after walking back ends with %q, want Item 12", got)
 	}
@@ -170,7 +170,7 @@ func TestCollectionPageResumesItsOwnFilter(t *testing.T) {
 	cookie, _ := env.setup(t)
 	seedItems(t, env, cookie, 12)
 
-	first := pageOf(t, env, cookie, "/api/v1/items?q=Item&limit=2")
+	first := pageOf(t, env, cookie, "/api/items?q=Item&limit=2")
 	if len(first.Items) != 2 || first.Next == "" {
 		t.Fatalf("filtered page = %d rows, next %q; want 2 rows and a next link",
 			len(first.Items), first.Next)
@@ -180,7 +180,7 @@ func TestCollectionPageResumesItsOwnFilter(t *testing.T) {
 	}
 
 	// The page size is the request's own; the cursor names the rest.
-	second := pageOf(t, env, cookie, "/api/v1/items?limit=2&cursor="+cursorOf(t, first.Next))
+	second := pageOf(t, env, cookie, "/api/items?limit=2&cursor="+cursorOf(t, first.Next))
 	if len(second.Items) != 2 {
 		t.Errorf("resumed filtered page = %d rows, want 2", len(second.Items))
 	}
@@ -190,7 +190,7 @@ func TestCollectionPageResumesItsOwnFilter(t *testing.T) {
 
 	swapped := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?q=Other&cursor=" + cursorOf(t, first.Next),
+		path:   "/api/items?q=Other&cursor=" + cursorOf(t, first.Next),
 		cookie: cookie,
 	})
 	if swapped.Code != http.StatusUnprocessableEntity {
@@ -213,17 +213,17 @@ func TestCollectionLinksAreAbsolute(t *testing.T) {
 	}{
 		{
 			name: "the request's own host and scheme",
-			want: "http://example.com/api/v1/locations",
+			want: "http://example.com/api/locations",
 		},
 		{
 			name:    "the configured base URL wins",
 			baseURL: "https://pantry.example.org",
-			want:    "https://pantry.example.org/api/v1/locations",
+			want:    "https://pantry.example.org/api/locations",
 		},
 		{
 			name:    "a proxy header is not trusted",
 			headers: map[string]string{"X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https"},
-			want:    "http://example.com/api/v1/locations",
+			want:    "http://example.com/api/locations",
 		},
 	}
 
@@ -242,7 +242,7 @@ func TestCollectionLinksAreAbsolute(t *testing.T) {
 
 			rec := env.send(t, request{
 				method:  http.MethodGet,
-				path:    "/api/v1/locations",
+				path:    "/api/locations",
 				cookie:  cookie,
 				headers: headers,
 			})
@@ -272,12 +272,12 @@ func TestCollectionRejectsAnUnusableQuery(t *testing.T) {
 		path  string
 		field string
 	}{
-		{name: "dir is gone", path: "/api/v1/items?dir=desc", field: "sort"},
-		{name: "an empty dir names no direction", path: "/api/v1/items?dir=", field: "sort"},
-		{name: "unknown sort", path: "/api/v1/items?sort=colour", field: "sort"},
-		{name: "limit is not a size", path: "/api/v1/items?limit=ten", field: "limit"},
-		{name: "cursor is not a cursor", path: "/api/v1/items?cursor=bogus", field: "cursor"},
-		{name: "locations refuse a bad sort too", path: "/api/v1/locations?sort=colour", field: "sort"},
+		{name: "dir is gone", path: "/api/items?dir=desc", field: "sort"},
+		{name: "an empty dir names no direction", path: "/api/items?dir=", field: "sort"},
+		{name: "unknown sort", path: "/api/items?sort=colour", field: "sort"},
+		{name: "limit is not a size", path: "/api/items?limit=ten", field: "limit"},
+		{name: "cursor is not a cursor", path: "/api/items?cursor=bogus", field: "cursor"},
+		{name: "locations refuse a bad sort too", path: "/api/locations?sort=colour", field: "sort"},
 	}
 
 	for _, test := range tests {
@@ -310,7 +310,7 @@ func TestUsersCollectionHasNoPageCount(t *testing.T) {
 
 	env, cookie := listUsersEnv(t)
 
-	rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/users", cookie: cookie})
+	rec := env.send(t, request{method: http.MethodGet, path: "/api/users", cookie: cookie})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /users = %d, want 200: %s", rec.Code, rec.Body.String())
 	}

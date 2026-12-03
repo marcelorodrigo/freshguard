@@ -20,7 +20,7 @@ import org.json.JSONObject
  */
 sealed interface ProbeResult {
 
-    /** The address answers `GET /api/v1/health` with this app's envelope. */
+    /** The address answers `GET /api/health` with this app's envelope. */
     data class Ok(val version: String, val setupRequired: Boolean) : ProbeResult
 
     /** DNS, connect, or a timeout: the phone cannot reach that address. */
@@ -148,7 +148,7 @@ class ServerProbe(private val transport: ProbeTransport) {
         WebOrigin.same(left.toString(), right.toString())
 
     private companion object {
-        const val HEALTH_PATH = "/api/v1/health"
+        const val HEALTH_PATH = "/api/health"
 
         /** One deliberate hop is enough for a path-rewriting proxy. */
         const val MAX_HOPS = 1

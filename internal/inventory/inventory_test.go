@@ -662,37 +662,6 @@ func TestTagMergeOnWrite(t *testing.T) {
 	}
 }
 
-func TestBulkDeleteIsAtomicAndIgnoresMissingIDs(t *testing.T) {
-	t.Parallel()
-
-	env := newTestEnv(t)
-	first := createItem(t, env, ItemInput{Name: "Milk"})
-	second := createItem(t, env, ItemInput{Name: "Bread"})
-	createItem(t, env, ItemInput{Name: "Butter"})
-
-	deleted, err := env.service.BulkDelete(context.Background(),
-		[]string{first.ID, second.ID, "missing", first.ID})
-	if err != nil {
-		t.Fatalf("BulkDelete: %v", err)
-	}
-	if deleted != 2 {
-		t.Errorf("deleted = %d, want 2", deleted)
-	}
-
-	page, err := env.service.ListItems(context.Background(), pagination.Query{})
-	if err != nil {
-		t.Fatalf("ListItems: %v", err)
-	}
-	if got := strings.Join(itemNames(page.Items), ","); got != "Butter" {
-		t.Errorf("remaining = %q, want Butter", got)
-	}
-
-	deleted, err = env.service.BulkDelete(context.Background(), nil)
-	if err != nil || deleted != 0 {
-		t.Errorf("empty bulk delete = %d, %v; want 0, nil", deleted, err)
-	}
-}
-
 func TestDeleteItemCascadesBatchesAndTags(t *testing.T) {
 	t.Parallel()
 

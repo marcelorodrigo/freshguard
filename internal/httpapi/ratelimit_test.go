@@ -14,17 +14,17 @@ func TestRateLimiterWindow(t *testing.T) {
 	limiter := newRateLimiter(2, time.Minute)
 	now := time.Date(2026, 1, 24, 8, 27, 26, 0, time.UTC)
 
-	if !limiter.allow("client", now) {
+	if allowed, _ := limiter.allow("client", now); !allowed {
 		t.Fatal("the first request was refused")
 	}
-	if !limiter.allow("client", now) {
+	if allowed, _ := limiter.allow("client", now); !allowed {
 		t.Fatal("the second request was refused")
 	}
-	if limiter.allow("client", now) {
+	if allowed, _ := limiter.allow("client", now); allowed {
 		t.Fatal("the third request was allowed, want the bucket full")
 	}
 
-	if !limiter.allow("client", now.Add(time.Minute)) {
+	if allowed, _ := limiter.allow("client", now.Add(time.Minute)); !allowed {
 		t.Fatal("the bucket did not reset after its window")
 	}
 }
@@ -36,7 +36,7 @@ func TestRateLimiterBoundsEntries(t *testing.T) {
 	now := time.Date(2026, 1, 24, 8, 27, 26, 0, time.UTC)
 
 	for i := 0; i < limiterMaxEntries+10; i++ {
-		limiter.allow("key-"+strconv.Itoa(i), now)
+		_, _ = limiter.allow("key-"+strconv.Itoa(i), now)
 	}
 
 	if got := len(limiter.entries); got != limiterMaxEntries {
@@ -47,7 +47,7 @@ func TestRateLimiterBoundsEntries(t *testing.T) {
 func TestLoginKeyHashesTheEmail(t *testing.T) {
 	t.Parallel()
 
-	req := httptest.NewRequest("POST", "/api/v1/session", nil)
+	req := httptest.NewRequest("POST", "/api/session", nil)
 	req.RemoteAddr = "192.0.2.1:1234"
 
 	first := loginKey(req, "m@example.com")

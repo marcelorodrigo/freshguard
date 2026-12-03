@@ -60,7 +60,7 @@ func TestRecentlyExpiredHTTP(t *testing.T) {
 	location := seedExpiredBatches(t, env)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/dashboard/recently-expired", cookie: cookie,
+		method: http.MethodGet, path: "/api/dashboard/recently-expired", cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
@@ -90,7 +90,7 @@ func TestRecentlyExpiredHTTPRequiresSession(t *testing.T) {
 
 	env := newTestEnv(t)
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/dashboard/recently-expired",
+		method: http.MethodGet, path: "/api/dashboard/recently-expired",
 	})
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
@@ -104,7 +104,7 @@ func TestRecentlyExpiredHTTPEmptyIsAnArray(t *testing.T) {
 	cookie, _ := env.setup(t)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/dashboard/recently-expired", cookie: cookie,
+		method: http.MethodGet, path: "/api/dashboard/recently-expired", cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)

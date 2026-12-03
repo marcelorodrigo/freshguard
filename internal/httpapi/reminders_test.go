@@ -67,12 +67,12 @@ func TestRemindersHTTP(t *testing.T) {
 	seedReminders(t, env)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/reminders", cookie: cookie,
+		method: http.MethodGet, path: "/api/reminders", cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if got := rec.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+	if got := rec.Header().Get("Content-Type"); got != versionedMediaType {
 		t.Errorf("Content-Type = %q", got)
 	}
 
@@ -101,7 +101,7 @@ func TestRemindersHTTPRequiresSession(t *testing.T) {
 	t.Parallel()
 
 	env := newTestEnv(t)
-	rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/reminders"})
+	rec := env.send(t, request{method: http.MethodGet, path: "/api/reminders"})
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
 	}
@@ -114,7 +114,7 @@ func TestRemindersHTTPEmptyIsAnArray(t *testing.T) {
 	cookie, _ := env.setup(t)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/reminders", cookie: cookie,
+		method: http.MethodGet, path: "/api/reminders", cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -133,7 +133,7 @@ func TestRemindersHTTPNeedsNoOriginHeader(t *testing.T) {
 	cookie, _ := env.setup(t)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/reminders", cookie: cookie,
+		method: http.MethodGet, path: "/api/reminders", cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 without an Origin", rec.Code)

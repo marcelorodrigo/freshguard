@@ -37,7 +37,7 @@ func TestBarcodeLookupSuccess(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/3017620422003",
+		path:   "/api/barcode/3017620422003",
 		cookie: cookie,
 	})
 	if rec.Code != http.StatusOK {
@@ -69,7 +69,7 @@ func TestBarcodeLookupOmitsMissingFields(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/1111111111111",
+		path:   "/api/barcode/1111111111111",
 		cookie: cookie,
 	})
 
@@ -104,15 +104,15 @@ func TestBarcodeLookupNotFound(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/0000000000000",
+		path:   "/api/barcode/0000000000000",
 		cookie: cookie,
 	})
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404: %s", rec.Code, rec.Body.String())
 	}
-	if body := decodeBody[barcodeBody](t, rec); body.Status != "not_found" {
-		t.Errorf("status = %q, want not_found", body.Status)
+	if got := decodeProblem(t, rec).Type; got != problemNotFound.uri() {
+		t.Errorf("type = %q, want %q", got, problemNotFound.uri())
 	}
 }
 
@@ -132,7 +132,7 @@ func TestBarcodeLookupInvalidSkipsUpstream(t *testing.T) {
 	for _, code := range []string{"1234567", "123456789012345", "ABC12345"} {
 		rec := env.send(t, request{
 			method: http.MethodGet,
-			path:   "/api/v1/barcode/" + code,
+			path:   "/api/barcode/" + code,
 			cookie: cookie,
 		})
 
@@ -162,7 +162,7 @@ func TestBarcodeLookupUpstreamFailure(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/3017620422003",
+		path:   "/api/barcode/3017620422003",
 		cookie: cookie,
 	})
 
@@ -181,7 +181,7 @@ func TestBarcodeLookupRequiresSession(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/3017620422003",
+		path:   "/api/barcode/3017620422003",
 	})
 
 	if rec.Code != http.StatusUnauthorized {
@@ -198,7 +198,7 @@ func TestBarcodeLookupRateLimitIsPerUser(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
-		_, _ = io.WriteString(w, `{"status":0}`)
+		_, _ = io.WriteString(w, `{"status":1,"product":{"product_name":"Water"}}`)
 	}))
 	t.Cleanup(server.Close)
 
@@ -210,7 +210,7 @@ func TestBarcodeLookupRateLimitIsPerUser(t *testing.T) {
 	for i := 0; i < barcodeRequests; i++ {
 		rec := env.send(t, request{
 			method: http.MethodGet,
-			path:   "/api/v1/barcode/" + fmt.Sprintf("%013d", i),
+			path:   "/api/barcode/" + fmt.Sprintf("%013d", i),
 			cookie: adminCookie,
 		})
 		if rec.Code != http.StatusOK {
@@ -220,7 +220,7 @@ func TestBarcodeLookupRateLimitIsPerUser(t *testing.T) {
 
 	blocked := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/" + fmt.Sprintf("%013d", barcodeRequests),
+		path:   "/api/barcode/" + fmt.Sprintf("%013d", barcodeRequests),
 		cookie: adminCookie,
 	})
 	if blocked.Code != http.StatusTooManyRequests {
@@ -229,10 +229,13 @@ func TestBarcodeLookupRateLimitIsPerUser(t *testing.T) {
 	if got := decodeProblem(t, blocked).Type; got != problemRateLimited.uri() {
 		t.Errorf("type = %q, want %q", got, problemRateLimited.uri())
 	}
+	if got := blocked.Header().Get("Retry-After"); got != "60" {
+		t.Errorf("Retry-After = %q, want the 60-second window", got)
+	}
 
 	other := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/barcode/" + fmt.Sprintf("%013d", barcodeRequests+1),
+		path:   "/api/barcode/" + fmt.Sprintf("%013d", barcodeRequests+1),
 		cookie: memberCookie,
 	})
 	if other.Code != http.StatusOK {

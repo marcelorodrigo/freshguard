@@ -13,3 +13,17 @@ import "github.com/google/uuid"
 func New() string {
 	return uuid.Must(uuid.NewV7()).String()
 }
+
+// Valid reports whether s is a UUID in its canonical text form. The canonical
+// shape is what a header may carry: the parser's other spellings (a urn: prefix,
+// braces, no hyphens) are accepted by uuid.Parse but are not what this app
+// writes, and a value that is echoed and logged should have one shape.
+func Valid(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+
+	_, err := uuid.Parse(s)
+
+	return err == nil
+}

@@ -57,7 +57,7 @@ func newTestEnvWithOFF(t *testing.T, offBaseURL string) *testEnv {
 		Now:       clock.Now,
 	})
 
-	mux := srv.routes()
+	mux := srv.mux()
 	mux.HandleFunc("GET /probe", srv.authenticated(
 		func(w http.ResponseWriter, _ *http.Request, _ auth.User) {
 			writeJSON(w, http.StatusOK, map[string]string{"probe": "ok"})
@@ -65,7 +65,7 @@ func newTestEnvWithOFF(t *testing.T, offBaseURL string) *testEnv {
 	))
 
 	return &testEnv{
-		handler:   logRequests(srv.logger, mux),
+		handler:   srv.handlerWith(mux),
 		server:    srv,
 		auth:      svc,
 		inventory: stock,
@@ -173,7 +173,7 @@ func (e *testEnv) setup(t *testing.T) (*http.Cookie, userBody) {
 
 	rec := e.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/setup",
+		path:   "/api/setup",
 		body: map[string]string{
 			"name": adminName, "email": adminEmail, "password": adminPassword,
 		},
@@ -190,14 +190,14 @@ func TestSetupCreatesTheAdmin(t *testing.T) {
 
 	env := newTestEnv(t)
 
-	before := env.send(t, request{method: http.MethodGet, path: "/api/v1/health"})
+	before := env.send(t, request{method: http.MethodGet, path: "/api/health"})
 	if body := decodeBody[healthResponse](t, before); !body.SetupRequired {
 		t.Error("setup_required before setup = false, want true")
 	}
 
 	rec := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/setup",
+		path:   "/api/setup",
 		body: map[string]string{
 			"name": adminName, "email": adminEmail, "password": adminPassword,
 		},
@@ -234,7 +234,7 @@ func TestSetupCreatesTheAdmin(t *testing.T) {
 		t.Errorf("MaxAge = %d, want %d (30 days)", cookie.MaxAge, want)
 	}
 
-	me := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie})
+	me := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie})
 	if me.Code != http.StatusOK {
 		t.Fatalf("GET /me status = %d, want 200: %s", me.Code, me.Body.String())
 	}
@@ -245,7 +245,7 @@ func TestSetupCreatesTheAdmin(t *testing.T) {
 		t.Errorf("GET /me leaked a password field: %s", me.Body.String())
 	}
 
-	after := env.send(t, request{method: http.MethodGet, path: "/api/v1/health"})
+	after := env.send(t, request{method: http.MethodGet, path: "/api/health"})
 	if body := decodeBody[healthResponse](t, after); body.SetupRequired {
 		t.Error("setup_required after setup = true, want false")
 	}
@@ -259,7 +259,7 @@ func TestSetupOnlyRunsOnce(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/setup",
+		path:   "/api/setup",
 		body: map[string]string{
 			"name": "Someone", "email": "someone@example.com", "password": adminPassword,
 		},
@@ -294,7 +294,7 @@ func TestSetupValidation(t *testing.T) {
 			t.Parallel()
 
 			env := newTestEnv(t)
-			rec := env.send(t, request{method: http.MethodPost, path: "/api/v1/setup", body: tc.body})
+			rec := env.send(t, request{method: http.MethodPost, path: "/api/setup", body: tc.body})
 
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
@@ -315,7 +315,7 @@ func TestSetupRejectsMalformedJSON(t *testing.T) {
 
 	env := newTestEnv(t)
 
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/setup", strings.NewReader("{not json"))
+	req := httptest.NewRequest(http.MethodPost, "/api/setup", strings.NewReader("{not json"))
 	rec := httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, req)
 
@@ -335,12 +335,12 @@ func TestLoginReportsOneIdenticalError(t *testing.T) {
 
 	wrongPassword := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/session",
+		path:   "/api/session",
 		body:   map[string]string{"email": adminEmail, "password": "not the password"},
 	})
 	unknownEmail := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/session",
+		path:   "/api/session",
 		body:   map[string]string{"email": "nobody@example.com", "password": adminPassword},
 	})
 
@@ -363,7 +363,7 @@ func TestLoginOpensASession(t *testing.T) {
 
 	rec := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/session",
+		path:   "/api/session",
 		body:   map[string]string{"email": adminEmail, "password": adminPassword},
 	})
 	if rec.Code != http.StatusOK {
@@ -376,7 +376,7 @@ func TestLoginOpensASession(t *testing.T) {
 	}
 
 	me := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/me", cookie: sessionCookie(t, rec),
+		method: http.MethodGet, path: "/api/me", cookie: sessionCookie(t, rec),
 	})
 	if me.Code != http.StatusOK {
 		t.Errorf("GET /me status = %d, want 200", me.Code)
@@ -392,7 +392,7 @@ func TestLoginIsRateLimited(t *testing.T) {
 	attempt := func(email string) *httptest.ResponseRecorder {
 		return env.send(t, request{
 			method: http.MethodPost,
-			path:   "/api/v1/session",
+			path:   "/api/session",
 			body:   map[string]string{"email": email, "password": "wrong password"},
 		})
 	}
@@ -424,7 +424,7 @@ func TestLogoutRequiresOriginAndDeletesTheSession(t *testing.T) {
 	cookie, _ := env.setup(t)
 
 	noOrigin := env.send(t, request{
-		method: http.MethodDelete, path: "/api/v1/session", cookie: cookie,
+		method: http.MethodDelete, path: "/api/session", cookie: cookie,
 	})
 	if noOrigin.Code != http.StatusForbidden {
 		t.Fatalf("DELETE without Origin = %d, want 403", noOrigin.Code)
@@ -434,7 +434,7 @@ func TestLogoutRequiresOriginAndDeletesTheSession(t *testing.T) {
 	}
 
 	rec := env.send(t, request{
-		method: http.MethodDelete, path: "/api/v1/session", cookie: cookie,
+		method: http.MethodDelete, path: "/api/session", cookie: cookie,
 		headers: map[string]string{"Origin": "http://example.com"},
 	})
 	if rec.Code != http.StatusNoContent {
@@ -444,7 +444,7 @@ func TestLogoutRequiresOriginAndDeletesTheSession(t *testing.T) {
 		t.Errorf("cleared cookie MaxAge = %d, want negative", cleared.MaxAge)
 	}
 
-	me := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie})
+	me := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie})
 	if me.Code != http.StatusUnauthorized {
 		t.Errorf("GET /me after logout = %d, want 401 (the row is gone)", me.Code)
 	}
@@ -473,7 +473,7 @@ func TestOriginCheck(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rec := env.send(t, request{
 				method:  http.MethodPatch,
-				path:    "/api/v1/me",
+				path:    "/api/me",
 				body:    map[string]string{"name": "Ana"},
 				cookie:  cookie,
 				headers: tc.headers,
@@ -491,7 +491,7 @@ func TestSessionSurvivesReloadAndSlides(t *testing.T) {
 	env := newTestEnv(t)
 	cookie, _ := env.setup(t)
 
-	first := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie})
+	first := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie})
 	if first.Code != http.StatusOK {
 		t.Fatalf("first reload = %d, want 200", first.Code)
 	}
@@ -500,7 +500,7 @@ func TestSessionSurvivesReloadAndSlides(t *testing.T) {
 	}
 
 	env.clock.Advance(59 * time.Minute)
-	early := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie})
+	early := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie})
 	if early.Code != http.StatusOK {
 		t.Fatalf("reload after 59 minutes = %d, want 200", early.Code)
 	}
@@ -509,7 +509,7 @@ func TestSessionSurvivesReloadAndSlides(t *testing.T) {
 	}
 
 	env.clock.Advance(2 * time.Hour)
-	slid := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie})
+	slid := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie})
 	if slid.Code != http.StatusOK {
 		t.Fatalf("reload after two hours = %d, want 200", slid.Code)
 	}
@@ -532,7 +532,7 @@ func TestUnexpectedDatabaseErrorIs500(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil).WithContext(ctx)
+	request := httptest.NewRequest(http.MethodGet, "/api/me", nil).WithContext(ctx)
 	request.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, request)
@@ -554,7 +554,7 @@ func TestInvalidSessionClearsTheCookie(t *testing.T) {
 	env := newTestEnv(t)
 
 	rec := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/me",
+		method: http.MethodGet, path: "/api/me",
 		cookie: &http.Cookie{Name: sessionCookieName, Value: "made up"},
 	})
 	if rec.Code != http.StatusUnauthorized {
@@ -586,7 +586,7 @@ func TestMustResetBlocksEverythingButProfileAndLogout(t *testing.T) {
 	login := func() *http.Cookie {
 		rec := env.send(t, request{
 			method: http.MethodPost,
-			path:   "/api/v1/session",
+			path:   "/api/session",
 			body:   map[string]string{"email": member.Email, "password": temporary},
 		})
 		if rec.Code != http.StatusOK {
@@ -600,7 +600,7 @@ func TestMustResetBlocksEverythingButProfileAndLogout(t *testing.T) {
 
 	cookie := login()
 
-	if rec := env.send(t, request{method: http.MethodGet, path: "/api/v1/me", cookie: cookie}); rec.Code != http.StatusOK {
+	if rec := env.send(t, request{method: http.MethodGet, path: "/api/me", cookie: cookie}); rec.Code != http.StatusOK {
 		t.Errorf("GET /me = %d, want 200", rec.Code)
 	}
 
@@ -613,7 +613,7 @@ func TestMustResetBlocksEverythingButProfileAndLogout(t *testing.T) {
 	}
 
 	if rec := env.send(t, request{
-		method: http.MethodDelete, path: "/api/v1/session", cookie: cookie,
+		method: http.MethodDelete, path: "/api/session", cookie: cookie,
 		headers: map[string]string{"Origin": "http://example.com"},
 	}); rec.Code != http.StatusNoContent {
 		t.Errorf("sign out while must_reset = %d, want 204", rec.Code)
@@ -623,7 +623,7 @@ func TestMustResetBlocksEverythingButProfileAndLogout(t *testing.T) {
 	secondLogin := login()
 	update := env.send(t, request{
 		method: http.MethodPatch,
-		path:   "/api/v1/me",
+		path:   "/api/me",
 		body: map[string]string{
 			"password": chosen, "current_password": temporary,
 		},
@@ -652,7 +652,7 @@ func TestProfileUpdate(t *testing.T) {
 
 	rec := env.send(t, request{
 		method:  http.MethodPatch,
-		path:    "/api/v1/me",
+		path:    "/api/me",
 		body:    map[string]string{"name": "Ana", "email": "ana@example.com"},
 		cookie:  cookie,
 		headers: map[string]string{"Origin": "http://example.com"},
@@ -675,7 +675,7 @@ func TestProfileUpdate(t *testing.T) {
 
 	taken := env.send(t, request{
 		method:  http.MethodPatch,
-		path:    "/api/v1/me",
+		path:    "/api/me",
 		body:    map[string]string{"email": "OTHER@example.com"},
 		cookie:  cookie,
 		headers: map[string]string{"Origin": "http://example.com"},
@@ -689,7 +689,7 @@ func TestProfileUpdate(t *testing.T) {
 
 	missingCurrent := env.send(t, request{
 		method: http.MethodPatch,
-		path:   "/api/v1/me",
+		path:   "/api/me",
 		body:   map[string]string{"password": "a much better password"},
 		cookie: cookie,
 		headers: map[string]string{
@@ -716,7 +716,7 @@ func TestPasswordResetEndpoints(t *testing.T) {
 	}
 
 	lookup := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/password-resets/" + token.Secret,
+		method: http.MethodGet, path: "/api/password-resets/" + token.Secret,
 	})
 	if lookup.Code != http.StatusOK {
 		t.Fatalf("GET reset token = %d, want 200: %s", lookup.Code, lookup.Body.String())
@@ -726,7 +726,7 @@ func TestPasswordResetEndpoints(t *testing.T) {
 	}
 
 	unknown := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/password-resets/made-up",
+		method: http.MethodGet, path: "/api/password-resets/made-up",
 	})
 	if unknown.Code != http.StatusNotFound {
 		t.Errorf("GET unknown token = %d, want 404", unknown.Code)
@@ -735,7 +735,7 @@ func TestPasswordResetEndpoints(t *testing.T) {
 	newPassword := "the password they chose"
 	completed := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/password-resets/" + token.Secret,
+		path:   "/api/password-resets/" + token.Secret,
 		body:   map[string]string{"password": newPassword},
 	})
 	if completed.Code != http.StatusNoContent {
@@ -744,7 +744,7 @@ func TestPasswordResetEndpoints(t *testing.T) {
 
 	reused := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/password-resets/" + token.Secret,
+		path:   "/api/password-resets/" + token.Secret,
 		body:   map[string]string{"password": newPassword},
 	})
 	if reused.Code != http.StatusNotFound {
@@ -752,14 +752,14 @@ func TestPasswordResetEndpoints(t *testing.T) {
 	}
 
 	if me := env.send(t, request{
-		method: http.MethodGet, path: "/api/v1/me", cookie: oldCookie,
+		method: http.MethodGet, path: "/api/me", cookie: oldCookie,
 	}); me.Code != http.StatusUnauthorized {
 		t.Errorf("old session after the reset = %d, want 401", me.Code)
 	}
 
 	login := env.send(t, request{
 		method: http.MethodPost,
-		path:   "/api/v1/session",
+		path:   "/api/session",
 		body:   map[string]string{"email": adminEmail, "password": newPassword},
 	})
 	if login.Code != http.StatusOK {

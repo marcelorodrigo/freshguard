@@ -4,13 +4,14 @@ import { useI18n } from 'vue-i18n';
 
 import {
   ApiError,
-  bulkDeleteLocations,
   createLocation,
   cursorOf,
+  deleteEach,
   deleteLocation,
   listEveryPage,
   listLocations,
   updateLocation,
+  type DeleteOutcome,
   type Location,
   type LocationInput,
   type LocationSort,
@@ -424,23 +425,38 @@ function askBulkDelete(): void {
   pendingDelete.value = { kind: 'bulk' };
 }
 
-async function deletePending(pending: PendingDelete): Promise<void> {
-  if (pending.kind === 'single') {
-    await deleteLocation(pending.location.id);
-    pushToast({ level: 'success', title: t('locations.deleted') });
+/**
+ * Reports a per-row delete: the rows that went are gone either way, so the
+ * message names the ones that did not rather than claiming nothing happened.
+ */
+function reportBulkOutcome(outcome: DeleteOutcome): void {
+  if (outcome.failed.length === 0) {
+    pushToast({ level: 'success', title: t('locations.bulkDeleted') });
     return;
   }
 
-  await bulkDeleteLocations([...selected.value]);
-  pushToast({ level: 'success', title: t('locations.bulkDeleted') });
+  const names = outcome.failed.map((row) => row.name).join(', ');
+  // Only claim inventory when every kept row was kept for that reason: a 500 on
+  // one of them is a different sentence.
+  const holdsStock = outcome.failed.every((row) =>
+    isProblem(row.error, '/problems/location-has-batches'),
+  );
+
+  pushToast({
+    level: 'error',
+    title: t('locations.bulkBlockedTitle'),
+    body: holdsStock
+      ? t('locations.bulkBlockedBody', { names })
+      : t('locations.bulkDeleteFailedNames', { names }),
+  });
 }
 
-function reportDeleteFailure(error: unknown, single: boolean): void {
+function reportDeleteFailure(error: unknown): void {
   if (isProblem(error, '/problems/location-has-batches')) {
     pushToast({
       level: 'error',
-      title: t(single ? 'locations.deleteBlockedTitle' : 'locations.bulkBlockedTitle'),
-      body: t(single ? 'locations.deleteBlockedBody' : 'locations.bulkBlockedBody'),
+      title: t('locations.deleteBlockedTitle'),
+      body: t('locations.deleteBlockedBody'),
     });
     return;
   }
@@ -455,10 +471,20 @@ async function confirmDelete(): Promise<void> {
   }
   pendingDelete.value = null;
 
-  try {
-    await deletePending(pending);
-  } catch (error) {
-    reportDeleteFailure(error, pending.kind === 'single');
+  if (pending.kind === 'single') {
+    try {
+      await deleteLocation(pending.location.id);
+      pushToast({ level: 'success', title: t('locations.deleted') });
+    } catch (error) {
+      reportDeleteFailure(error);
+    }
+  } else {
+    reportBulkOutcome(
+      await deleteEach(
+        locations.value.filter((location) => selected.value.includes(location.id)),
+        deleteLocation,
+      ),
+    );
   }
 
   await load();

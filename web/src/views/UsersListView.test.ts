@@ -67,11 +67,11 @@ function makeUser(overrides: Partial<User> = {}): User {
 function page(items: User[], links: { next?: string; prev?: string } = {}): Page<User> {
   return {
     items,
-    self: 'http://example.com/api/v1/users?limit=10&sort=name',
-    first: 'http://example.com/api/v1/users?limit=10&sort=name',
+    self: 'http://example.com/api/users?limit=10&sort=name',
+    first: 'http://example.com/api/users?limit=10&sort=name',
     prev: links.prev,
     next: links.next,
-    last: 'http://example.com/api/v1/users?limit=10&sort=name',
+    last: 'http://example.com/api/users?limit=10&sort=name',
     query: { sort: 'name' },
   };
 }
@@ -275,11 +275,11 @@ describe('UsersListView', () => {
     vi.mocked(listUsers).mockImplementation(async (filters = {}) => {
       if (filters.cursor === 'next-page') {
         return page([ana], {
-          prev: 'http://example.com/api/v1/users?cursor=back&limit=10&sort=name',
+          prev: 'http://example.com/api/users?cursor=back&limit=10&sort=name',
         });
       }
       return page([admin], {
-        next: 'http://example.com/api/v1/users?cursor=next-page&limit=10&sort=name',
+        next: 'http://example.com/api/users?cursor=next-page&limit=10&sort=name',
       });
     });
 
