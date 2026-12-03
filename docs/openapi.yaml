@@ -813,9 +813,9 @@ components:
 
   headers:
     Location:
-      description: 'The absolute address of the resource that now exists. Not every one answers `GET`: a batch and an account are read through their item detail and their collection.'
+      description: 'The address of the resource that now exists, as a rooted path (`/api/me`) resolved against the request URI, or an absolute URL when `FRESHGUARD_BASE_URL` names the origin. The request''s `Host` is never echoed into it. Not every one answers `GET`: a batch and an account are read through their item detail and their collection.'
       required: true
-      schema: {type: string, format: uri}
+      schema: {type: string, format: uri-reference}
     FlowID:
       description: 'The request''s correlation id: the caller''s own when it is a canonical UUID of any version, a fresh UUIDv7 otherwise. Present on every response, and logged as `flow_id`.'
       required: true

@@ -151,7 +151,7 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 
-	s.created(w, r, "/api/items/"+item.ID, newItemDetailResponse(item))
+	s.created(w, "/api/items/"+item.ID, newItemDetailResponse(item))
 }
 
 type updateItemRequest struct {

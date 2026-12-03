@@ -92,7 +92,7 @@ func (s *server) createLocation(w http.ResponseWriter, r *http.Request, _ auth.U
 		return
 	}
 
-	s.created(w, r, "/api/locations/"+location.ID, newLocationResponse(location))
+	s.created(w, "/api/locations/"+location.ID, newLocationResponse(location))
 }
 
 type updateLocationRequest struct {

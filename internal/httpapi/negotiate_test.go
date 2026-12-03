@@ -329,7 +329,9 @@ func TestRateLimitedCarriesRetryAfter(t *testing.T) {
 }
 
 // TestCreatedCarriesLocation pins Location on every 201 the surface answers
-// (docs/adr/0001 §Headers): the absolute address of the resource that now exists.
+// (docs/adr/0001 §Headers): the address of the resource that now exists, as the
+// rooted path the caller resolves against the request URI while
+// FRESHGUARD_BASE_URL is unset.
 func TestCreatedCarriesLocation(t *testing.T) {
 	t.Parallel()
 
@@ -369,17 +371,72 @@ func TestCreatedCarriesLocation(t *testing.T) {
 	cases := []struct{ name, got, want string }{
 		// The session is the created thing; /api/me is the only address that
 		// represents it, because the user row is admin-readable.
-		{"setup", setupLocation(t), "http://example.com" + mePath},
-		{"item", itemRec.Header().Get("Location"), "http://example.com/api/items/" + item.ID},
-		{"location", locationRec.Header().Get("Location"), "http://example.com/api/locations/" + location.ID},
-		{"batch", batchRec.Header().Get("Location"), "http://example.com/api/batches/" + batch.ID},
-		{"user", userRec.Header().Get("Location"), "http://example.com/api/users/" + user.ID},
+		{"setup", setupLocation(t), mePath},
+		{"item", itemRec.Header().Get("Location"), "/api/items/" + item.ID},
+		{"location", locationRec.Header().Get("Location"), "/api/locations/" + location.ID},
+		{"batch", batchRec.Header().Get("Location"), "/api/batches/" + batch.ID},
+		{"user", userRec.Header().Get("Location"), "/api/users/" + user.ID},
 	}
 
 	for _, tc := range cases {
 		if tc.got != tc.want {
 			t.Errorf("%s Location = %q, want %q", tc.name, tc.got, tc.want)
 		}
+	}
+}
+
+// TestCreatedLocationIgnoresTheRequestHost pins the open-redirect fix: the
+// caller's Host is untrusted, so a create never echoes it into Location. A
+// client that follows the header (curl -L follows it on a 201) would otherwise
+// be sent to a host the caller named.
+func TestCreatedLocationIgnoresTheRequestHost(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	rec := env.send(t, request{
+		method: http.MethodPost, path: "/api/items",
+		body:   map[string]any{"name": "Milk"},
+		cookie: cookie,
+		// The Origin matches the Host the caller claims, so the write is the
+		// caller's own; only the redirect target is at stake.
+		headers: map[string]string{"Origin": "http://evil.example"},
+		host:    "evil.example",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+	item := decodeBody[itemDetailResponse](t, rec)
+
+	if got, want := rec.Header().Get("Location"), "/api/items/"+item.ID; got != want {
+		t.Errorf("Location = %q, want %q", got, want)
+	}
+}
+
+// TestCreatedLocationUsesTheConfiguredOrigin covers the other half: an origin
+// spelled out in FRESHGUARD_BASE_URL is trusted, so the header is absolute.
+func TestCreatedLocationUsesTheConfiguredOrigin(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.server.baseURL = "https://pantry.example.org"
+	cookie, _ := env.setup(t)
+
+	rec := env.send(t, request{
+		method: http.MethodPost, path: "/api/locations",
+		body:    map[string]any{"name": "Fridge"},
+		cookie:  cookie,
+		headers: map[string]string{"Origin": "http://example.com"},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+	location := decodeBody[locationResponse](t, rec)
+
+	want := "https://pantry.example.org/api/locations/" + location.ID
+	if got := rec.Header().Get("Location"); got != want {
+		t.Errorf("Location = %q, want %q", got, want)
 	}
 }
 

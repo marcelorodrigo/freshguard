@@ -121,10 +121,16 @@ func (s *server) notFound(w http.ResponseWriter, _ *http.Request) {
 }
 
 // created writes a 201 for a resource that now has an address, with the
-// Location header the guidelines require (docs/adr/0001 §Headers). The path is
-// absolute, like every collection link, so a client never has to resolve it.
-func (s *server) created(w http.ResponseWriter, r *http.Request, path string, payload any) {
-	w.Header().Set("Location", s.publicURL(r)+path)
+// Location header the guidelines require (docs/adr/0001 §Headers).
+//
+// The value is the resource's rooted path, and gains an origin only when
+// FRESHGUARD_BASE_URL names the deployment. The request's own Host is
+// caller-controlled, so echoing it here would hand a follower of the header a
+// host of the caller's choosing — `curl -L` follows Location on a 201. A rooted
+// path is a URI-reference that resolves against the address the caller already
+// posted to (RFC 9110 §10.2.2), which is all a relative reference needs.
+func (s *server) created(w http.ResponseWriter, path string, payload any) {
+	w.Header().Set("Location", s.baseURL+path)
 	writeJSON(w, http.StatusCreated, payload)
 }
 
