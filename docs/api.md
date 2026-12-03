@@ -12,6 +12,8 @@ order: 40
 
 JSON over HTTP under `/api`, versioned in the media type rather than the path (`docs/adr/0001`). The SPA is the only client, and the Android shell rides its session; the API is public and stable enough for `curl`, but there are no bearer tokens and none are planned (D20) — scripts use a session cookie.
 
+`docs/openapi.yaml` is the machine-readable contract for the same 31 routes, and `internal/httpapi/openapi_test.go` fails when the document and the registered routes disagree in either direction. A route change is a document change in the same commit; this page is the manual the document links to.
+
 ## Conventions
 
 - Resource requests and responses are `application/x.freshguard+json;version=1`. An absent `Accept`, a bare `application/json`, the versioned type, and the type without its parameter (`application/x.freshguard+json` — v1 is the latest version) all ask for v1, as does a wildcard, which is a client that did not care. `application/x.freshguard+json;version=2` is `406` `/problems/unsupported-version`. A write with a body accepts `Content-Type: application/json` or the versioned type and answers anything else as `415` `/problems/unsupported-media-type`; a body that declares no type at all is one of them, while a write with no body (a consumption) needs none. A media range weighted `q=0` excludes itself. No media type carries `charset`: JSON is UTF-8 by definition (RFC 8259 §8.1). Responses carry `Vary: Accept, Content-Type`.
