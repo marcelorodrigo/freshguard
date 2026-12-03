@@ -60,7 +60,7 @@ func (s *server) createUser(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 
-	s.created(w, r, "/api/users/"+user.ID, newUserResponse(user))
+	s.created(w, "/api/users/"+user.ID, newUserResponse(user))
 }
 
 type updateUserRequest struct {

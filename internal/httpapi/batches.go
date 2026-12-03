@@ -54,7 +54,7 @@ func (s *server) createBatch(w http.ResponseWriter, r *http.Request, _ auth.User
 		return
 	}
 
-	s.created(w, r, "/api/batches/"+batch.ID, newBatchResponse(batch))
+	s.created(w, "/api/batches/"+batch.ID, newBatchResponse(batch))
 }
 
 func (s *server) updateBatch(w http.ResponseWriter, r *http.Request, _ auth.User) {

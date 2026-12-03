@@ -80,6 +80,8 @@ type request struct {
 	body    any
 	cookie  *http.Cookie
 	headers map[string]string
+	// host overrides the Host the handler sees; empty leaves the URL's own.
+	host string
 }
 
 func (e *testEnv) send(t *testing.T, req request) *httptest.ResponseRecorder {
@@ -95,6 +97,9 @@ func (e *testEnv) send(t *testing.T, req request) *httptest.ResponseRecorder {
 	}
 
 	httpReq := httptest.NewRequest(req.method, req.path, body)
+	if req.host != "" {
+		httpReq.Host = req.host
+	}
 	if req.body != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}

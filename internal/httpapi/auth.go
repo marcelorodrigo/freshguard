@@ -86,7 +86,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	// The created thing is the session, and the only address that represents it
 	// is the caller's own profile: the user row is admin-readable, and a member
 	// signing in could not read its own.
-	s.created(w, r, mePath, sessionResponse{User: newUserResponse(session.User)})
+	s.created(w, mePath, sessionResponse{User: newUserResponse(session.User)})
 }
 
 type loginRequest struct {

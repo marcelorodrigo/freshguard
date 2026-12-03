@@ -107,7 +107,7 @@ Rule tokens keep the D18 vocabulary and gain one: `invalid`, for a cursor, `limi
 
 ### Headers
 
-`Location` on every `201` (`#180`). `X-Flow-ID` accepted, generated as a UUIDv7 when absent, echoed, logged as `flow_id` (`#233`, `#184`); it replaces `X-Request-Id`, which is deleted. `Retry-After` on `429` rather than `X-RateLimit-*`: the buckets are per-IP sliding windows, and `#153` accepts either.
+`Location` on every `201` (`#180`), carrying the resource's rooted path — a URI-reference the client resolves against the request URI — and absolute only when `FRESHGUARD_BASE_URL` names the origin. The request's `Host` is caller-controlled and never reaches a redirect header: `curl -L` follows `Location` on a `201`, so echoing it would be an open redirect (`gosecurity:S5146`). Collection links stay absolute, built from the setting or the request, because they are body content a client reads rather than a redirect it follows. `X-Flow-ID` accepted, generated as a UUIDv7 when absent, echoed, logged as `flow_id` (`#233`, `#184`); it replaces `X-Request-Id`, which is deleted. `Retry-After` on `429` rather than `X-RateLimit-*`: the buckets are per-IP sliding windows, and `#153` accepts either.
 
 ## Execution
 
