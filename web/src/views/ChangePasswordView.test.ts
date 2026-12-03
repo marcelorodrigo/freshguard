@@ -58,17 +58,12 @@ async function fill(form: Form): Promise<void> {
 }
 
 /** The error sentence the field itself owns, not one from elsewhere on the card. */
-function fieldError(id: string): string {
-  return (
-    wrapper.find(id).element.parentElement?.querySelector('p')?.textContent ?? ''
-  );
+function fieldError(field: string): string {
+  return wrapper.find(`[data-test="reset-${field}-error"]`).text();
 }
 
-async function signOutButton(): Promise<void> {
-  const button = wrapper
-    .findAll('button')
-    .find((candidate) => candidate.text() === en.auth.signOut);
-  await button?.trigger('click');
+async function pressSignOut(): Promise<void> {
+  await wrapper.find('[data-test="change-password-sign-out"]').trigger('click');
 }
 
 beforeEach(() => {
@@ -90,25 +85,29 @@ afterEach(() => {
 });
 
 describe('ChangePasswordView', () => {
-  const invalid: { name: string; form: Form; sentence: string }[] = [
+  const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty current password',
       form: { current: '' },
+      field: 'current-password',
       sentence: en.errors.required,
     },
     {
       name: 'a new password under eight characters',
       form: { password: 'short', confirmation: 'short' },
+      field: 'new-password',
       sentence: en.errors.min,
     },
     {
       name: 'a new password over the column width',
       form: { password: 'x'.repeat(256), confirmation: 'x'.repeat(256) },
+      field: 'new-password',
       sentence: en.errors.max,
     },
     {
       name: 'a confirmation that does not match',
       form: { password: 'a good password', confirmation: 'another one' },
+      field: 'password-confirmation',
       sentence: en.auth.passwordMismatch,
     },
   ];
@@ -119,7 +118,7 @@ describe('ChangePasswordView', () => {
     await submit();
 
     expect(changePassword).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain(row.sentence);
+    expect(fieldError(row.field)).toBe(row.sentence);
   });
 
   it('changes the password, confirms it and returns to the inventory', async () => {
@@ -149,8 +148,8 @@ describe('ChangePasswordView', () => {
     await fill({});
     await submit();
 
-    expect(fieldError('#reset-current-password')).toBe(en.errors.mismatch);
-    expect(fieldError('#reset-new-password')).toBe(en.errors.min);
+    expect(fieldError('current-password')).toBe(en.errors.mismatch);
+    expect(fieldError('new-password')).toBe(en.errors.min);
     expect(wrapper.find('[data-test="change-password-error"]').text()).toBe(
       en.errors.invalid_input,
     );
@@ -187,7 +186,7 @@ describe('ChangePasswordView', () => {
     vi.mocked(signOut).mockRejectedValue(new TypeError('Failed to fetch'));
 
     await mountView();
-    await signOutButton();
+    await pressSignOut();
     await flushPromises();
 
     expect(signOut).toHaveBeenCalledTimes(1);

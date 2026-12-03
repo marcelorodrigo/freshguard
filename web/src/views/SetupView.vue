@@ -112,6 +112,7 @@ async function submit(): Promise<void> {
         <p
           v-if="errors.name"
           class="mt-1 text-sm text-danger"
+          data-test="setup-name-error"
         >
           {{ errors.name }}
         </p>
@@ -136,6 +137,7 @@ async function submit(): Promise<void> {
         <p
           v-if="errors.email"
           class="mt-1 text-sm text-danger"
+          data-test="setup-email-error"
         >
           {{ errors.email }}
         </p>
@@ -161,6 +163,7 @@ async function submit(): Promise<void> {
         <p
           v-if="errors.password"
           class="mt-1 text-sm text-danger"
+          data-test="setup-password-error"
         >
           {{ errors.password }}
         </p>
@@ -186,6 +189,7 @@ async function submit(): Promise<void> {
         <p
           v-if="errors.password_confirmation"
           class="mt-1 text-sm text-danger"
+          data-test="setup-password-confirmation-error"
         >
           {{ errors.password_confirmation }}
         </p>

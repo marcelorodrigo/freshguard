@@ -54,8 +54,7 @@ async function fill(form: Form): Promise<void> {
 }
 
 function fieldError(field: string): string {
-  return wrapper.find(`#setup-${field}`).element.parentElement?.querySelector('p')
-    ?.textContent ?? '';
+  return wrapper.find(`[data-test="setup-${field}-error"]`).text();
 }
 
 beforeEach(() => {
@@ -76,30 +75,35 @@ afterEach(() => {
 });
 
 describe('SetupView', () => {
-  const invalid: { name: string; form: Form; sentence: string }[] = [
+  const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty name',
       form: { name: '   ' },
+      field: 'name',
       sentence: en.errors.required,
     },
     {
       name: 'an empty email',
       form: { email: '' },
+      field: 'email',
       sentence: en.errors.required,
     },
     {
       name: 'a password under eight characters',
       form: { password: 'short' },
+      field: 'password',
       sentence: en.errors.min,
     },
     {
       name: 'a password over the column width',
       form: { password: 'x'.repeat(256) },
+      field: 'password',
       sentence: en.errors.max,
     },
     {
       name: 'a confirmation that does not match',
       form: { password: 'a good password', passwordConfirmation: 'another one' },
+      field: 'password-confirmation',
       sentence: en.auth.passwordMismatch,
     },
   ];
@@ -110,7 +114,7 @@ describe('SetupView', () => {
     await submit();
 
     expect(createFirstAdmin).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain(row.sentence);
+    expect(fieldError(row.field)).toBe(row.sentence);
   });
 
   it('creates the first administrator and opens the inventory', async () => {
