@@ -30,7 +30,7 @@ RSS_BUDGET_KB      := 51200
 COLD_BUDGET_MS     := 200
 IMAGE_BUDGET_BYTES := 30000000
 
-.PHONY: dev web server test check check-web check-head gotest web-test web-static cover fmt fmt-check vet staticcheck complexity token-parity workflows budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
+.PHONY: dev web server test check check-web check-head gotest web-test web-static cover fmt fmt-check vet staticcheck complexity token-parity workflows review budgets size rss cold audit release-dry-run image image-size android android-release android-helpers clean clean-data
 
 dev: web/node_modules
 	@set -m; \
@@ -139,6 +139,15 @@ staticcheck:
 # the agent could have caught before the push. -test includes _test.go files.
 complexity:
 	$(GO) run github.com/uudashr/gocognit/cmd/gocognit -test -exact-recursion -over 15 cmd internal
+
+# A reviewer bot's findings arrive through `gh api`, wrapped in HTML, with the
+# agent-facing prompt block trailing each one. This prints them as one line each
+# — where the comment is and what it says — so reading a review is a command
+# rather than a rediscovery. Inline comments only: they are where findings live.
+review:
+	@test -n "$(PR)" || { echo "usage: make review PR=<number>"; exit 2; }
+	@gh api "repos/$$(gh repo view --json nameWithOwner --jq .nameWithOwner)/pulls/$(PR)/comments?per_page=100" \
+		--jq '.[] | "\(.path):\(.line // .original_line // 0)  " + (.body | split("Prompt to fix issue")[0] | gsub("<[^>]*>"; "") | gsub("[ \t]*\n[ \t]*"; " ") | gsub("  +"; " "))'
 
 # actionlint is a program this repository runs, not a module it imports, so it
 # is pinned here by version and fetched on demand: nothing has to be installed on
