@@ -6,22 +6,18 @@ import (
 	"github.com/marcelorodrigo/freshguard/internal/auth"
 )
 
+// usersResponse is one page of accounts: the rows and the links around them.
 type usersResponse struct {
-	Data []userResponse `json:"data"`
-	Meta pageMeta       `json:"meta"`
+	Items []userResponse `json:"items"`
+	pageLinks
 }
 
 func (s *server) listUsers(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	query := r.URL.Query()
-
-	page, err := s.auth.ListUsers(r.Context(), auth.ListUsersParams{
-		Q:       query.Get("q"),
-		Sort:    query.Get("sort"),
-		Dir:     query.Get("dir"),
-		Page:    queryInt(r, "page"),
-		PerPage: queryInt(r, "per_page"),
-	})
+	page, err := s.auth.ListUsers(r.Context(), collectionQuery(r))
 	if err != nil {
+		if writePaginationError(w, err) {
+			return
+		}
 		s.internal(w, r, "list users", err)
 		return
 	}
@@ -32,13 +28,8 @@ func (s *server) listUsers(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	}
 
 	writeJSON(w, http.StatusOK, usersResponse{
-		Data: users,
-		Meta: pageMeta{
-			Page:    page.Page,
-			PerPage: page.PerPage,
-			Total:   page.Total,
-			Pages:   page.Pages,
-		},
+		Items:     users,
+		pageLinks: s.newPageLinks(r, page.Page, page.Q),
 	})
 }
 

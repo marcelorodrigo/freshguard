@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"testing"
-
-	"github.com/marcelorodrigo/freshguard/internal/inventory"
 )
 
 func (e *testEnv) insertLocation(t *testing.T, locationID, name, parentID string) {
@@ -281,16 +279,16 @@ func TestListLocationsHTTP(t *testing.T) {
 	}
 
 	body := decodeBody[locationsResponse](t, rec)
-	if len(body.Data) != 2 {
-		t.Fatalf("locations = %+v, want two", body.Data)
+	if len(body.Items) != 2 {
+		t.Fatalf("locations = %+v, want two", body.Items)
 	}
-	if body.Data[0].Name != "Fridge" || body.Data[0].Parent == nil || body.Data[0].Parent.ID != "loc-kitchen" {
-		t.Errorf("first location = %+v, want Fridge inside Kitchen", body.Data[0])
+	if body.Items[0].Name != "Fridge" || body.Items[0].Parent == nil || body.Items[0].Parent.ID != "loc-kitchen" {
+		t.Errorf("first location = %+v, want Fridge inside Kitchen", body.Items[0])
 	}
-	if body.Data[1].Parent != nil {
-		t.Errorf("kitchen parent = %+v, want null for a root location", body.Data[1].Parent)
+	if body.Items[1].Parent != nil {
+		t.Errorf("kitchen parent = %+v, want null for a root location", body.Items[1].Parent)
 	}
-	if body.Meta.Total != 2 || body.Meta.PerPage != inventory.DefaultPerPage {
-		t.Errorf("meta = %+v, want two rows on the default page", body.Meta)
+	if body.Next != "" || body.Prev != "" {
+		t.Errorf("links = prev %q, next %q; want neither on one page", body.Prev, body.Next)
 	}
 }

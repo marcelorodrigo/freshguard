@@ -10,6 +10,7 @@ import {
   createItem,
   createLocation,
   createUser,
+  cursorOf,
   deleteBatch,
   deleteItem,
   deleteLocation,
@@ -18,6 +19,7 @@ import {
   getItem,
   getPasswordReset,
   getRecentlyExpired,
+  listEveryPage,
   listItems,
   listLocations,
   listTags,
@@ -203,24 +205,124 @@ describe('listItems', () => {
   it('serializes filters into the collection query', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
-        data: [],
-        meta: { page: 2, per_page: 10, total: 0, pages: 0 },
+        items: [],
+        self: 'http://example.com/api/v1/items?limit=10&sort=-quantity',
+        first: 'http://example.com/api/v1/items?limit=10&sort=-quantity',
+        last: 'http://example.com/api/v1/items?limit=10&sort=-quantity',
+        query: { q: 'whole milk', sort: '-quantity' },
       }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    await listItems({
-      q: 'whole milk',
-      sort: 'quantity',
-      dir: 'desc',
-      page: 2,
-      per_page: 10,
-    });
+    await listItems({ q: 'whole milk', sort: '-quantity', limit: 10, cursor: 'abc' });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/items?q=whole+milk&sort=quantity&dir=desc&page=2&per_page=10',
+      '/api/v1/items?q=whole+milk&sort=-quantity&limit=10&cursor=abc',
       expect.objectContaining({ credentials: 'same-origin' }),
     );
+  });
+
+  it('carries a comma list and an explicit prefix', async () => {
+    const body = {
+      items: [],
+      self: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      first: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      last: 'http://example.com/api/v1/items?limit=10&sort=-quantity,name',
+      query: { sort: '-quantity,name' },
+    };
+    // A Response body can be read once, so each call gets its own.
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse(body));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await listItems({ sort: '-quantity,name' });
+    await listItems({ sort: '+name' });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/items?sort=-quantity%2Cname',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/items?sort=%2Bname',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+
+  it('sends no page parameter the API no longer answers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [],
+        self: 'http://example.com/api/v1/items?limit=10&sort=name',
+        first: 'http://example.com/api/v1/items?limit=10&sort=name',
+        last: 'http://example.com/api/v1/items?limit=10&sort=name',
+        query: { sort: 'name' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await listItems({});
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/items',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+});
+
+describe('listEveryPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('follows next until the collection ends', async () => {
+    const fridge = { ...location };
+    const freezer = { ...location, id: 'loc-2', name: 'Freezer' };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [fridge],
+          self: 'http://example.com/api/v1/locations?limit=100&sort=name',
+          first: 'http://example.com/api/v1/locations?limit=100&sort=name',
+          next: 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name',
+          last: 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name',
+          query: { sort: 'name' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [freezer],
+          self: 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name',
+          first: 'http://example.com/api/v1/locations?limit=100&sort=name',
+          prev: 'http://example.com/api/v1/locations?cursor=back&limit=100&sort=name',
+          last: 'http://example.com/api/v1/locations?cursor=page2&limit=100&sort=name',
+          query: { sort: 'name' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const all = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+
+    expect(all.map((entry) => entry.name)).toEqual(['Fridge', 'Freezer']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/v1/locations?limit=100&cursor=page2',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
+});
+
+describe('cursorOf', () => {
+  it('reads the cursor a page link carries', () => {
+    expect(
+      cursorOf('https://pantry.example.org/api/v1/items?cursor=abc&limit=10&sort=name'),
+    ).toBe('abc');
+  });
+
+  it('reads nothing from a link that carries no cursor', () => {
+    expect(cursorOf('https://pantry.example.org/api/v1/items?limit=10&sort=name')).toBeUndefined();
+    expect(cursorOf(undefined)).toBeUndefined();
   });
 });
 
@@ -409,7 +511,7 @@ describe('listLocations', () => {
   it('serializes the collection query and unwraps the page', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       jsonResponse({
-        data: [
+        items: [
           {
             id: 'loc-1',
             name: 'Fridge',
@@ -421,19 +523,22 @@ describe('listLocations', () => {
             updated_at: '2026-01-24T08:27:26Z',
           },
         ],
-        meta: { page: 1, per_page: 100, total: 1, pages: 1 },
+        self: 'http://example.com/api/v1/locations?limit=100&sort=name',
+        first: 'http://example.com/api/v1/locations?limit=100&sort=name',
+        last: 'http://example.com/api/v1/locations?limit=100&sort=name',
+        query: { sort: 'name' },
       }),
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const page = await listLocations({ per_page: 100, sort: 'name' });
+    const page = await listLocations({ limit: 100, sort: 'name' });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/locations?sort=name&per_page=100',
+      '/api/v1/locations?sort=name&limit=100',
       expect.objectContaining({ credentials: 'same-origin' }),
     );
-    expect(page.data).toHaveLength(1);
-    expect(page.data[0]?.name).toBe('Fridge');
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]?.name).toBe('Fridge');
   });
 });
 
@@ -605,23 +710,23 @@ describe('people requests', () => {
   });
 
   it('lists users with the filters and decodes the page', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      jsonResponse({
-        data: [user],
-        meta: { page: 2, per_page: 10, total: 11, pages: 2 },
-      }),
-    );
+    const page = {
+      items: [user],
+      self: 'http://example.com/api/v1/users?limit=10&sort=-email',
+      first: 'http://example.com/api/v1/users?limit=10&sort=-email',
+      next: 'http://example.com/api/v1/users?cursor=abc&limit=10&sort=-email',
+      last: 'http://example.com/api/v1/users?cursor=def&limit=10&sort=-email',
+      query: { q: 'ana', sort: '-email' },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(page));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      listUsers({ q: 'ana', sort: 'email', dir: 'desc', page: 2, per_page: 10 }),
-    ).resolves.toEqual({
-      data: [user],
-      meta: { page: 2, per_page: 10, total: 11, pages: 2 },
-    });
+      listUsers({ q: 'ana', sort: '-email', limit: 10 }),
+    ).resolves.toEqual(page);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/users?q=ana&sort=email&dir=desc&page=2&per_page=10',
+      '/api/v1/users?q=ana&sort=-email&limit=10',
       expect.objectContaining({ credentials: 'same-origin' }),
     );
   });

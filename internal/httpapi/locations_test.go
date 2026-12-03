@@ -113,8 +113,8 @@ func TestUpdateAndDeleteLocationHTTP(t *testing.T) {
 	}
 
 	list := listLocationsHTTP(t, env, cookie)
-	if len(list.Data) != 1 || list.Data[0].ID != root.ID {
-		t.Errorf("locations = %+v, want only the root", list.Data)
+	if len(list.Items) != 1 || list.Items[0].ID != root.ID {
+		t.Errorf("locations = %+v, want only the root", list.Items)
 	}
 }
 
@@ -230,8 +230,8 @@ func TestLocationDeleteBlockedByBatchesHTTP(t *testing.T) {
 	}
 
 	list := listLocationsHTTP(t, env, cookie)
-	if len(list.Data) != 1 || list.Data[0].BatchCount != 1 {
-		t.Errorf("locations = %+v, want the fridge with its batch", list.Data)
+	if len(list.Items) != 1 || list.Items[0].BatchCount != 1 {
+		t.Errorf("locations = %+v, want the fridge with its batch", list.Items)
 	}
 }
 
@@ -264,8 +264,8 @@ func TestBulkDeleteLocationsHTTP(t *testing.T) {
 	}
 
 	list := listLocationsHTTP(t, env, cookie)
-	if list.Meta.Total != 2 {
-		t.Errorf("total = %d, want both locations kept", list.Meta.Total)
+	if len(list.Items) != 2 {
+		t.Errorf("locations = %+v, want both kept", list.Items)
 	}
 
 	deleted := env.send(t, request{
@@ -285,7 +285,7 @@ func TestBulkDeleteLocationsHTTP(t *testing.T) {
 	}
 
 	list = listLocationsHTTP(t, env, cookie)
-	if list.Meta.Total != 1 || !strings.EqualFold(list.Data[0].Name, "Fridge") {
-		t.Errorf("locations = %+v, want only the populated fridge", list.Data)
+	if len(list.Items) != 1 || !strings.EqualFold(list.Items[0].Name, "Fridge") {
+		t.Errorf("locations = %+v, want only the populated fridge", list.Items)
 	}
 }

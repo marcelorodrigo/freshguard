@@ -40,10 +40,11 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 | `internal/config` | Environment to `Config`; every field has a default, nothing is required. | stdlib |
 | `internal/store` | `Open(dataDir)`, embedded migrations, `PRAGMA user_version`, writer/reader pools, `Optimize`. | `modernc.org/sqlite` |
 | `internal/ids` | UUIDv7 generation (`google/uuid` `NewV7`). | `google/uuid` |
-| `internal/inventory` | Items, batches, locations, tags; computed quantity; tiered search; consume; location deletion; cycle checks. Pure `database/sql`, no HTTP. | `store`, `ids` |
-| `internal/auth` | Users, argon2id, session create/verify/revoke, must-reset, password reset tokens, admin rules. | `store`, `ids` |
+| `internal/pagination` | Keyset paging for the three collections: `?limit=`/`?sort=`/`?cursor=` parsing, the opaque cursor, the null-aware predicate and `ORDER BY` SQL, and the page's own links. No state, no domain. | stdlib |
+| `internal/inventory` | Items, batches, locations, tags; computed quantity; tiered search; consume; location deletion; cycle checks. Pure `database/sql`, no HTTP. | `store`, `ids`, `pagination` |
+| `internal/auth` | Users, argon2id, session create/verify/revoke, must-reset, password reset tokens, admin rules. | `store`, `ids`, `pagination` |
 | `internal/barcode` | Open Food Facts lookup: validation, cache, retries, timeouts, result classes. | stdlib |
-| `internal/httpapi` | Routes, middleware (auth, origin, rate limit), RFC 9457 problems, pagination, SPA serving. | all of the above |
+| `internal/httpapi` | Routes, middleware (auth, origin, rate limit), RFC 9457 problems, absolute page links, SPA serving. | all of the above |
 | `internal/web` | `//go:embed all:dist`, static file handler, SPA fallback, cache headers. | stdlib |
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
@@ -118,7 +119,7 @@ The operator-facing version of all this — install, first run, backup, upgrade,
 | --- | --- | --- |
 | `FRESHGUARD_ADDR` | `:8080` | Listen address. |
 | `FRESHGUARD_DATA_DIR` | `./data` | Directory holding `freshguard.db` (and WAL files). Created with `0750`. |
-| `FRESHGUARD_BASE_URL` | unset | Absolute URL for reset links printed by the CLI. |
+| `FRESHGUARD_BASE_URL` | unset | Absolute origin for the collection page links and for reset links printed by the CLI. Set it behind a reverse proxy: proxy headers are never read. |
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `FRESHGUARD_SESSION_TTL` | `720h` | Sliding session lifetime. |
 | `FRESHGUARD_OFF_BASE_URL` | `https://world.openfoodfacts.org` | Open Food Facts endpoint; tests point this at a fake. |
@@ -163,10 +164,11 @@ No dev container, no second toolchain, no shell scripts: `go` and `pnpm` are the
 | Layer | Tool | Covers |
 | --- | --- | --- |
 | `internal/store` | `go test` with `t.TempDir()` | Migration idempotency, pragmas, `user_version`. |
-| `internal/inventory` | table-driven `go test` | Search tiers and determinism, consume, computed quantity, atomic bulk delete, cycle rejection, tag upsert. |
-| `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules. |
+| `internal/pagination` | table-driven `go test`, no database | Cursor round-trip, every unusable `limit`/`sort`/`cursor`, the keyset predicate, the page's links in both directions. |
+| `internal/inventory` | table-driven `go test` | Search tiers and determinism, consume, computed quantity, atomic bulk delete, cycle rejection, tag upsert, keyset pages over ties and absent sort keys. |
+| `internal/auth` | table-driven `go test` | argon2 verify, session expiry, reset token single use, last-admin rules, keyset paging over ties. |
 | `internal/barcode` | `httptest` fake OFF | Success, not found, invalid, upstream failure, timeout, retry, cache TTLs. |
-| `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, pagination, the problem table, SPA fallback. |
+| `internal/httpapi` | `httptest` + temp data dir | Auth, origin rejection, `must_reset`, validation rule tokens, the page object and its links, the problem table, SPA fallback. |
 | `web/` | Vitest + Vue Test Utils | API client, error-to-message mapping, locale detection, screen states. Locale key parity is a `vue-tsc` failure, not a test. |
 
 No browser E2E in v1. The port's screen-by-screen walkthrough ran once, at `v0.0.1`; what guards a release now is the smoke test in `docker.yml` — the image boots, the probe answers, the SPA is served, the binary reports its tag, state survives a restart.

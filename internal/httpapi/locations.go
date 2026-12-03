@@ -19,9 +19,11 @@ type locationResponse struct {
 	UpdatedAt            string       `json:"updated_at"`
 }
 
+// locationsResponse is one page of locations: the rows and the links around
+// them.
 type locationsResponse struct {
-	Data []locationResponse `json:"data"`
-	Meta pageMeta           `json:"meta"`
+	Items []locationResponse `json:"items"`
+	pageLinks
 }
 
 func newLocationResponse(location inventory.Location) locationResponse {
@@ -43,16 +45,11 @@ func newLocationResponse(location inventory.Location) locationResponse {
 }
 
 func (s *server) listLocations(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	query := r.URL.Query()
-
-	page, err := s.inventory.ListLocations(r.Context(), inventory.ListParams{
-		Q:       query.Get("q"),
-		Sort:    query.Get("sort"),
-		Dir:     query.Get("dir"),
-		Page:    queryInt(r, "page"),
-		PerPage: queryInt(r, "per_page"),
-	})
+	page, err := s.inventory.ListLocations(r.Context(), collectionQuery(r))
 	if err != nil {
+		if writePaginationError(w, err) {
+			return
+		}
 		s.internal(w, r, "list locations", err)
 		return
 	}
@@ -63,13 +60,8 @@ func (s *server) listLocations(w http.ResponseWriter, r *http.Request, _ auth.Us
 	}
 
 	writeJSON(w, http.StatusOK, locationsResponse{
-		Data: locations,
-		Meta: pageMeta{
-			Page:    page.Page,
-			PerPage: page.PerPage,
-			Total:   page.Total,
-			Pages:   page.Pages,
-		},
+		Items:     locations,
+		pageLinks: s.newPageLinks(r, page.Page, page.Q),
 	})
 }
 

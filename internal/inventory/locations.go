@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcelorodrigo/freshguard/internal/ids"
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 )
 
 // locationSelect reads a location with its parent's name and batch count. The
@@ -23,52 +24,145 @@ FROM locations l
 LEFT JOIN locations p ON p.id = l.parent_id
 LEFT JOIN batches b ON b.location_id = l.id`
 
+// locationSortable is the sort surface of GET /api/v1/locations.
+func locationSortable() pagination.Sortable {
+	return pagination.Sortable{
+		Fields: []pagination.Field{
+			{Name: "name", Expr: "l.name"},
+			{Name: "created_at", Expr: "l.created_at"},
+			{Name: "updated_at", Expr: "l.updated_at"},
+		},
+		Default: "+name",
+		ID:      pagination.Field{Name: "id", Expr: "l.id"},
+	}
+}
+
+// locationKey renders one location's value for a sort field.
+func locationKey(field string, location Location) pagination.Value {
+	switch field {
+	case "created_at":
+		return pagination.Text(formatTime(location.CreatedAt))
+	case "updated_at":
+		return pagination.Text(formatTime(location.UpdatedAt))
+	default:
+		return pagination.Text(location.Name)
+	}
+}
+
+// locationKeys renders the sort-key values of one row of a page, id last.
+func locationKeys(spec []pagination.Key, locations []Location, index int) []pagination.Value {
+	if index < 0 || index >= len(locations) {
+		return nil
+	}
+
+	values := make([]pagination.Value, 0, len(spec)+1)
+	for _, key := range spec {
+		values = append(values, locationKey(key.Field.Name, locations[index]))
+	}
+
+	return append(values, pagination.Text(locations[index].ID))
+}
+
 // ListLocations returns one page of locations with their parent name and the
 // number of batches each holds.
-func (s *Service) ListLocations(ctx context.Context, params ListParams) (LocationPage, error) {
-	params = params.normalized()
-	where, filterArgs := locationFilter(params.Q)
-
-	var total int
-	if err := s.db.Reader().QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM locations l LEFT JOIN locations p ON p.id = l.parent_id "+where,
-		filterArgs...).Scan(&total); err != nil {
-		return LocationPage{}, fmt.Errorf("count locations: %w", err)
-	}
-
-	page := LocationPage{
-		Locations: []Location{},
-		Page:      params.Page,
-		PerPage:   params.PerPage,
-		Total:     total,
-	}
-	if total > 0 {
-		page.Pages = (total + params.PerPage - 1) / params.PerPage
-	}
-
-	offset := (params.Page - 1) * params.PerPage
-	query := locationSelect + "\n" + where + " GROUP BY l.id ORDER BY " +
-		locationOrder(params.Sort, params.Dir) + " LIMIT ? OFFSET ?"
-
-	args := append(append([]any{}, filterArgs...), params.PerPage, offset)
-	rows, err := s.db.Reader().QueryContext(ctx, query, args...)
+func (s *Service) ListLocations(ctx context.Context, query pagination.Query) (LocationPage, error) {
+	request, err := query.Parse(locationSortable())
 	if err != nil {
-		return LocationPage{}, fmt.Errorf("list locations: %w", err)
+		return LocationPage{}, err
+	}
+
+	locations, span, err := s.locationPage(ctx, request)
+	if err != nil {
+		return LocationPage{}, err
+	}
+
+	final, err := s.locationTail(ctx, request, span)
+	if err != nil {
+		return LocationPage{}, err
+	}
+
+	return LocationPage{
+		Locations: locations,
+		Q:         request.Filter,
+		Page: span.Page(request,
+			locationKeys(request.Sort, locations, 0),
+			locationKeys(request.Sort, locations, len(locations)-1),
+			final),
+	}, nil
+}
+
+// locationPage reads one page of locations in the direction the request
+// travels.
+func (s *Service) locationPage(ctx context.Context, request pagination.Request) ([]Location, pagination.Span, error) {
+	where, filterArgs := locationFilter(request.Filter)
+	predicate, predicateArgs := pagination.Where(request.Cursor, locationSortable().ID)
+
+	statement := locationSelect + "\n" + where + " GROUP BY l.id"
+	if predicate != "" {
+		statement += " HAVING " + predicate
+	}
+	statement += " ORDER BY " +
+		pagination.Order(request.Sort, locationSortable().ID, request.Backward()) + " LIMIT ?"
+
+	// One row beyond the page tells the page whether another one follows.
+	args := slices.Concat(filterArgs, predicateArgs, []any{request.Limit + 1})
+	locations, err := s.readLocations(ctx, statement, args)
+	if err != nil {
+		return nil, pagination.Span{}, err
+	}
+
+	span := pagination.Span{
+		Limit:    request.Limit,
+		Rows:     len(locations),
+		Resumed:  request.Resumed(),
+		Backward: request.Backward(),
+	}
+
+	return pagination.Cut(locations, span), span, nil
+}
+
+// locationTail reads the collection from its end to find where its final page
+// starts, which is what the `last` link points at.
+func (s *Service) locationTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
+	if span.Ends() {
+		return nil, nil
+	}
+
+	where, filterArgs := locationFilter(request.Filter)
+	statement := locationSelect + "\n" + where + " GROUP BY l.id ORDER BY " +
+		pagination.Order(request.Sort, locationSortable().ID, true) + " LIMIT ?"
+
+	locations, err := s.readLocations(ctx, statement, slices.Concat(filterArgs, []any{request.Limit + 1}))
+	if err != nil {
+		return nil, err
+	}
+
+	// The cursor resumes after the row it names, so the final page starts one
+	// row past the one named here.
+	return locationKeys(request.Sort, locations, request.Limit), nil
+}
+
+// readLocations runs one page query and scans its rows in order.
+func (s *Service) readLocations(ctx context.Context, statement string, args []any) ([]Location, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, statement, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list locations: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
+	locations := []Location{}
 	for rows.Next() {
 		location, err := scanLocation(rows)
 		if err != nil {
-			return LocationPage{}, fmt.Errorf("scan location: %w", err)
+			return nil, fmt.Errorf("scan location: %w", err)
 		}
-		page.Locations = append(page.Locations, location)
+		locations = append(locations, location)
 	}
 	if err := rows.Err(); err != nil {
-		return LocationPage{}, fmt.Errorf("read locations: %w", err)
+		return nil, fmt.Errorf("read locations: %w", err)
 	}
 
-	return page, nil
+	return locations, nil
 }
 
 // CreateLocation inserts one location and links its parent, one transaction.
@@ -395,17 +489,4 @@ func locationFilter(term string) (string, []any) {
 	)`
 
 	return where, []any{pattern, pattern, pattern}
-}
-
-func locationOrder(sort, dir string) string {
-	const tieBreak = ", l.name ASC, l.id ASC"
-
-	switch sort {
-	case "created_at":
-		return "l.created_at " + dir + tieBreak
-	case "updated_at":
-		return "l.updated_at " + dir + tieBreak
-	default:
-		return "l.name " + dir + ", l.id " + dir
-	}
 }

@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 )
 
 func (e *testEnv) addNamedLocation(t *testing.T, locationID, name, parentID string) {
@@ -348,7 +350,7 @@ func TestListLocations(t *testing.T) {
 		t.Fatalf("CreateBatch: %v", err)
 	}
 
-	page, err := env.service.ListLocations(ctx, ListParams{})
+	page, err := env.service.ListLocations(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListLocations: %v", err)
 	}
@@ -364,19 +366,19 @@ func TestListLocations(t *testing.T) {
 		t.Errorf("kitchen = %+v, want a root location without batches", kitchen)
 	}
 
-	filtered, err := env.service.ListLocations(ctx, ListParams{Q: "kitchen"})
+	filtered, err := env.service.ListLocations(ctx, pagination.Query{Q: "kitchen"})
 	if err != nil {
 		t.Fatalf("ListLocations q: %v", err)
 	}
-	if filtered.Total != 2 {
-		t.Errorf("total = %d, want 2: the parent name matches too", filtered.Total)
+	if len(filtered.Locations) != 2 {
+		t.Errorf("locations = %v, want 2: the parent name matches too", filtered.Locations)
 	}
 
-	filtered, err = env.service.ListLocations(ctx, ListParams{Q: "shelf"})
+	filtered, err = env.service.ListLocations(ctx, pagination.Query{Q: "shelf"})
 	if err != nil {
 		t.Fatalf("ListLocations q: %v", err)
 	}
-	if filtered.Total != 0 || len(filtered.Locations) != 0 {
+	if len(filtered.Locations) != 0 {
 		t.Errorf("locations = %v, want none", filtered.Locations)
 	}
 }

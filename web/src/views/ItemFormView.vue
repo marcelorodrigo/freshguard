@@ -9,6 +9,7 @@ import {
   createItem,
   deleteBatch,
   getItem,
+  listEveryPage,
   listLocations,
   listTags,
   lookupBarcode,
@@ -112,14 +113,11 @@ async function loadLocations(): Promise<void> {
   locationsError.value = '';
 
   try {
-    const first = await listLocations({ per_page: 100 });
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, first.meta.pages - 1) }, (_, index) =>
-        listLocations({ per_page: 100, page: index + 2 }),
-      ),
+    // The select needs every location, so it follows the page links to the end
+    // instead of guessing how many pages to fetch.
+    locations.value = await listEveryPage((cursor) =>
+      listLocations({ limit: 100, cursor }),
     );
-
-    locations.value = [first, ...rest].flatMap((result) => result.data);
   } catch (error) {
     locations.value = [];
     locationsError.value = t(errorMessageKey(error));

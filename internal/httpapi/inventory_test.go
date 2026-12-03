@@ -80,18 +80,21 @@ func TestListItemAndTags(t *testing.T) {
 
 	list := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?q=milk&sort=quantity&dir=desc&page=1&per_page=10",
+		path:   "/api/v1/items?q=milk&sort=-quantity&limit=10",
 		cookie: cookie,
 	})
 	if list.Code != http.StatusOK {
 		t.Fatalf("GET /items = %d, want 200: %s", list.Code, list.Body.String())
 	}
 	listBody := decodeBody[itemsResponse](t, list)
-	if len(listBody.Data) != 1 || listBody.Data[0].ID != created.ID {
-		t.Fatalf("list = %+v, want the created item", listBody.Data)
+	if len(listBody.Items) != 1 || listBody.Items[0].ID != created.ID {
+		t.Fatalf("list = %+v, want the created item", listBody.Items)
 	}
-	if listBody.Meta.Total != 1 || listBody.Meta.Pages != 1 || listBody.Meta.PerPage != 10 {
-		t.Errorf("meta = %+v, want one page of ten", listBody.Meta)
+	if listBody.Next != "" || listBody.Prev != "" {
+		t.Errorf("links = prev %q, next %q; want neither on one page", listBody.Prev, listBody.Next)
+	}
+	if listBody.Query.Sort != "-quantity" || listBody.Query.Q != "milk" {
+		t.Errorf("query = %+v, want the answered filter and order", listBody.Query)
 	}
 
 	tags := env.send(t, request{
@@ -212,18 +215,32 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 		})
 	}
 
+	first := env.send(t, request{
+		method: http.MethodGet,
+		path:   "/api/v1/items",
+		cookie: cookie,
+	})
+	if first.Code != http.StatusOK {
+		t.Fatalf("GET items = %d, want 200: %s", first.Code, first.Body.String())
+	}
+	opened := decodeBody[itemsResponse](t, first)
+	if len(opened.Items) != 10 || opened.Next == "" {
+		t.Fatalf("first page = %d rows, next %q; want a full page with a next link",
+			len(opened.Items), opened.Next)
+	}
+
 	second := env.send(t, request{
 		method: http.MethodGet,
-		path:   "/api/v1/items?page=2",
+		path:   "/api/v1/items?cursor=" + cursorOf(t, opened.Next),
 		cookie: cookie,
 	})
 	if second.Code != http.StatusOK {
 		t.Fatalf("GET page 2 = %d, want 200: %s", second.Code, second.Body.String())
 	}
 	page := decodeBody[itemsResponse](t, second)
-	if len(page.Data) != 2 || page.Meta.Page != 2 || page.Meta.Pages != 2 {
-		t.Errorf("page 2 = %d rows, meta %+v; want 2 rows and the second of two pages",
-			len(page.Data), page.Meta)
+	if len(page.Items) != 2 || page.Next != "" {
+		t.Errorf("page 2 = %d rows, next %q; want 2 rows and no next link",
+			len(page.Items), page.Next)
 	}
 
 	search := env.send(t, request{
@@ -235,8 +252,8 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 		t.Fatalf("GET search = %d, want 200: %s", search.Code, search.Body.String())
 	}
 	found := decodeBody[itemsResponse](t, search)
-	if len(found.Data) != 1 || found.Data[0].Name != "Item 03" {
-		t.Errorf("search = %+v, want Item 03", found.Data)
+	if len(found.Items) != 1 || found.Items[0].Name != "Item 03" {
+		t.Errorf("search = %+v, want Item 03", found.Items)
 	}
 }
 
@@ -273,8 +290,8 @@ func TestBulkDeleteItemsHTTP(t *testing.T) {
 		cookie: cookie,
 	})
 	remaining := decodeBody[itemsResponse](t, list)
-	if len(remaining.Data) != 1 || remaining.Data[0].Name != "Butter" {
-		t.Errorf("remaining = %+v, want Butter", remaining.Data)
+	if len(remaining.Items) != 1 || remaining.Items[0].Name != "Butter" {
+		t.Errorf("remaining = %+v, want Butter", remaining.Items)
 	}
 }
 

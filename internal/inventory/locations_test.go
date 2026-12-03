@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/marcelorodrigo/freshguard/internal/pagination"
 )
 
 func createLocation(t *testing.T, env *testEnv, input LocationInput) Location {
@@ -224,7 +226,7 @@ func TestDeleteLocationWithBatchesIsRefused(t *testing.T) {
 		t.Errorf("offenders = %v, want [%s]", inUse.IDs, location.ID)
 	}
 
-	page, err := env.service.ListLocations(ctx, ListParams{})
+	page, err := env.service.ListLocations(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListLocations: %v", err)
 	}
@@ -246,7 +248,7 @@ func TestDeleteLocationPromotesChildren(t *testing.T) {
 		t.Fatalf("DeleteLocation: %v", err)
 	}
 
-	page, err := env.service.ListLocations(ctx, ListParams{})
+	page, err := env.service.ListLocations(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListLocations: %v", err)
 	}
@@ -279,12 +281,12 @@ func TestBulkDeleteLocationsIsAtomic(t *testing.T) {
 		t.Errorf("offenders = %v, want [%s]", inUse.IDs, populated.ID)
 	}
 
-	page, err := env.service.ListLocations(ctx, ListParams{})
+	page, err := env.service.ListLocations(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListLocations after rejected bulk delete: %v", err)
 	}
-	if page.Total != 2 {
-		t.Errorf("total = %d, want both locations kept", page.Total)
+	if len(page.Locations) != 2 {
+		t.Errorf("locations = %v, want both kept", page.Locations)
 	}
 
 	deleted, err := env.service.BulkDeleteLocations(ctx, []string{empty.ID, empty.ID, "loc-missing"})
@@ -295,11 +297,11 @@ func TestBulkDeleteLocationsIsAtomic(t *testing.T) {
 		t.Errorf("deleted = %d, want 1: duplicates and missing ids are skipped", deleted)
 	}
 
-	page, err = env.service.ListLocations(ctx, ListParams{})
+	page, err = env.service.ListLocations(ctx, pagination.Query{})
 	if err != nil {
 		t.Fatalf("ListLocations after successful bulk delete: %v", err)
 	}
-	if page.Total != 1 || page.Locations[0].ID != populated.ID {
+	if len(page.Locations) != 1 || page.Locations[0].ID != populated.ID {
 		t.Errorf("locations = %+v, want only the populated one", page.Locations)
 	}
 }

@@ -93,13 +93,24 @@ export interface LocationInput {
 /** A subset of location fields; a null parent makes it a root location. */
 export type LocationPatch = Partial<LocationInput>;
 
-export interface LocationFilters {
+/** One key of a `sort` list: a field name with an optional sign. */
+export type SortKey<Sort extends string> = Sort | `+${Sort}` | `-${Sort}`;
+
+/** A `sort` list as the API spells it: `name`, `-quantity`, `-rank,+name`. */
+export type SortSpec<Sort extends string> = SortKey<Sort> | `${SortKey<Sort>},${string}`;
+
+/** One collection query: the filter, the order, the page size and where to resume. */
+export interface CollectionQuery<Sort extends string> {
   q?: string;
-  sort?: LocationSort;
-  dir?: 'asc' | 'desc';
-  page?: number;
-  per_page?: number;
+  /** Keys in priority order; a "+" ascends (the default) and a "-" descends. */
+  sort?: SortSpec<Sort>;
+  /** Page size; the API defaults to 10 and caps at 100. */
+  limit?: number;
+  /** The opaque cursor from a page's `next` or `prev` link. */
+  cursor?: string;
 }
+
+export type LocationFilters = CollectionQuery<LocationSort>;
 
 /** A tag suggestion from `GET /api/v1/tags`. */
 export interface Tag {
@@ -108,17 +119,25 @@ export interface Tag {
   item_count: number;
 }
 
-/** Collection metadata from docs/api.md. */
-export interface PageMeta {
-  page: number;
-  per_page: number;
-  total: number;
-  pages: number;
+/** The filter and order a page answers, echoed by the API. */
+export interface PageQuery {
+  q?: string;
+  sort: string;
 }
 
+/**
+ * One page of a collection, as docs/api.md shapes it: the rows, and absolute
+ * links to the neighbouring pages. A neighbour that does not exist is absent;
+ * there is no total count and no page number.
+ */
 export interface Page<T> {
-  data: T[];
-  meta: PageMeta;
+  items: T[];
+  self: string;
+  first: string;
+  prev?: string;
+  next?: string;
+  last: string;
+  query: PageQuery;
 }
 
 export type ItemSort =
@@ -128,13 +147,7 @@ export type ItemSort =
   | 'created_at'
   | 'updated_at';
 
-export interface ItemFilters {
-  q?: string;
-  sort?: ItemSort;
-  dir?: 'asc' | 'desc';
-  page?: number;
-  per_page?: number;
-}
+export type ItemFilters = CollectionQuery<ItemSort>;
 
 export interface ItemInput {
   name: string;
@@ -170,13 +183,7 @@ export interface ProfilePatch {
 
 export type UserSort = 'name' | 'email' | 'is_admin' | 'created_at';
 
-export interface UserFilters {
-  q?: string;
-  sort?: UserSort;
-  dir?: 'asc' | 'desc';
-  page?: number;
-  per_page?: number;
-}
+export type UserFilters = CollectionQuery<UserSort>;
 
 export interface UserInput {
   name: string;
@@ -324,8 +331,11 @@ export function updateMe(patch: ProfilePatch): Promise<User> {
   return request<User>('/api/v1/me', jsonInit('PATCH', patch));
 }
 
-/** Lists accounts, the admin-only Users screen. */
-export function listUsers(filters: UserFilters = {}): Promise<Page<User>> {
+/**
+ * Renders one collection query. The API refuses `dir` and the page parameters
+ * it replaced, so only the parameters docs/api.md names are sent.
+ */
+function collectionParams(filters: CollectionQuery<string>): URLSearchParams {
   const params = new URLSearchParams();
 
   if (filters.q !== undefined && filters.q !== '') {
@@ -334,17 +344,60 @@ export function listUsers(filters: UserFilters = {}): Promise<Page<User>> {
   if (filters.sort !== undefined) {
     params.set('sort', filters.sort);
   }
-  if (filters.dir !== undefined) {
-    params.set('dir', filters.dir);
+  if (filters.limit !== undefined) {
+    params.set('limit', String(filters.limit));
   }
-  if (filters.page !== undefined) {
-    params.set('page', String(filters.page));
-  }
-  if (filters.per_page !== undefined) {
-    params.set('per_page', String(filters.per_page));
+  if (filters.cursor !== undefined && filters.cursor !== '') {
+    params.set('cursor', filters.cursor);
   }
 
-  const query = params.toString();
+  return params;
+}
+
+/**
+ * The cursor a collection link carries, which is what the next and previous
+ * buttons navigate by: the app resumes at the cursor a link names instead of
+ * following it, because a link built from FRESHGUARD_BASE_URL may name another
+ * origin than the one this window is on.
+ */
+export function cursorOf(link: string | undefined): string | undefined {
+  if (link === undefined) {
+    return undefined;
+  }
+
+  return new URL(link, window.location.origin).searchParams.get('cursor') ?? undefined;
+}
+
+
+/**
+ * Reads every page of a collection by following its links to the end. A caller
+ * that needs the whole collection cannot compute how many pages there are: the
+ * API answers no total, so `next` is the only thing that says whether to ask
+ * again.
+ */
+export async function listEveryPage<T>(
+  read: (cursor: string | undefined) => Promise<Page<T>>,
+): Promise<T[]> {
+  const found: T[] = [];
+
+  const readPage = async (cursor: string | undefined): Promise<void> => {
+    const page = await read(cursor);
+    found.push(...page.items);
+
+    const next = cursorOf(page.next);
+    if (next !== undefined) {
+      await readPage(next);
+    }
+  };
+
+  await readPage(undefined);
+
+  return found;
+}
+
+/** Lists accounts, the admin-only Users screen. */
+export function listUsers(filters: UserFilters = {}): Promise<Page<User>> {
+  const query = collectionParams(filters).toString();
   const path = query === '' ? '/api/v1/users' : '/api/v1/users?' + query;
   return request<Page<User>>(path);
 }
@@ -402,25 +455,7 @@ export function lookupBarcode(code: string): Promise<BarcodeLookup> {
 
 /** Lists items with search, sorting and pagination. */
 export function listItems(filters: ItemFilters = {}): Promise<Page<Item>> {
-  const params = new URLSearchParams();
-
-  if (filters.q !== undefined && filters.q !== '') {
-    params.set('q', filters.q);
-  }
-  if (filters.sort !== undefined) {
-    params.set('sort', filters.sort);
-  }
-  if (filters.dir !== undefined) {
-    params.set('dir', filters.dir);
-  }
-  if (filters.page !== undefined) {
-    params.set('page', String(filters.page));
-  }
-  if (filters.per_page !== undefined) {
-    params.set('per_page', String(filters.per_page));
-  }
-
-  const query = params.toString();
+  const query = collectionParams(filters).toString();
   const path = query === '' ? '/api/v1/items' : '/api/v1/items?' + query;
   return request<Page<Item>>(path);
 }
@@ -509,28 +544,8 @@ export function consumeBatch(id: string): Promise<ConsumeResult> {
 }
 
 /** Lists locations, the choices a batch's location select offers. */
-export function listLocations(
-  filters: LocationFilters = {},
-): Promise<Page<Location>> {
-  const params = new URLSearchParams();
-
-  if (filters.q !== undefined && filters.q !== '') {
-    params.set('q', filters.q);
-  }
-  if (filters.sort !== undefined) {
-    params.set('sort', filters.sort);
-  }
-  if (filters.dir !== undefined) {
-    params.set('dir', filters.dir);
-  }
-  if (filters.page !== undefined) {
-    params.set('page', String(filters.page));
-  }
-  if (filters.per_page !== undefined) {
-    params.set('per_page', String(filters.per_page));
-  }
-
-  const query = params.toString();
+export function listLocations(filters: LocationFilters = {}): Promise<Page<Location>> {
+  const query = collectionParams(filters).toString();
   const path = query === '' ? '/api/v1/locations' : '/api/v1/locations?' + query;
   return request<Page<Location>>(path);
 }
