@@ -37,6 +37,7 @@ List the Android tree with `git ls-files mobile/android`: `app/build` holds thou
 | `make test` | `go test ./...` and the web tests. |
 | `make check` | gofmt, vet, staticcheck, gocognit, vue-tsc, ESLint, the Vite build, then one Go/Vitest pass with coverage. The correctness gate; CI runs it beside the budgets and the audit, and the coverage reports Sonar reads fall out of it. |
 | `make check-web` | The SPA half of that — `vue-tsc`, ESLint, Vitest — for a loop that touches only `web/`. |
+| `make check-head` | The Go half of `make check` against `HEAD` in a throwaway worktree, so a working tree carrying someone else's unfinished change cannot answer for this one. `make check` reads the tree; this reads the commit. |
 | `make token-parity BASE=<ref>` | Builds the SPA CSS at `BASE` (default `master`) and at the working tree, resolves every renamed palette utility through the token chain, and fails if a pair paints a different colour. How a colour-token sweep proves "nothing changed". |
 | `make cover` | That same test pass on its own: Go and web coverage into `coverage.out` and `web/coverage/lcov.info`. |
 | `make size` · `make rss` · `make cold` · `make budgets` | Enforce the budgets in `docs/REWRITE.md`; each fails over budget, and `budgets` runs all three. |
@@ -53,7 +54,7 @@ Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test
 
 Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make. Add a dependency with `go get module@version`, not by hand-editing `go.mod`.
 
-While iterating, run the narrow check for what you touched — `go test ./internal/x`, `cd web && pnpm vitest run src/y.test.ts`, `make android`. Run `make check` once before the push, `make workflows` when you touch `.github/workflows`, together with the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate.
+While iterating, run the narrow check for what you touched — `go test ./internal/x`, `cd web && pnpm vitest run src/y.test.ts`, `make android`. Run `make check` once before the push, `make workflows` when you touch `.github/workflows`, together with the shipping gate (`make budgets`, `make audit`, `make image-size`) when the change touches the build or a dependency. Do not push with a red gate. When `make check` fails in a package this change never touched, `make check-head` decides whether the commit is red or the tree is.
 
 ## Go conventions
 
@@ -77,6 +78,7 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 - Tailwind scans every file under `web/`, tests included, so a class name spelled out in a test reaches the bundle. `style.css` pins `@source not "./**/*.test.ts"`; a new fixture file needs the same treatment.
 - Every user-facing string goes through `vue-i18n` (`en` and `pt-BR`, `pt-BR` typed against the `en` schema). A missing key is a `vue-tsc` failure. The API answers rule tokens, never prose.
 - The API lives behind `web/src/api.ts`; screens call one function each and never `fetch` directly.
+- A module holds only state a caller cannot own: a monotonic counter, a single-flight promise, a debounce handle. Anything with a lifecycle lives in a closure and is disposed with it — `installTheme` owns the live theme preference, no module-scope variable holds it.
 - Tests: Vitest + Vue Test Utils, API module mocked with `vi.mock`. Assert rendered text with `[data-test="…"]` hooks, not CSS classes or snapshots. Colocated `*.test.ts` files are the only ones Vitest picks up.
 
 ## Kotlin conventions (mobile/android)
