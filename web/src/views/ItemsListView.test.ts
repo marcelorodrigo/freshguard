@@ -132,6 +132,35 @@ describe('ItemsListView', () => {
     ).toBeUndefined();
   });
 
+  it('drops the page links the moment the search box changes', async () => {
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem()], {
+        next: 'http://example.com/api/items?cursor=next-page&limit=10&sort=name',
+      }),
+    );
+
+    await mountView();
+    expect(wrapper.find('[data-test="items-next"]').exists()).toBe(true);
+
+    vi.useFakeTimers();
+    await wrapper.find('[data-test="items-search"]').setValue('milk');
+
+    // Next would step into a page built for the old filter, so it goes before
+    // the debounced read for the new one.
+    expect(wrapper.find('[data-test="items-next"]').exists()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('shows the empty state when the collection has no items', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([]));
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="items-empty"]').text()).toContain(
+      en.items.emptyTitle,
+    );
+  });
+
   it('sorts by the column header it names, returning to the first page', async () => {
     await mountView();
 

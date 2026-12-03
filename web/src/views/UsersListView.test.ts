@@ -130,6 +130,9 @@ describe('UsersListView', () => {
     expect(wrapper.findAll('[data-test="user-created"]')).toHaveLength(0);
     expect(wrapper.findAll('[data-test="user-updated"]')).toHaveLength(0);
 
+    // The admin list draws no checkboxes: it has no bulk action to select for.
+    expect(wrapper.findAll('input[type="checkbox"][data-test^="user-select"]')).toHaveLength(0);
+
     await wrapper.find('[data-test="user-column-created"]').setValue(true);
     await wrapper.find('[data-test="user-column-updated"]').setValue(true);
     expect(wrapper.findAll('[data-test="user-created"]')).toHaveLength(2);

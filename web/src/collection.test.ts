@@ -325,7 +325,7 @@ describe('createCollection', () => {
     collection.dispose();
   });
 
-  it('schedules nothing after disposal and cancels a pending read', async () => {
+  it('schedules nothing after disposal and cancels a pending debounce', async () => {
     vi.useFakeTimers();
     const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
     const collection = create(read);

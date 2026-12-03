@@ -111,6 +111,7 @@ const deleteBody = computed(() =>
     : t('locations.deleteModal'),
 );
 
+/** The parent select needs every location, not just the visible page. */
 async function loadAllLocations(): Promise<void> {
   optionsLoading.value = true;
   optionsError.value = '';

@@ -1,4 +1,4 @@
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 
 import { cursorOf, type CollectionQuery, type Page } from './api';
 
@@ -58,9 +58,10 @@ export interface CollectionOptions<Row extends { id: string }, Sort extends stri
 export function createCollection<Row extends { id: string }, Sort extends string>(
   options: CollectionOptions<Row, Sort>,
 ): Collection<Row, Sort> {
-  // `ref` types its value through `UnwrapRef`, which a generic row type does
-  // not survive; a row is plain data, so the cast states what stays true.
-  const rows = ref<Row[]>([]) as Ref<Row[]>;
+  // Shallow on purpose: a page replaces the array wholesale, and `ref` would
+  // type the value through `UnwrapRef`, which a generic row type does not
+  // survive.
+  const rows = shallowRef<Row[]>([]);
   const loading = ref(false);
   const failure = ref('');
   const cursors = ref<Cursors>({});

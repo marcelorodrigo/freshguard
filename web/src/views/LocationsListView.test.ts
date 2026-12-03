@@ -333,6 +333,15 @@ describe('LocationsListView', () => {
     expect(wrapper.findAll('[data-test="location-row"]')).toHaveLength(1);
   });
 
+  it('shows the empty state when the collection has no locations', async () => {
+    listed = [];
+    await mountView();
+
+    expect(wrapper.find('[data-test="locations-empty"]').text()).toContain(
+      en.locations.emptyTitle,
+    );
+  });
+
   it('sorts by the column header it names', async () => {
     await mountView();
 
