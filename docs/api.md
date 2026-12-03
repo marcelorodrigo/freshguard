@@ -78,7 +78,6 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | PATCH | `/api/v1/items/{id}` | session | Update. |
 | DELETE | `/api/v1/items/{id}` | session | Delete (batches cascade). |
 | POST | `/api/v1/items/bulk-delete` | session | Delete many. |
-| GET | `/api/v1/items/{id}/batches` | session | Batches of one item. |
 | POST | `/api/v1/items/{id}/batches` | session | Add a batch. |
 | PATCH | `/api/v1/batches/{id}` | session | Update a batch. |
 | DELETE | `/api/v1/batches/{id}` | session | Delete a batch. |
@@ -210,7 +209,7 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 ### Batches
 
-`GET /api/v1/items/{id}/batches?sort=expires_at&dir=asc` — default `expires_at asc`, matching the relation manager. One item's batches are a plain list, not a collection: no `limit` and no cursor.
+One item's batches are a plain list inside `GET /api/v1/items/{id}`, not a collection: no `limit` and no cursor.
 
 `POST /api/v1/items/{id}/batches`
 

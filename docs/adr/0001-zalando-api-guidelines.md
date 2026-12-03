@@ -62,6 +62,8 @@ Gone: `POST /api/items/bulk-delete`, `POST /api/locations/bulk-delete` (`#152` a
 
 `?limit=` (default 10, max 100), `?cursor=` (opaque, base64url of the sort key, id, direction and applied filters), `?sort=` (comma-separated, `+`/`-` prefixed; `dir` is gone — `#137`). Defaults unchanged: `items` and `locations` and `users` sort by `name asc`.
 
+The cursor's semantics are the part a reader gets wrong, so they are pinned where the manual keeps them, in `docs/api.md` §Collections: a cursor **resumes after** the row it names, `self` is the cursor the request resumed from, `prev`/`next` are the exact neighbours, and `last` lands on the page that **ends** the collection. An implementation that resumes *at* the row builds a page that repeats it.
+
 ```json
 {
   "items": [],

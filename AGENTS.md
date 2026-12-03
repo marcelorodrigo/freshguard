@@ -20,7 +20,7 @@ internal/httpapi/    routes, middleware, JSON envelope, SPA serving
 internal/web/        go:embed all:dist + SPA fallback
 web/                 Vue 3.5 + Vite 8 + Tailwind 4 SPA, pnpm
 mobile/android/      capability host: WebView + bridge + alarms + updater (Kotlin)
-docs/                the spec set: rewrite, architecture, schema, api, import, deployment, releases
+docs/                the spec set: rewrite, architecture, schema, api, import, deployment, releases, adr/
 ```
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. Update `docs/architecture.md` when adding a package.
@@ -50,7 +50,7 @@ List the Android tree with `git ls-files mobile/android`: `app/build` holds thou
 | `make android-helpers` | The table tests for the two shell helpers the Android build depends on: the tag-to-versionCode mapping (`.github/scripts/android-version.sh`) and the JDK discovery. CI runs it before building. |
 | `make clean` · `make clean-data` | Drop build output; `clean-data` also deletes `data/` and `data-dev/` (destructive). |
 
-Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/session.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`.
+Single Go test: `go test ./internal/httpapi -run TestHealth -v`. Single web test: `cd web && pnpm vitest run src/session.test.ts`. Format: `make fmt`. Static analysis alone: `make staticcheck`, which runs the tool pinned by the `tool` directive in `go.mod`, and `make complexity`, which is `gocognit -test`: the 15-point budget counts `_test.go` too, so a table's assertions belong in a helper. A reviewer bot's findings arrive as HTML through `gh api` and nothing else: `make review PR=<n>`, and `make review` alone says what it needs.
 
 Nothing is vendored, so the module is read from the module cache. The Makefile exports `GOFLAGS=-mod=readonly`, which makes a missing `go.sum` entry a failure instead of a silent rewrite of `go.mod`; export the same before running `go` commands outside make. Add a dependency with `go get module@version`, not by hand-editing `go.mod`.
 
@@ -67,6 +67,7 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 - IDs are UUIDv7 text from `internal/ids`; timestamps are RFC3339 UTC; `expires_at` is date-only `YYYY-MM-DD`. Date-only logic follows `FRESHGUARD_TZ`.
 - Validation failures are `FieldError{Field, Rule}` rule tokens (`required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`), never prose.
 - Tests are table-driven where the cases differ only in input, and use `t.TempDir()` for a data directory. `httptest` covers handlers and the Open Food Facts fake; do not mock the database. The `testClock`/`testEnv` helpers are the pattern.
+- Anything that emits a token or a link the API parses back — a cursor, a page link — gets a round-trip property test over a generated collection, not three examples: every link the API hands out decodes, paging visits each row once, and `last` ends at the final row. The Kotlin `WebOriginTest` is the same rule for an origin parser.
 - Serve JSON through `httpapi`'s envelope helpers so `{"error":{"code":…}}` and `Content-Type` stay uniform.
 
 ## Vue and TypeScript conventions
@@ -99,6 +100,8 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 Conventional commits, scoped by area when it helps (`feat(auth): …`); the types that are allowed are the ones `.github/workflows/pr-title.yml` gates, and a dependency bump is one of them, `deps:`, because release-please only renders its dependency section for that literal type — which is why Dependabot no longer writes `chore(deps)`. Keep commits small and green; prefer a new commit over amending a published one.
 
 Work each ticket on `feat/<issue>-<slug>` from `master`; commit there, push, and open the PR. `master` takes merged PRs only. Never commit `.env`, `data/`, `bin/` or a built `internal/web/dist`.
+
+A reviewer bot reads every pull request, and its findings are reachable only through `gh api`, wrapped in HTML: `make review PR=<n>` prints them one line each, and answers with what it needs when `PR` is absent.
 
 release-please owns the version, `CHANGELOG.md` and the tag. Do not run `git tag`, do not hand-edit the changelog, and do not add a second release path: a release is a merge of the bot's `chore(release): X.Y.Z` pull request. `docs/releases.md` is the release contract, and the place a renewed `RELEASE_PLEASE_TOKEN`'s expiry date goes.
 
