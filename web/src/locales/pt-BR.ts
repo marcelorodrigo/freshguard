@@ -262,6 +262,7 @@ export const ptBR: MessageSchema = {
     ptBR: 'Português do Brasil',
   },
   theme: {
+    group: 'Tema',
     system: 'Sistema',
     light: 'Claro',
     dark: 'Escuro',

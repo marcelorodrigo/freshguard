@@ -7,6 +7,7 @@ import {
   resolveDark,
   setTheme,
   storedTheme,
+  THEME_EVENT,
   THEME_STORAGE_KEY,
   type Theme,
 } from './theme';
@@ -214,5 +215,71 @@ describe('installTheme', () => {
 
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(device.listenerCount()).toBe(0);
+  });
+
+  /** Another tab writing the preference: `storage` fires only in this one. */
+  function otherTabStored(value: string): void {
+    localStorage.setItem(THEME_STORAGE_KEY, value);
+    window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY }));
+  }
+
+  describe('across tabs', () => {
+    it('paints a preference another tab stored', () => {
+      fakeDarkQuery(false);
+      const dispose = installTheme();
+
+      otherTabStored('dark');
+
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      dispose();
+    });
+
+    it('broadcasts so every mounted switch follows, not just the root element', () => {
+      fakeDarkQuery(false);
+      const heard: Theme[] = [];
+      const listener = (event: Event): void => {
+        heard.push((event as CustomEvent<Theme>).detail);
+      };
+      document.addEventListener(THEME_EVENT, listener);
+      const dispose = installTheme();
+
+      otherTabStored('light');
+
+      expect(heard).toEqual(['light']);
+      document.removeEventListener(THEME_EVENT, listener);
+      dispose();
+    });
+
+    it('falls back to system when the stored value is not a preference', () => {
+      fakeDarkQuery(true);
+      setTheme('light');
+      const dispose = installTheme();
+
+      otherTabStored('fr');
+
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      dispose();
+    });
+
+    it('ignores a storage event for another key', () => {
+      fakeDarkQuery(false);
+      const dispose = installTheme();
+
+      localStorage.setItem('freshguard.locale', 'pt-BR');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'freshguard.locale' }));
+
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+      dispose();
+    });
+
+    it('stops following other tabs once disposed', () => {
+      fakeDarkQuery(false);
+      const dispose = installTheme();
+
+      dispose();
+      otherTabStored('dark');
+
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+    });
   });
 });

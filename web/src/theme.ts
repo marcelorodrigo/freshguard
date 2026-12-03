@@ -16,9 +16,10 @@ const DARK_QUERY = '(prefers-color-scheme: dark)';
 /**
  * The in-page broadcast `setTheme` sends, so an installed subscription can keep
  * the live preference without the module holding it: the value lives in the
- * closure `installTheme` returns, and this event is the only way in.
+ * closure `installTheme` returns, and this event is the only way in. Every
+ * mounted switch listens to it through `useTheme`.
  */
-const THEME_EVENT = 'freshguard:theme';
+export const THEME_EVENT = 'freshguard:theme';
 
 /** Reads the preference a previous visit stored, when storage is available. */
 export function storedTheme(): Theme | null {
@@ -110,10 +111,11 @@ export function installTheme(): () => void {
   let applied: Theme = initialTheme();
   applyTheme(applied);
 
-  const query = darkQuery();
-  if (query === null || typeof document === 'undefined') {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
     return () => {};
   }
+
+  const query = darkQuery();
 
   const onDeviceChange = (): void => {
     applyTheme(applied);
@@ -124,11 +126,28 @@ export function installTheme(): () => void {
     applyTheme(applied);
   };
 
-  query.addEventListener('change', onDeviceChange);
+  /**
+   * Another tab wrote the preference. `storage` does not fire in the tab that
+   * made the change, so this is how the others hear about it; the broadcast is
+   * re-sent rather than only repainting, so every mounted switch follows too.
+   */
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key !== THEME_STORAGE_KEY) {
+      return;
+    }
+
+    applied = storedTheme() ?? 'system';
+    applyTheme(applied);
+    document.dispatchEvent(new CustomEvent<Theme>(THEME_EVENT, { detail: applied }));
+  };
+
+  query?.addEventListener('change', onDeviceChange);
   document.addEventListener(THEME_EVENT, onChoice);
+  window.addEventListener('storage', onStorage);
 
   return () => {
-    query.removeEventListener('change', onDeviceChange);
+    query?.removeEventListener('change', onDeviceChange);
     document.removeEventListener(THEME_EVENT, onChoice);
+    window.removeEventListener('storage', onStorage);
   };
 }

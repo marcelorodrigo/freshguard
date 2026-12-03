@@ -268,6 +268,7 @@ export const en = {
     ptBR: 'Português do Brasil',
   },
   theme: {
+    group: 'Theme',
     system: 'System',
     light: 'Light',
     dark: 'Dark',
