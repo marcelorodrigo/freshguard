@@ -322,6 +322,13 @@
       "sourceType": "github",
       "skillPath": "skills/golang-uber-fx/SKILL.md",
       "computedHash": "7bd69481beedc29e253780bf03c39fc9c52924dfb9993b96576fa303e12ed67b"
+    },
+    "ui-sdk": {
+      "source": "vercel-labs/ui",
+      "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
+      "sourceType": "github",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e"
     }
   }
 }
