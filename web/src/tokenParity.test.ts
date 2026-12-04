@@ -159,4 +159,29 @@ describe('comparePairs', () => {
   it('reports a token the stylesheet never declares', () => {
     expect(unknown?.after).toBeNull();
   });
+
+  it('resolves a fallback that is itself a function, without leaking a parenthesis', () => {
+    // The regex that stops at the first `)` leaves half of `oklch(...` in the
+    // value, and `parseTokens` then hands a broken colour to the measurement.
+    const properties = new Map([
+      ['--brand', 'oklch(48% 0.11 122)'],
+      ['--alias', 'var(--missing, oklch(72% 0.13 122))'],
+    ]);
+    expect(resolveValue('var(--missing, oklch(72% 0.13 122))', properties)).toBe(
+      'oklch(72% 0.13 122)',
+    );
+    expect(resolveValue('var(--brand, oklch(48% 0.11 122))', properties)).toBe('oklch(48% 0.11 122)');
+  });
+
+  it('stops on a cycle instead of expanding to the round limit', () => {
+    const properties = new Map([
+      ['--a', 'var(--b)'],
+      ['--b', 'var(--a)'],
+    ]);
+    expect(resolveValue('var(--a)', properties)).toContain('var(--');
+  });
+
+  it('leaves an undeclared reference visibly broken', () => {
+    expect(resolveValue('var(--nope)', new Map())).toBe('undefined(--nope)');
+  });
 });

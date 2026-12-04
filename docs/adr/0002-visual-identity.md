@@ -22,15 +22,15 @@ The SPA paints through 45 semantic tokens in `web/src/style.css`, but every one 
 
 2. **Colour is authored, not inherited.** Every colour token in `style.css` becomes an OKLCH literal. No token references Tailwind's `--color-*` palette: a palette refresh must not repaint the product, and a colour decision must be readable in one file.
 
-3. **The token architecture keeps its names and gains four.** `surface*`, `ink*`, `line*`, `accent*`, `warn*` and `danger*` stay as they are, so no screen has to be rewritten to be repainted: 45 tokens become 46. `info*` (three tokens) is retired — it painted two screens, and it holds the region between the brand and the danger hue that this palette does not have room for. Added: **`--warn`**, the amber the "today" mark is drawn from, and **`--mark-fresh`, `--mark-today`, `--mark-expired`**, the only tokens allowed to carry a state on their own. "Expires soon" is not a fourth colour: it is today's mark drawn as a 1.5 px ring, so the legend stays three colours wide and the step is carried by shape.
+3. **The token architecture keeps its names and gains four.** `surface*`, `ink*`, `line*`, `accent*`, `warn*` and `danger*` stay as they are, so no screen has to be rewritten to be repainted: 45 tokens become 46. `info*` (three tokens) is retired — it painted two screens, and it holds the region between the brand and the danger hue that this palette does not have room for. Added: **`--warn`**, the amber the "today" mark is drawn from, and **`--mark-fresh`, `--mark-today`, `--mark-expired`**, the only tokens whose value is allowed to differ *between* states — and even they are never drawn alone: every mark sits beside its word, because `docs/ux-criteria.md` §6 forbids a state signalled by colour only. The separation rule below exists so the colour can be *skimmed* without reading, not so it can stand in for the text. "Expires soon" is not a fourth colour: it is today's mark drawn as a 1.5 px ring, so the legend stays three colours wide and the step is carried by shape.
 
 4. **The declared pair list is the contract.** 25 pairs — 17 at 4.5:1 and 8 at 3:1 — checked in both schemes, with the ratios below. A new colour relationship enters the palette by adding a pair, not by looking right. The list and its test land with the first redesigned screen; what ships *here* is `web/src/contrast.ts`, the instrument that produces these numbers (OKLCH → sRGB, the WCAG formula, Machado's dichromacy matrices, OKLab distance), because a table of ratios nobody can recompute is a claim rather than evidence.
 
-5. **Hue marks an exception; lightness carries meaning.** A state mark stays ≥ 0.08 OKLab from the other two under protanopia, deuteranopia and tritanopia, and the pair stays ≥ 0.08 OKLab apart once the hue is removed entirely. That is why `--mark-fresh` is neutral: "nothing to do" is the absence of colour. Exceptions are what the page draws attention to, and the legend is skimmable for the ~8 % of men who cannot separate the green from the red.
+5. **Hue marks an exception; lightness carries meaning.** A state mark stays ≥ 0.08 OKLab from the other two under protanopia, deuteranopia and tritanopia, and the pair stays ≥ 0.08 OKLab apart once the hue is removed entirely. That is why `--mark-fresh` is neutral: "nothing to do" is the absence of colour. Exceptions are what the page draws attention to, and the legend is skimmable for the ~8 % of men who cannot separate the green from the red. This is a redundancy rule on top of §6, never a replacement for it: the mark and its word are one control.
 
 6. **One typeface: Figtree.** A variable OFL face, self-hosted as one 20 KB woff2 (latin, which covers `en` and `pt-BR`), `font-display: swap`, with a metric-matched system fallback. Display 680 at −0.024em, body 15 px at 1.6, tabular numerals everywhere a quantity or a date appears, and no second family. Sora was rejected as too technical for a household; Instrument Sans as too editorial at 30 KB. Both were prototyped on this palette and both are a font override away.
 
-7. **The frame is fixed, so screens inherit it instead of inventing it.** The values below are the whole of it: a 4 px spacing base with one rhythm token, exactly three radii, line-first elevation with two shadow levels per scheme, three durations and two easings, and 44 px primary controls.
+7. **The frame is fixed, so screens inherit it instead of inventing it.** The values below are the whole of it: a 4 px spacing base with one rhythm token, three surface radii plus the badge's own small one, line-first elevation with two shadow levels per scheme, three durations and two easings, and 44 px primary controls.
 
 8. **The freeze list is untouched.** System/Light/Dark only, no accent picker, no per-origin palette, no high-contrast variant. Two branches are the whole surface, which is what makes the pair list finite.
 
@@ -133,11 +133,11 @@ Separation is measured after simulating each dichromacy, and again after removin
 | Scheme | Pair | Protanopia | Deuteranopia | Tritanopia | Greyscale |
 | --- | --- | --- | --- | --- | --- |
 | light | `--mark-fresh` vs `--mark-today` | 0.145 | 0.125 | 0.118 | 0.084 |
-| light | `--mark-fresh` vs `--mark-expired` | 0.287 | 0.201 | 0.245 | 0.174 |
-| light | `--mark-today` vs `--mark-expired` | 0.185 | 0.119 | 0.128 | 0.089 |
-| dark | `--mark-fresh` vs `--mark-today` | 0.241 | 0.276 | 0.244 | 0.369 |
-| dark | `--mark-fresh` vs `--mark-expired` | 0.086 | 0.171 | 0.203 | 0.171 |
-| dark | `--mark-today` vs `--mark-expired` | 0.155 | 0.105 | 0.138 | 0.198 |
+| light | `--mark-fresh` vs `--mark-expired` | 0.287 | 0.201 | 0.245 | 0.219 |
+| light | `--mark-today` vs `--mark-expired` | 0.185 | 0.119 | 0.128 | 0.135 |
+| dark | `--mark-fresh` vs `--mark-today` | 0.241 | 0.276 | 0.244 | 0.236 |
+| dark | `--mark-fresh` vs `--mark-expired` | 0.086 | 0.171 | 0.203 | 0.129 |
+| dark | `--mark-today` vs `--mark-expired` | 0.155 | 0.105 | 0.138 | 0.107 |
 
 ## The frame
 

@@ -46,6 +46,19 @@ describe('parseColour', () => {
   it.each(['rgb(1,2,3)', '#ffff', 'rebeccapurple', 'oklch(50%)'])('refuses %s', (value) => {
     expect(() => parseColour(value)).toThrow(/unsupported/);
   });
+
+  it.each(['#0g0000', '#0g0', '#12345z'])('refuses the malformed hex %s', (value) => {
+    // `parseInt` stops at the first non-hex digit, so a typo would otherwise
+    // measure as black — and a contrast check against white would pass.
+    expect(() => parseColour(value)).toThrow(/unsupported hex/);
+  });
+
+  it('refuses an alpha it cannot measure', () => {
+    // `Rgb` has three channels; a translucent token measured as opaque reports
+    // a ratio the screen never paints.
+    expect(() => parseColour('oklch(0% 0 0 / 0)')).toThrow(/alpha/);
+    expect(() => parseColour('oklch(50% 0.02 80 / 45%)')).toThrow(/alpha/);
+  });
 });
 
 describe('contrastRatio', () => {

@@ -94,7 +94,9 @@ const hexToRgb = (value: string): Rgb => {
       : digits.length === 6
         ? [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 6)]
         : null;
-  if (pairs === null) throw new Error(`parse colour: unsupported hex "${value}"`);
+  if (pairs === null || !/^[0-9a-f]+$/i.test(digits)) {
+    throw new Error(`parse colour: unsupported hex "${value}"`);
+  }
   return [
     parseInt(pairs[0] ?? '00', 16) / 255,
     parseInt(pairs[1] ?? '00', 16) / 255,
@@ -102,14 +104,21 @@ const hexToRgb = (value: string): Rgb => {
   ];
 };
 
-/** `oklch(48% 0.11 122)` — a percentage or 0…1 lightness — or a hex literal. */
-const OKLCH = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*[\d.]+%?\s*)?\)$/;
+/**
+ * `oklch(48% 0.11 122)` — a percentage or 0…1 lightness. An alpha component is
+ * refused rather than dropped: `Rgb` carries three channels, and a translucent
+ * token measured as if it were opaque reports a ratio the screen never paints.
+ */
+const OKLCH = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*(\/\s*[\d.]+%?\s*)?\)$/;
 
 export function parseColour(value: string): Rgb {
   const text = value.trim();
   if (text.startsWith('#')) return hexToRgb(text);
   const match = OKLCH.exec(text);
   if (match === null) throw new Error(`parse colour: unsupported value "${value}"`);
+  if (match[5] !== undefined) {
+    throw new Error(`parse colour: alpha is not measured in "${value}"`);
+  }
   const raw = Number(match[1]);
   const lightness = match[2] === '%' ? raw / 100 : raw;
   return oklchToRgb(lightness, Number(match[3]), Number(match[4]));
