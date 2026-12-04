@@ -6,10 +6,18 @@
   the WCAG contrast formula, simulates the three dichromacies and compares
   colours in OKLab, so a palette claim is a number rather than an opinion.
 
-  Nothing here imports a library or touches the DOM: the checks that consume it
-  are tests and a prototype runner, and the first implementation ticket reuses
-  the same functions against `style.css` when the declared token pairs land.
+  Nothing here imports a library or touches the DOM. Token parsing is *not*
+  re-implemented here: `tokenParity.ts` already walks a stylesheet's branches,
+  and `parseTokens` delegates to it so the two ask the same parser. What this
+  module adds is that value's meaning — a ratio, a simulated dichromat's view,
+  a distance in OKLab.
+
+  The consumers are the tests that land with the first redesigned screen: the
+  declared pair list from `docs/adr/0002-visual-identity.md`, and the rule that a
+  state mark must survive any dichromacy on lightness alone.
 */
+
+import { customProperties, resolveValue, type CustomProperties } from './tokenParity';
 
 /** A colour in sRGB, each channel 0…1. */
 export type Rgb = readonly [number, number, number];
@@ -77,8 +85,8 @@ export function oklchToRgb(lightness: number, chroma: number, hue: number): Rgb 
   ];
 }
 
-/** OKLCH to RGBA from a hex literal, so `#fff` and `oklch(…)` are interchangeable. */
-function hexToRgb(value: string): Rgb {
+/** A hex literal as sRGB, so `#fff` and `oklch(…)` are interchangeable. */
+const hexToRgb = (value: string): Rgb => {
   const digits = value.slice(1);
   const pairs =
     digits.length === 3
@@ -92,7 +100,7 @@ function hexToRgb(value: string): Rgb {
     parseInt(pairs[1] ?? '00', 16) / 255,
     parseInt(pairs[2] ?? '00', 16) / 255,
   ];
-}
+};
 
 /** `oklch(48% 0.11 122)` — a percentage or 0…1 lightness — or a hex literal. */
 const OKLCH = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*[\d.]+%?\s*)?\)$/;
@@ -107,15 +115,10 @@ export function parseColour(value: string): Rgb {
   return oklchToRgb(lightness, Number(match[3]), Number(match[4]));
 }
 
-/** A hex literal for a swatch list, rounded the way a stylesheet would print it. */
-export function rgbToHex(rgb: Rgb): string {
-  return `#${rgb.map((channel) => Math.round(clamp01(channel) * 255).toString(16).padStart(2, '0')).join('')}`;
-}
-
 /** WCAG 2.x relative luminance, from the *encoded* sRGB channels. */
 export function relativeLuminance(rgb: Rgb): number {
-  const [r, g, b] = rgb.map(decode) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [red, green, blue] = rgb;
+  return 0.2126 * decode(red) + 0.7152 * decode(green) + 0.0722 * decode(blue);
 }
 
 const asRgb = (colour: Rgb | string): Rgb => (typeof colour === 'string' ? parseColour(colour) : colour);
@@ -130,9 +133,13 @@ export function contrastRatio(first: Rgb | string, second: Rgb | string): number
 
 /** How one dichromat sees a colour. */
 export function simulateCvd(colour: Rgb | string, type: Cvd): Rgb {
-  const [r, g, b] = asRgb(colour).map(decode) as [number, number, number];
+  const [red, green, blue] = asRgb(colour);
+  const [linearRed, linearGreen, linearBlue] = [decode(red), decode(green), decode(blue)];
   const [rowR, rowG, rowB] = CVD_MATRICES[type];
-  const channel = (row: Rgb): number => encode(clamp01(row[0] * r + row[1] * g + row[2] * b));
+  const channel = (row: Rgb): number => {
+    const [first, second, third] = row;
+    return encode(clamp01(first * linearRed + second * linearGreen + third * linearBlue));
+  };
   return [channel(rowR), channel(rowG), channel(rowB)];
 }
 
@@ -147,8 +154,9 @@ export function desaturate(colour: Rgb | string): Rgb {
 }
 
 /** OKLab, for distances that match how far apart two colours look. */
-export function oklab(colour: Rgb | string): Rgb {
-  const [r, g, b] = asRgb(colour).map(decode) as [number, number, number];
+function oklab(colour: Rgb | string): Rgb {
+  const [red, green, blue] = asRgb(colour);
+  const [r, g, b] = [decode(red), decode(green), decode(blue)];
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -180,9 +188,6 @@ export function hueDistance(first: number, second: number): number {
   return arc > 180 ? 360 - arc : arc;
 }
 
-const DECLARATION = /(--[a-z0-9-]+)\s*:\s*([^;{}]+);/g;
-const VAR_REFERENCE = /^var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]+))?\)$/;
-
 /** The two branches a token sheet declares, keeping the raw values in order. */
 export interface TokenSheet {
   light: Record<string, string>;
@@ -196,42 +201,28 @@ export interface TokenSheet {
  * has to catch, and `style.css` itself is authored as a chain of references.
  */
 export function parseTokens(css: string): TokenSheet {
-  const light: Record<string, string> = {};
-  const dark: Record<string, string> = {};
+  const light = customProperties(css, 'light');
+  // The dark branch is the light one layered over its own overrides: a sheet
+  // that declares only `--surface` in `.dark` still answers for `--ink`.
+  const dark = new Map([...light, ...customProperties(css, 'dark')]);
 
-  const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-  for (const [, selectors = '', body = ''] of blocks) {
-    const isDark = /(^|,)\s*\.dark\b/.test(selectors);
-    const target = isDark ? dark : light;
-    for (const [, name = '', value = ''] of body.matchAll(DECLARATION)) {
-      target[name] = value.trim();
-    }
-  }
-
-  /**
-   * A branch sees its own declarations first and the other branch second: a
-   * dark branch that only overrides `--surface` still resolves `--ink`, and a
-   * branch that references a token neither declares is a typo, not a hole.
-   */
-  const resolveIn = (sheet: Record<string, string>, other: Record<string, string>) => {
-    const resolve = (name: string, seen: readonly string[]): string => {
-      if (seen.includes(name)) throw new Error(`resolve token: cycle through ${name}`);
-      const value = sheet[name] ?? other[name];
-      if (value === undefined) throw new Error(`resolve token: ${name} is not declared`);
-      const reference = VAR_REFERENCE.exec(value);
-      if (reference === null) return value;
-      const [, referenced = '', fallback] = reference;
-      if (!(referenced in sheet) && !(referenced in other)) {
-        if (fallback !== undefined) return fallback.trim();
-        throw new Error(`resolve token: ${name} reads undeclared ${referenced}`);
+  const resolveBranch = (branch: CustomProperties): Record<string, string> => {
+    const resolved: Record<string, string> = {};
+    for (const name of branch.keys()) {
+      const value = resolveValue(branch.get(name) ?? '', branch);
+      // `resolveValue` leaves what it cannot expand in place, which is exactly
+      // what a typo and a cycle both look like. A palette that silently measures
+      // an unresolved string is the failure this guard exists for.
+      if (value.includes('undefined(--')) {
+        throw new Error(`resolve token: ${name} is undeclared or reads an undeclared token`);
       }
-      return resolve(referenced, [...seen, name]);
-    };
-    return Object.fromEntries(Object.keys(sheet).map((name) => [name, resolve(name, [])]));
+      if (value.includes('var(--')) {
+        throw new Error(`resolve token: cycle through ${name}`);
+      }
+      resolved[name] = value;
+    }
+    return resolved;
   };
 
-  return {
-    light: resolveIn(light, dark),
-    dark: resolveIn({ ...light, ...dark }, light),
-  };
+  return { light: resolveBranch(light), dark: resolveBranch(dark) };
 }

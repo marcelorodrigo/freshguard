@@ -155,7 +155,7 @@ None of these tests exist yet: they land with the first redesigned screen, which
 
 ## 12. What this hands to the redesign
 
-- The **palette** ships with its token-pair list, passing §2 in both schemes. A colour decision is not finished until its pairs are listed and green. [`docs/adr/0002`](adr/0002-visual-identity.md) is the first palette to arrive that way: its 26 pairs and its state-mark rule are the shape this section expects, and implementing them is where §2's test first exists.
+- The **palette** ships with its token-pair list, passing §2 in both schemes. A colour decision is not finished until its pairs are listed and green. [`docs/adr/0002`](adr/0002-visual-identity.md) is the first palette to arrive that way: its 25 pairs and its state-mark rule are the shape this section expects, and implementing them is where §2's test first exists.
 - The **component strategy** inherits §4 and §5: a shared control is what makes the focus ring and the Enter/Space behaviour checkable rather than reviewed.
 - Every **prototype** is judged against §10, at the widths of §3, in the states of §7.
 - **Visual regression and rollout gates** are a delivery decision, deliberately outside this bar.

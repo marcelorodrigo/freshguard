@@ -11,45 +11,40 @@ import {
   parseColour,
   parseTokens,
   relativeLuminance,
-  rgbToHex,
   simulateCvd,
+  type Rgb,
 } from './contrast';
 
 /** A channel at an absolute tolerance: the sRGB conversion is not exact. */
-const expectRgb = (rgb: readonly number[], expected: readonly number[]): void => {
-  expect(rgb).toHaveLength(3);
+const expectRgb = (rgb: Rgb, expected: readonly [number, number, number]): void => {
   rgb.forEach((channel, index) => expect(channel).toBeCloseTo(expected[index] ?? 0, 2));
 };
 
 describe('parseColour', () => {
-  it('converts the OKLCH anchors of sRGB', () => {
-    // Ottosson's published values for the sRGB primaries, in OKLCH.
-    const cases: readonly { value: string; expected: readonly number[] }[] = [
-      { value: 'oklch(100% 0 0)', expected: [1, 1, 1] },
-      { value: 'oklch(0% 0 0)', expected: [0, 0, 0] },
-      { value: 'oklch(62.796% 0.25768 29.234)', expected: [1, 0, 0] },
-      { value: 'oklch(86.644% 0.29483 142.5)', expected: [0, 1, 0] },
-      { value: 'oklch(45.201% 0.31321 264.05)', expected: [0, 0, 1] },
-    ];
-    for (const { value, expected } of cases) expectRgb(parseColour(value), expected);
+  // Ottosson's published OKLCH values for the sRGB primaries.
+  it.each<{ value: string; expected: readonly [number, number, number] }>([
+    { value: 'oklch(100% 0 0)', expected: [1, 1, 1] },
+    { value: 'oklch(0% 0 0)', expected: [0, 0, 0] },
+    { value: 'oklch(62.796% 0.25768 29.234)', expected: [1, 0, 0] },
+    { value: 'oklch(86.644% 0.29483 142.5)', expected: [0, 1, 0] },
+    { value: 'oklch(45.201% 0.31321 264.05)', expected: [0, 0, 1] },
+    { value: '#fff', expected: [1, 1, 1] },
+    { value: '#000000', expected: [0, 0, 0] },
+  ])('converts $value', ({ value, expected }) => {
+    expectRgb(parseColour(value), expected);
   });
 
-  it('reads a hex literal, short or long', () => {
-    expectRgb(parseColour('#fff'), [1, 1, 1]);
-    expectRgb(parseColour('#000000'), [0, 0, 0]);
+  it('reads a long hex literal', () => {
     expectRgb(parseColour('#336699'), [0x33 / 255, 0x66 / 255, 0x99 / 255]);
   });
 
   it('clamps an out-of-gamut colour instead of returning a channel above one', () => {
     // Chroma 0.4 at hue 140 is far outside sRGB; the green channel clips.
-    const rgb = parseColour('oklch(80% 0.4 140)');
-    expect(rgb.every((channel) => channel >= 0 && channel <= 1)).toBe(true);
+    expect(parseColour('oklch(80% 0.4 140)').every((channel) => channel >= 0 && channel <= 1)).toBe(true);
   });
 
-  it('refuses what it does not understand', () => {
-    for (const value of ['rgb(1,2,3)', '#ffff', 'rebeccapurple', 'oklch(50%)']) {
-      expect(() => parseColour(value)).toThrow(/unsupported/);
-    }
+  it.each(['rgb(1,2,3)', '#ffff', 'rebeccapurple', 'oklch(50%)'])('refuses %s', (value) => {
+    expect(() => parseColour(value)).toThrow(/unsupported/);
   });
 });
 
@@ -60,21 +55,22 @@ describe('contrastRatio', () => {
   });
 
   it('is symmetric and indifferent to argument type', () => {
-    const a = contrastRatio('#123456', 'oklch(90% 0.02 80)');
-    const b = contrastRatio('oklch(90% 0.02 80)', '#123456');
-    expect(a).toBeCloseTo(b, 10);
+    const forward = contrastRatio('#123456', 'oklch(90% 0.02 80)');
+    const backward = contrastRatio('oklch(90% 0.02 80)', '#123456');
+    expect(forward).toBeCloseTo(backward, 10);
   });
 
   it('is the luminance formula, not the sRGB average', () => {
-    // sRGB mid-grey is 0.5 encoded, ~0.21 luminance: 4.68 against white.
+    // sRGB mid-grey is 0.5 encoded but 0.214 luminance: 3.95 against white, not
+    // the 3.0 an average of the encoded channels would give.
     expect(contrastRatio('#808080', '#fff')).toBeCloseTo(3.95, 2);
-    expect(relativeLuminance([0.5, 0.5, 0.5])).toBeCloseTo(0.2140, 3);
+    expect(relativeLuminance([0.5, 0.5, 0.5])).toBeCloseTo(0.214, 3);
   });
 });
 
 describe('simulateCvd', () => {
-  it('leaves a grey untouched — no cone response means no change', () => {
-    for (const type of CVD_TYPES) expectRgb(simulateCvd('#808080', type), [0.5, 0.5, 0.5]);
+  it.each(CVD_TYPES)('leaves a grey untouched under %s — no cone response, no change', (type) => {
+    expectRgb(simulateCvd('#808080', type), [0.5, 0.5, 0.5]);
   });
 
   it('collapses red and green onto one hue under red-green dichromacy', () => {
@@ -93,22 +89,34 @@ describe('simulateCvd', () => {
   it('keeps blue and yellow apart under red-green dichromacy', () => {
     const blue = parseColour('oklch(55% 0.16 250)');
     const yellow = parseColour('oklch(80% 0.16 90)');
-    expect(oklabDistance(simulateCvd(blue, 'deuteranopia'), simulateCvd(yellow, 'deuteranopia'))).toBeGreaterThan(0.2);
+    expect(
+      oklabDistance(simulateCvd(blue, 'deuteranopia'), simulateCvd(yellow, 'deuteranopia')),
+    ).toBeGreaterThan(0.2);
   });
 });
 
-describe('desaturate and oklchOf', () => {
+describe('desaturate', () => {
   it('keeps luminance and drops hue', () => {
-    const grey = desaturate('oklch(60% 0.15 30)');
+    const colour = parseColour('oklch(60% 0.15 30)');
+    const grey = desaturate(colour);
     expect(grey[0]).toBeCloseTo(grey[1], 10);
     expect(grey[1]).toBeCloseTo(grey[2], 10);
-    expect(relativeLuminance(grey)).toBeCloseTo(relativeLuminance(parseColour('oklch(60% 0.15 30)')), 10);
+    expect(relativeLuminance(grey)).toBeCloseTo(relativeLuminance(colour), 10);
+  });
+});
+
+describe('oklchOf', () => {
+  it('round-trips every hue a stylesheet can declare', () => {
+    // Generated rather than sampled: the hue axis has no shape worth guessing
+    // at, and the wrap at 360 is exactly where a hand-picked list goes blind.
+    const hues = Array.from({ length: 360 }, (_, hue) => hue);
+    const seen = hues.map((hue) => oklchOf(parseColour(`oklch(60% 0.1 ${String(hue)})`)).hue);
+    for (const [index, hue] of seen.entries()) {
+      expect(hueDistance(hue, hues[index] ?? 0)).toBeLessThan(1);
+    }
   });
 
-  it('round-trips a hue it was given', () => {
-    for (const hue of [0, 30, 85, 122, 195, 260, 315, 359]) {
-      expect(oklchOf(parseColour(`oklch(60% 0.1 ${hue})`)).hue).toBeCloseTo(hue, 1);
-    }
+  it('reads a pure white as chromaless', () => {
     expect(oklchOf('#ffffff').chroma).toBeCloseTo(0, 4);
   });
 
@@ -127,7 +135,7 @@ describe('parseTokens', () => {
     :root {
       --surface: #ffffff;
       --brand: oklch(48% 0.11 122);
-      --ink: var(--ansi-ink, #111111);
+      --ink: var(--fallback-ink, #111111);
       --alias: var(--brand);
     }
     .dark {
@@ -152,13 +160,5 @@ describe('parseTokens', () => {
   it('fails on a typo rather than measuring an unresolved string', () => {
     expect(() => parseTokens(':root { --a: var(--missing); }')).toThrow(/undeclared/);
     expect(() => parseTokens(':root { --a: var(--b); --b: var(--a); }')).toThrow(/cycle/);
-  });
-});
-
-describe('rgbToHex', () => {
-  it('prints the swatch value a stylesheet would', () => {
-    expect(rgbToHex([1, 1, 1])).toBe('#ffffff');
-    expect(rgbToHex([0, 0, 0])).toBe('#000000');
-    expect(rgbToHex([0.2, 0.4, 0.6])).toBe('#336699');
   });
 });

@@ -25,23 +25,42 @@ export interface PairVerdict extends ColourPair {
   after: string | null;
 }
 
+/** The two branches a token sheet declares. */
+export type Scheme = 'light' | 'dark';
+
 /**
- * Every custom property declared on `:root` / `:host` in the light branch. The
- * `.dark` block is skipped on purpose: this asks what the light scheme paints.
+ * Every custom property a stylesheet declares for one branch: `:root` / `:host`
+ * for light, `.dark` for dark.
+ *
+ * One parser for both callers. The parity sweep asks what the light branch
+ * paints; the contrast test asks the same of each branch, and a second hand-rolled
+ * block scan is how the two would drift apart.
  */
-export function lightProperties(css: string): CustomProperties {
+export function customProperties(css: string, scheme: Scheme = 'light'): CustomProperties {
   const properties = new Map<string, string>();
-  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!/:root|:host/.test(selector ?? '') || /\.dark/.test(selector ?? '')) {
+  for (const [, selector = '', body = ''] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const isBranch =
+      scheme === 'light'
+        ? /:root|:host/.test(selector) && !/\.dark/.test(selector)
+        : /\.dark/.test(selector);
+    if (!isBranch) {
       continue;
     }
-    for (const [, name, value] of (body ?? '').matchAll(/(--[a-z0-9-]+):([^;]+)/g)) {
+    for (const [, name, value] of body.matchAll(/(--[a-z0-9-]+):([^;]+)/g)) {
       if (name !== undefined && value !== undefined) {
         properties.set(name, value.trim());
       }
     }
   }
   return properties;
+}
+
+/**
+ * Every custom property declared on `:root` / `:host` in the light branch. The
+ * `.dark` block is skipped on purpose: this asks what the light scheme paints.
+ */
+export function lightProperties(css: string): CustomProperties {
+  return customProperties(css, 'light');
 }
 
 /**
@@ -70,16 +89,25 @@ export function declarationOf(css: string, className: string): string | null {
 }
 
 /**
- * Substitute `var(--x)` until nothing can expand. A reference the stylesheet
- * never declares stays in the result as `undefined(--x)`, so a typo shows up as
- * a difference rather than as two identically-broken sides.
+ * Substitute `var(--x)` — and `var(--x, fallback)`, which a palette is allowed
+ * to write — until nothing can expand. A reference the stylesheet never declares
+ * and gives no fallback for stays in the result as `undefined(--x)`, so a typo
+ * shows up as a difference rather than as two identically-broken sides.
  */
 export function resolveValue(value: string, properties: CustomProperties): string {
   let resolved = value;
   for (let round = 0; round < 20 && resolved.includes('var(--'); round += 1) {
-    resolved = resolved.replace(/var\((--[a-z0-9-]+)\)/g, (_, name: string) =>
-      properties.get(name) ?? `undefined(${name})`,
+    const before = resolved;
+    resolved = resolved.replace(
+      /var\((--[a-z0-9-]+)\s*(?:,\s*([^)]+))?\)/g,
+      (_, name: string, fallback: string | undefined) =>
+        properties.get(name) ?? fallback ?? `undefined(${name})`,
     );
+    if (resolved === before) {
+      // Nothing expandable is left: a cycle, which the round limit would
+      // otherwise pass through unchanged.
+      break;
+    }
   }
   return resolved.trim();
 }
