@@ -115,6 +115,8 @@ web/               Vue 3.5 + Vite + Tailwind 4 SPA
 | [docs/schema.md](docs/schema.md) | DDL, invariants, the queries that replace stored columns. |
 | [docs/api.md](docs/api.md) | The v1 REST surface and every problem it can answer. |
 | [docs/openapi.yaml](docs/openapi.yaml) | The same surface as an OpenAPI 3.1 document, which `make check` holds to the mux. |
+| [docs/ux-criteria.md](docs/ux-criteria.md) | The bar every screen clears: WCAG 2.2 AA, contrast thresholds, widths, keyboard, states, the device matrix. |
+| [GLOSSARY.md](GLOSSARY.md) | The domain vocabulary: Item, Batch, Quantity, Location, Expiry, Consume, Tag, tiered search, Quick Consume. |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Install, first run, backup, upgrade, configuration. |
 | [docs/releases.md](docs/releases.md) | What bumps the version, how a release is cut, what the tag stamps. |
 | [docs/android.md](docs/android.md) | The Android capability host: the bridge contract, the probe, updates, permissions. |

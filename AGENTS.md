@@ -111,6 +111,7 @@ release-please owns the version, `CHANGELOG.md` and the tag. Do not run `git tag
 2. New or changed endpoints, screens or schema appear in `docs/api.md` or `docs/schema.md`, a new screen also in `README.md`'s table, and a user-visible behaviour that differs from the panel this replaced in `docs/REWRITE.md`'s deviations.
 3. Nothing from the freeze list in `docs/REWRITE.md` slipped in.
 4. Touching the build or runtime dependencies means `make size`, `make rss` and `make cold` still pass.
+5. A new or changed screen clears `docs/ux-criteria.md`: the axe sweep, the token-pair contrast test and the motion sweep are green, and the screen is walked in the task scenario it belongs to.
 
 ## Agent skills
 
