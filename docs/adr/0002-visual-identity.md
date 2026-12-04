@@ -191,7 +191,9 @@ Motion discipline is `docs/ux-criteria.md` §5, unchanged: every transform, scal
 
 ## Evidence
 
-The three directions were built on one markup tree, at `proto/608-visual-directions` (unmerged, disposable): a specification page and an attention-first dashboard per direction, at 320/360/390/1440, both schemes, both locales, plus `COMPARISON.md`. It is provenance, not the measuring tool — the tables above are reproduced by `web/src/contrast.ts` and the test that lands with it.
+The three directions were built on one markup tree on a throwaway branch, which is deliberately not kept: a specification page and an attention-first dashboard per direction, at 320/360/390/1440, in both schemes and both locales, from one shared stylesheet that only differed by its token values. The screenshots and the comparison went into the ticket, where the direction was chosen.
+
+That branch is provenance, not the measuring tool. What survives it is the instrument: every ratio above is recomputed from these very values by `web/src/contrast.ts`, which is why it ships with the decision rather than with the implementation.
 
 What the measurement changed, stated plainly, because both are rules a future colour tweak can break:
 
