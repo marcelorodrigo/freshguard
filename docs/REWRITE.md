@@ -12,7 +12,7 @@ order: 10
 
 FreshGuard is one Go binary with SQLite and a Vue SPA embedded in it, moved off Laravel 13 + Filament 5 + MariaDB + DDEV. The model is [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) — the same architecture at roughly one fortieth of the size. The port is finished; `import.md` records the data move and `releases.md` records how it ships from here.
 
-This file is the contract for what the code is allowed to be: what is frozen out, why a user-visible behaviour differs from the panel it replaced, every decision with its rationale, and the budgets the build enforces. `architecture.md`, `schema.md`, `api.md`, `import.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
+This file is the contract for what the code is allowed to be: what is frozen out, why a user-visible behaviour differs from the panel it replaced, every decision with its rationale, and the budgets the build enforces. `architecture.md`, `schema.md`, `api.md`, `ux-criteria.md`, `import.md`, `DEPLOYMENT.md` and `releases.md` are its appendices.
 
 ## Budgets
 
