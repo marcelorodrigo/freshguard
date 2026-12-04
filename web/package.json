@@ -17,6 +17,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/vue": "0.1.0-beta.24",
     "vue": "^3.5.46",
     "vue-i18n": "^11.4.24",
     "vue-qrcode-reader": "^5.7.3",
