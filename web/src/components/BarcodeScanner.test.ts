@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
 import BarcodeScanner from './BarcodeScanner.vue';
+import ModalDialog from './ModalDialog.vue';
 import { en } from '../locales/en';
 
 vi.mock('vue-qrcode-reader', () => ({
@@ -121,11 +122,12 @@ describe('BarcodeScanner', () => {
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
-  it('closes on Escape', async () => {
+  it('closes when the dialog is dismissed', async () => {
     const wrapper = mountScanner();
     await flushPromises();
 
-    await wrapper.find('[data-test="barcode-scanner"]').trigger('keydown', { key: 'Escape' });
+    wrapper.findComponent(ModalDialog).vm.$emit('close');
+    await flushPromises();
 
     expect(wrapper.emitted('close')).toHaveLength(1);
   });

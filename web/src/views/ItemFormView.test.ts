@@ -216,9 +216,7 @@ describe('ItemFormView batches', () => {
       current = detail([makeBatch('batch-2', '2026-02-10', 3)]);
     });
 
-    const dialog = wrapper.find('dialog');
-    const buttons = dialog.findAll('button');
-    await buttons[buttons.length - 1]?.trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
     expect(deleteBatch).toHaveBeenCalledWith('batch-1');
@@ -308,9 +306,7 @@ describe('ItemFormView batches', () => {
       .mockResolvedValueOnce(remaining);
 
     await wrapper.findAll('[data-test="batch-delete"]')[0]?.trigger('click');
-    const dialog = wrapper.find('dialog');
-    const buttons = dialog.findAll('button');
-    await buttons[buttons.length - 1]?.trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
     expect(deleteBatch).toHaveBeenCalledTimes(1);
