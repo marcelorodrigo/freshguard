@@ -7,6 +7,13 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@ui-sdk/vue/alert-dialog';
+
+import {
+  dialogBackdrop,
+  dialogBackdropMotion,
+  dialogPanel,
+  dialogPanelMotion,
+} from './dialogChrome';
 /**
  * A question that needs an answer, on the ui-sdk `AlertDialog`: `AlertDialogTitle`
  * names the dialog, focus starts on Cancel, an outside press leaves it open, and
@@ -32,8 +39,8 @@ const emit = defineEmits<{
 /** What closed it reported: the `value` of the answer that was pressed, if any. */
 type CloseDetails = { returnValue?: string };
 
-function onOpenChange(open: boolean, details: CloseDetails): void {
-  if (open) {
+function onOpenChange(next: boolean, details: CloseDetails): void {
+  if (next) {
     return;
   }
 
@@ -51,10 +58,10 @@ function onOpenChange(open: boolean, details: CloseDetails): void {
     :open="props.open"
     @open-change="onOpenChange"
   >
-    <AlertDialogBackdrop class="fixed inset-0 z-50 bg-overlay" />
+    <AlertDialogBackdrop :class="[dialogBackdrop, dialogBackdropMotion]" />
 
     <AlertDialogContent
-      class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-surface-raised p-0 text-ink shadow-2xl outline-none sm:max-w-md"
+      :class="[dialogPanel, dialogPanelMotion, 'sm:max-w-md']"
       data-test="confirm-dialog"
     >
       <div class="p-6">

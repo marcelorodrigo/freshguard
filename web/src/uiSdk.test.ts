@@ -18,8 +18,8 @@ import { describe, expect, it } from 'vitest';
 /** The source tree this test guards, resolved from the test file itself. */
 const SOURCE_ROOT = dirname(fileURLToPath(import.meta.url));
 
-/** The only primitive layer the app is allowed to carry. */
-const LAYER = ['@ui-sdk/vue', '@ui-sdk/core'];
+/** The layer the app builds on, and the icon set that goes with it: pinned, and nothing else. */
+const LAYER = ['@lucide/vue', '@ui-sdk/core', '@ui-sdk/vue'];
 
 /** The primitive libraries the record rejects; carrying any of them is a second standard. */
 const REJECTED = ['reka-ui', '@headlessui/vue', '@ark-ui/vue', 'primevue', 'vuetify'];
@@ -79,11 +79,13 @@ describe('component layer', () => {
 
   it('carries one primitive layer, pinned rather than floating', () => {
     const runtime = dependencies.dependencies ?? {};
+    const dev = dependencies.devDependencies ?? {};
 
     for (const name of LAYER) {
       expect(runtime[name]).toMatch(/^\d+\.\d+\.\d+(?:-[\w.]+)?$/);
     }
-    expect(Object.keys(runtime).filter((name) => REJECTED.includes(name))).toEqual([]);
+    expect([...Object.keys(runtime), ...Object.keys(dev)].filter((name) => REJECTED.includes(name)))
+      .toEqual([]);
   });
 
   it('declares the ui-sdk layer above Tailwind and never its palette', () => {

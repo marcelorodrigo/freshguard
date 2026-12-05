@@ -1,4 +1,4 @@
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 
 import { AlertDialog } from '@ui-sdk/vue/alert-dialog';
@@ -37,6 +37,18 @@ describe('ConfirmDialog', () => {
     await wrapper.get('[data-test="confirm-dialog-cancel"]').trigger('click');
     expect(wrapper.emitted('cancel')).toHaveLength(1);
     expect(wrapper.emitted('confirm')).toHaveLength(1);
+  });
+
+  it('starts focus on Cancel, the least destructive answer', async () => {
+    const wrapper = mount(ConfirmDialog, {
+      props: { open: true, ...labels },
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    expect(document.activeElement?.getAttribute('data-test')).toBe('confirm-dialog-cancel');
+
+    wrapper.unmount();
   });
 
   it('renders nothing until it is asked a question', () => {

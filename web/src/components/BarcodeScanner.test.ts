@@ -2,9 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
-import { Dialog } from '@ui-sdk/vue/dialog';
-
 import BarcodeScanner from './BarcodeScanner.vue';
+import ModalDialog from './ModalDialog.vue';
 import { en } from '../locales/en';
 
 vi.mock('vue-qrcode-reader', () => ({
@@ -127,7 +126,7 @@ describe('BarcodeScanner', () => {
     const wrapper = mountScanner();
     await flushPromises();
 
-    wrapper.findComponent(Dialog).vm.$emit('openChange', false, { reason: 'escape-key' });
+    wrapper.findComponent(ModalDialog).vm.$emit('close');
     await flushPromises();
 
     expect(wrapper.emitted('close')).toHaveLength(1);
