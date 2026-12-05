@@ -64,7 +64,7 @@ function onOpenChange(next: boolean, details: CloseDetails): void {
       :class="[dialogPanel, dialogPanelMotion, 'sm:max-w-md']"
       data-test="confirm-dialog"
     >
-      <div class="p-6">
+      <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">
         <AlertDialogTitle class="text-lg font-semibold">
           {{ title }}
         </AlertDialogTitle>
