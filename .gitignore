@@ -23,6 +23,10 @@
 /web/node_modules/
 /web/coverage/
 
+# Wayfinder prototype generators and their pages: throwaway decision aids, not
+# deliverables. The record is the ADR each one produced.
+/proto/
+
 # Agent skills: /.agents/skills is the committed source, these are per-agent
 # symlinks and copies that `npx skills add` regenerates on every install
 /.claude/
