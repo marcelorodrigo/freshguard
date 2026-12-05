@@ -42,29 +42,31 @@ Three workflows were built on one stylesheet, one data set, one shell and the sa
 
 6. **Barcode prefill is the first action, not a helper.** The scan button is the first content control (the 8th tab stop, the shell owning seven) and comes first in the tab order even where it is drawn on the right of the field. A scan fills only the empty fields the product can fill — name, description, tags — names which ones it filled, never overwrites typed text, and moves focus to the quantity so the next step is the one the user came for. An invalid or unknown code is a toast, not a form error: nothing is wrong with the form. A refused camera or an unreachable lookup is the same warning, with the barcode field still typable — scanning is a shortcut, never the only way in.
 
-7. **The first batch is written with the Item, in one transaction.** That needs one API change, named below: `POST /api/items` accepts an optional `batch`. Without it, the one-tap add is two writes that can half-succeed — an Item that exists with no stock, or a retry that duplicates it.
+7. **The first batch is written with the Item, in one transaction.** That needs two API changes, named below: `POST /api/items` accepts an optional `batch` and a client-generated `id`. Without it, the one-tap add is two writes that can half-succeed — an Item that exists with no stock, or a retry that duplicates it.
 
-8. **Quantity is a stepper, and the Item's total is not editable.** The batch's quantity is `− 1 +` around a numeric input, floor 1: the API refuses zero, and the stepper cannot offer it. The Item's `quantity` is the sum the server computes, drawn as a caption above the batch list and never as a field — a number that is derived is not a number to type. The stepper sets no ceiling of its own: above it the input is an ordinary integer field, and the API's `quantity: max` token is announced on the field like any other rule.
+8. **Create is retried safely: the client names the Item.** The draft carries a UUIDv7 generated when the form opens, sent as `id` with the create, and Retry reuses it. A repeated `id` answers `200` with the original Item — its batch included — and writes nothing; the first create still answers `201` with its `Location`, and an absent `id` is generated server-side as today. The id travels in the body rather than in a header, so the transaction that writes the Item and its batch decides in one place. Without it, a save whose response was lost shows an error for an Item that exists, and Retry is how a household ends up with two.
 
-9. **Expiry is a native date field plus three shortcuts — Today, Tomorrow, In 7 days.** The shortcuts only write the field; the field stays the source of truth. A past date is allowed rather than blocked, because the API allows it and stock that expired is a real state the row must be able to show with the expired mark.
+9. **Quantity is a stepper, and the Item's total is not editable.** The batch's quantity is `− 1 +` around a numeric input, floor 1: the API refuses zero, and the stepper cannot offer it. The Item's `quantity` is the sum the server computes, drawn as a caption above the batch list and never as a field — a number that is derived is not a number to type. The stepper sets no ceiling of its own: above it the input is an ordinary integer field, and the API's `quantity: max` token is announced on the field like any other rule.
 
-10. **Tags keep the control the app has: chips, suggestions and typed values.** The tags field is a chip input fed by `GET /api/tags` for suggestions and accepting any typed tag, one per Enter or comma, with duplicates merged case-insensitively — the rule the API applies. It sits in the same one disclosure on Add and Edit, and its errors are the field's own.
+10. **Expiry is a native date field plus three shortcuts — Today, Tomorrow, In 7 days.** The shortcuts only write the field; the field stays the source of truth. A past date is allowed rather than blocked, because the API allows it and stock that expired is a real state the row must be able to show with the expired mark.
 
-11. **Validation is per field and appears where the field is.** On submit and on blur, the field gets `aria-invalid="true"` and a message under it from the API's rule tokens (`required`, `max`, `min`, `date`, `exists`), and the form gets one status line — *Check the marked fields* — with focus moved to the first invalid field. Save is never disabled: a disabled button cannot say which field is wrong, and the user's first act on a form should not be hunting for why the button is grey.
+11. **Tags keep the control the app has: chips, suggestions and typed values.** The tags field is a chip input fed by `GET /api/tags` for suggestions and accepting any typed tag, one per Enter or comma, with duplicates merged case-insensitively — the rule the API applies. It sits in the same one disclosure on Add and Edit, and its errors are the field's own.
 
-12. **A failed save keeps everything the user typed.** The alert sits above the actions with **Retry**, which resubmits the same payload; field values are never cleared by an error. A failed locations read is announced on the location field with its own Retry and leaves the rest of the form usable. **No locations at all is not a dead end**: the field says so and links to Locations. The shipped batch form names the problem — *Create a location before adding batches* — and disables Save, but the sentence ends there; the link is the difference.
+12. **Validation is per field and appears where the field is.** On blur, the field gets `aria-invalid="true"` and a message under it from the API's rule tokens (`required`, `max`, `min`, `date`, `exists`), and focus does not move — a person tabbing through a form is not interrupted by a field they have not finished with. On submit the same messages are drawn, one status line — *Check the marked fields* — appears, and focus moves to the first invalid field, which is the moment the form is being answered as a whole. Save is never disabled: a disabled button cannot say which field is wrong, and the user's first act on a form should not be hunting for why the button is grey.
 
-13. **Quick Consume searches first and confirms in the row.** The search field is the first content control (8th stop) and is focused on load; results are Item groups, each with batch rows — location, expiry with its mark, remaining — and one action per row, **Consume 1** — the domain verb `consume` with its count made explicit, not a second verb. Confirming happens in that row, naming the Item, location, date and remaining count; **Consume** and **Cancel** are the next two stops (10th and 11th), Escape cancels, and no overlay is drawn. The modal the screens ship puts the same two buttons at the 12th and 13th stops behind a focus trap and covers the batch it is asking about.
+13. **A failed save keeps everything the user typed.** The alert sits above the actions with **Retry**, which resubmits the same payload **and the same client-generated `id`**, so a create whose response was lost cannot become two Items; field values are never cleared by an error. A failed locations read is announced on the location field with its own Retry and leaves the rest of the form usable. **No locations at all is not a dead end**: the field says so and links to Locations. The shipped batch form names the problem — *Create a location before adding batches* — and disables Save, but the sentence ends there; the link is the difference.
 
-14. **A consume is one unit, per action, every time.** The API consumes one unit per request and has no bulk endpoint; a quantity stepper would become N writes with no way to report which of them landed, and consumption history — the only thing that could restore a unit — is on the freeze list. The row updates from the response, the toast names the Item and the location, and `409 batch-unavailable` says the batch went and refreshes the list instead of failing the screen.
+14. **Quick Consume searches first and confirms in the row.** The search field is the first content control (8th stop) and is one Tab from the skip link; arriving on the route puts focus on the screen's `h1` as §6 requires, and the field is **not** autofocused, because a route change that silently moves focus into an input announces nothing and skips the heading. Results are Item groups, each with batch rows — location, expiry with its mark, remaining — and one action per row, **Consume 1** — the domain verb `consume` with its count made explicit, not a second verb. Confirming happens in that row, naming the Item, location, date and remaining count; **Consume** and **Cancel** are the next two stops (10th and 11th), Escape cancels, and no overlay is drawn. The modal the screens ship puts the same two buttons at the 12th and 13th stops behind a focus trap and covers the batch it is asking about.
 
-15. **Delete stays where it is understood.** A batch's Delete opens the shared confirm with the quantity, location and expiry it removes and the sentence *This cannot be undone*; the row is removed locally before the refresh so a failed read cannot repeat the write, the rule ADR 0004 fixed. An Item is still deleted from Items, where its batches are named too; the edit page has no Item delete.
+15. **A consume is one unit, per action, every time.** The API consumes one unit per request and has no bulk endpoint; a quantity stepper would become N writes with no way to report which of them landed, and consumption history — the only thing that could restore a unit — is on the freeze list. The row updates from the response, the toast names the Item and the location, and `409 batch-unavailable` says the batch went and refreshes the list instead of failing the screen.
 
-16. **Nothing moves unless the screen is asked to.** No state change animates by default: the disclosure opens, the batch editor appears and the inline confirm replaces a button without a transition, so the reduced-motion path and the default path are the same code. If a transition is added later it carries `motion-safe:` and no meaning, as §5 requires.
+16. **Delete stays where it is understood.** A batch's Delete opens the shared confirm with the quantity, location and expiry it removes and the sentence *This cannot be undone*; the row is removed locally before the refresh so a failed read cannot repeat the write, the rule ADR 0004 fixed. An Item is still deleted from Items, where its batches are named too; the edit page has no Item delete.
 
-17. **The screens are one layout in both locales at every width.** Nothing moves behind a control at one width and not another, and `pt-BR` gets the same composition with longer labels — the prototypes' only layout cost is the extra line a wrapped control takes, never a different field set.
+17. **Nothing moves unless the screen is asked to.** No state change animates by default: the disclosure opens, the batch editor appears and the inline confirm replaces a button without a transition, so the reduced-motion path and the default path are the same code. If a transition is added later it carries `motion-safe:` and no meaning, as §5 requires.
 
-18. **No new screen, route, dependency or token.** `/items/new`, `/items/:id` and `/quick-consume` keep their paths, `README.md`'s screen table keeps its three routes, and the Android shell sees the same origin and the same routes.
+18. **The screens are one layout in both locales at every width.** Nothing moves behind a control at one width and not another, and `pt-BR` gets the same composition with longer labels — the prototypes' only layout cost is the extra line a wrapped control takes, never a different field set.
+
+19. **No new screen, route, dependency or token.** `/items/new`, `/items/:id` and `/quick-consume` keep their paths, `README.md`'s screen table keeps its three routes, and the Android shell sees the same origin and the same routes.
 
 ## What the prototypes measured
 
@@ -100,7 +102,9 @@ The page is taller because it holds the stock the shipped Item form does not: th
 | Quick Consume confirm, focusables | 13, in a dialog | 13, in a dialog | 13, in the row |
 | … its confirm and cancel stops | 12 and 13 | 12 and 13 | **10 and 11** |
 
-The 8-Tab budget of §4 is met on all three Add screens — the first content action is the 8th stop — because every model dropped the screen's **Back to items** link. The shipped screen carries it and would land on the 9th stop; the prototypes removed it from all three so the models were compared with the same shell, and the decision is to leave it out. It duplicated the Items destination that is on screen at every width, and it cost exactly the one stop the budget had left.
+§4's 8-Tab budget is met against the action that **starts** the screen's task — the reading ADR 0004 fixed when it counted Add item as the 8th stop on Items. On Add that action is the scan button and on Quick Consume the search field, each at the 8th stop; both would be 9th with the shipped per-screen **Back to items** link, which is why the prototypes dropped it in all three models and the decision leaves it out — it duplicated the Items destination at every width and spent the one stop the budget had left.
+
+Read against Save, Add does **not** meet §4: Save is the 21st stop, and Edit's is the 20th. No screen on this shell can put a submit inside eight presses — the shell spends seven before `main`, and a submit follows the five fields it submits. Putting Save first in the tab order would ask a keyboard user to submit before filling anything, and it is rejected below. So the record states both numbers and claims the entry-action reading, which is the one §4's own rationale gives ("a design that buries Quick Consume behind a nav, a filter and a menu fails it"); if §4 is meant to include the submit, the criterion is what needs amending, and that amendment belongs to the criteria owner rather than to this form.
 
 ### What is on the page before scrolling, at 320 px
 
@@ -109,7 +113,7 @@ The 8-Tab budget of §4 is met on all three Add screens — the first content ac
 | Add, fields above the fold | 4 of 4 — none of them stock | 2 of 2 on step 1 | 4 of 5 |
 | Edit, fields above the fold | 5 of 5 | 5 of 5 | 2 of 2 |
 | Fields behind a disclosure | 0 | 0 | 2 (description, tags) |
-| Page overflow, both locales, every width | 0 px | 0 px | 0 px |
+| Page overflow, `en` at nine widths and `pt-BR` at 320 / 390 / 768 / 1440 px | 0 px | 0 px | 0 px |
 | Targets under 44 px | 0 | 0 | 0 |
 | Targets under the 24 px floor | 0 | 0 | 0 |
 
@@ -120,7 +124,7 @@ The three tie on the two rules a page can fail outright — horizontal scrolling
 | State | current | onepage |
 | --- | --- | --- |
 | Add, saving | the form stays; Save reads *Saving…* and is disabled | the same |
-| Add, save failed at 320 px | inline alert above the actions; 4 fields kept, Save 99 px below the fold | inline alert above the sticky actions; 5 fields kept, Save 0 px away |
+| Add, save failed at 320 px | inline alert above the actions; 4 fields kept, Save 99 px below the fold, and no Retry — pressing Save again can duplicate the Item if the first write landed | inline alert above the sticky actions; 5 fields kept, Save 0 px away, and a Retry that resubmits the same `id` |
 | Add, locations loading | — (the shipped Add screen has no location field) | the select is disabled with a status line, the rest of the form usable |
 | Add, locations failed | — (the shipped Add screen has no location field) | the location field names the failure and offers Retry; the form stays usable |
 | Add, no locations | — (the shipped Add screen has no location field); the batch form says *Create a location before adding batches* and disables Save, with no way to get there | the field says so and links to Locations |
@@ -162,16 +166,22 @@ The three tie on the two rules a page can fail outright — horizontal scrolling
 | Partially disabling Save until the form is valid | A grey button cannot say which field is wrong; the error and its focus are the explanation. |
 | Keeping the per-screen Back link | It duplicated the Items destination at every width and spent the one stop §4's 8-Tab budget leaves for the screen's own action. |
 | A separate "Add stock" screen opened after creating an Item | The second task is the same task; splitting it is what makes the first write half a workflow. |
+| An `Idempotency-Key` header with a stored response table | A second table, an expiry job and a header layer for one endpoint, when the Item already has a unique id: a client-chosen UUIDv7 makes the create idempotent with the primary key that exists. |
+| Treating the one transaction as enough for Retry | A transaction makes the Item and its batch atomic; it does nothing for a request whose response was lost, which is the exact case a Retry button exists for. |
 
-## The API prerequisite
+## The API prerequisites
 
-One change, named here rather than smuggled into a screen, and not made in a prototyping ticket:
+Two changes, named here rather than smuggled into a screen, and neither made in a prototyping ticket:
 
 1. **`POST /api/items` accepts an optional first batch.** The body gains `"batch": {"location_id": "…", "expires_at": "2026-12-12", "quantity": 2}`, validated with the same rule tokens as `POST /api/items/{id}/batches` (`location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`), written in the same transaction as the Item. The response is the Item detail with its one batch and the computed `quantity`, `batch_count` and `earliest_expiration`. Omitting `batch` keeps today's behaviour exactly, and `PATCH` does not accept it: an edit changes the Item, and stock is changed by the batch endpoints. A failed batch validation fails the whole request with `422` and creates no Item.
 
-It is an embedded child on the create body, not a second route: the route tables do not change and no `readOnly` or filter rule is bent. Whether ADR 0001's register wants that composition written down as a deviation is a question the implementing pull request puts to the API pass, and the register is where the answer goes.
+   It is an embedded child on the create body, not a second route: the route tables do not change and no `readOnly` or filter rule is bent. Whether ADR 0001's register wants that composition written down as a deviation is a question the implementing pull request puts to the API pass, and the register is where the answer goes.
 
-Without it, the one-page add is two writes, and the difference between the decision and the shipped flow is only how the two writes are arranged.
+   Without it, the one-page add is two writes, and the difference between the decision and the shipped flow is only how the two writes are arranged.
+
+2. **`POST /api/items` accepts a client-generated `id`.** Optional UUIDv7 text — the shape `internal/ids` writes — validated like any other field; a value that is not that shape is `422` with the rule token `format`, which joins D18's list. A create whose `id` already exists writes nothing and answers `200` with the existing Item detail, batch included, carrying no `Location` (nothing was created, per `api.md`'s rule); a first create keeps its `201` and its `Location`. The existence check and the insert are one statement, so two concurrent retries cannot both create, and an absent `id` is generated server-side exactly as today. This is what makes decision 13's Retry safe, and it is the only id the SPA has to know before the server answers.
+
+A transaction alone is not enough for the Add flow: it protects the Item and its batch from each other, not the user from the network. The lost-response retry is the second half, and it is idempotency rather than atomicity.
 
 `docs/api.md`, `docs/openapi.yaml` and the handler tests change with it, in the pull request that implements the screen — as ADR 0003's Items row did. No other endpoint changes: batches, consumptions, search and locations stay as they are.
 
@@ -180,7 +190,7 @@ Without it, the one-page add is two writes, and the difference between the decis
 - `ItemFormView` becomes one screen for both create and edit, with the first batch in the create payload; the Batches card loses its **Columns** disclosure and keeps its own list. The two strings that menu used, `common.columns` and `common.created`, stay: the Users, Items and Locations screens still use both, and a locale entry loses its key only when the last screen does.
 - Two components arrive where there were fragments: a **batch editor** used inline for new and existing rows, and a **quantity stepper**; the shared confirm dialog keeps its job and its wording rules.
 - `QuickConsumeView` replaces its result tables with batch rows and an inline confirm, and its action reads *Consume 1*; the tiered search, the `?search=` binding, the debounce and the `409` handling are untouched.
-- `api.ts`'s `ItemInput` gains the optional `batch`, and `createItem` sends it; nothing else in the client moves.
+- `api.ts`'s `ItemInput` gains the optional `batch` and `id`, and `createItem` sends both; the draft's UUIDv7 is generated when the form opens, so a Retry and a second press send the same one.
 - `README.md`'s screen table keeps its three routes; its Item form row is re-read with the implementation, and corrected there if "batches with expiry dates and quantities" stops describing what Add does. `docs/REWRITE.md`'s deviation rows land with the implementation, as ADR 0003's and 0004's did.
 - [`docs/ux-criteria.md`](../ux-criteria.md) §12 gains a pointer to this record for the add/edit and consume workflows.
 - The Android shell is untouched: the same origin, the same three routes, and its digest links keep meaning what they say.
