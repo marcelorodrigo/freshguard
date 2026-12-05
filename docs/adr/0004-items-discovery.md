@@ -113,6 +113,7 @@ The row costs one tap on the bulk path and one on the filter path at phone width
 - **The filters became a disclosure below 1024 px.** Inline, the three selects push the first row 130 px down at 320 px and the labels wrap to two lines; behind one button the toolbar is three stops and the applied filters are chips. The fields themselves never move into the disclosure.
 - **The sort left the header.** With the header inside the table model's scroller at 320 px, and the compact card view having no header at all, the table variant needs a *second* sort control below 768 px. One select at every width is what removed it.
 - **The selection left the row.** A checkbox on every row read as harmless until the stop count: ten rows meant twenty extra stops and an armed Delete.
+- **The sort select grew its descending forms.** The prototypes offered three keys with no direction control, which left `-quantity` unreachable; the decision offers six orders in the one control, so the stop counts above stand and the capability does not go missing.
 
 ## Rejected
 
