@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/marcelorodrigo/freshguard/compare/v0.1.0...v0.1.1) (2026-12-05)
+
+
+### Dependencies
+
+* **web:** add ui-sdk for evaluation ([#616](https://github.com/marcelorodrigo/freshguard/issues/616)) ([#619](https://github.com/marcelorodrigo/freshguard/issues/619)) ([32bbdc7](https://github.com/marcelorodrigo/freshguard/commit/32bbdc72bc51d2b152a058f0dd612bdb9e31f38a))
+
 ## [0.1.0](https://github.com/marcelorodrigo/freshguard/compare/v0.0.1...v0.1.0) (2026-12-03)
 
 
