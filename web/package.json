@@ -17,6 +17,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@lucide/vue": "1.86.0",
     "@ui-sdk/core": "0.1.0-beta.24",
     "@ui-sdk/vue": "0.1.0-beta.24",
     "vue": "^3.5.46",

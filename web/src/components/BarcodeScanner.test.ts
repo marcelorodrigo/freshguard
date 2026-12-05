@@ -2,6 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
+import { Dialog } from '@ui-sdk/vue/dialog';
+
 import BarcodeScanner from './BarcodeScanner.vue';
 import { en } from '../locales/en';
 
@@ -121,11 +123,12 @@ describe('BarcodeScanner', () => {
     expect(wrapper.emitted('close')).toHaveLength(1);
   });
 
-  it('closes on Escape', async () => {
+  it('closes when the dialog is dismissed', async () => {
     const wrapper = mountScanner();
     await flushPromises();
 
-    await wrapper.find('[data-test="barcode-scanner"]').trigger('keydown', { key: 'Escape' });
+    wrapper.findComponent(Dialog).vm.$emit('openChange', false, { reason: 'escape-key' });
+    await flushPromises();
 
     expect(wrapper.emitted('close')).toHaveLength(1);
   });

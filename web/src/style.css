@@ -1,3 +1,8 @@
+/* The ui-sdk layer is declared before every other layer, so a Tailwind utility
+   always wins over the behaviour layer's own rules. `web.css` — the SDK's
+   optional default look — is deliberately absent: its palette is OS-keyed and
+   would paint colours our token pairs never measured. See ADR 0006. */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 
 /*
