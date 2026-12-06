@@ -102,6 +102,8 @@ Conventional commits, scoped by area when it helps (`feat(auth): …`); the type
 
 Work each ticket on `feat/<issue>-<slug>` from `master`; commit there, push, and open the PR. `master` takes merged PRs only. Never commit `.env`, `data/`, `bin/` or a built `internal/web/dist`.
 
+One exception, decided in [`docs/adr/0008`](docs/adr/0008-delivery-and-verification.md): the SPA redesign ships as one move, on the long-lived `feat/604-redesign` branch. Its slices are separate pull requests **into that branch**, each named for its ticket and each keeping the gates green; the branch merges to `master` in one pull request, and the ordinary per-ticket branches resume after it. Everything else here still applies on the branch — small green commits, Conventional Commits, no push with a red gate.
+
 A reviewer bot reads every pull request, and its findings are reachable only through `gh api`, wrapped in HTML: `make review PR=<n>` prints them one line each, and answers with what it needs when `PR` is absent.
 
 release-please owns the version, `CHANGELOG.md` and the tag. Do not run `git tag`, do not hand-edit the changelog, and do not add a second release path: a release is a merge of the bot's `chore(release): X.Y.Z` pull request. `docs/releases.md` is the release contract, and the place a renewed `RELEASE_PLEASE_TOKEN`'s expiry date goes.
