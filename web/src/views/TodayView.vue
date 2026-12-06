@@ -102,7 +102,12 @@ function groupLabel(date: string): string {
   return absolute;
 }
 
+/** Counts loads, so a response for an older reload cannot repaint the screen. */
+let loadGeneration = 0;
+
 async function load(): Promise<void> {
+  const generation = ++loadGeneration;
+
   loading.value = true;
   failure.value = '';
 
@@ -111,14 +116,22 @@ async function load(): Promise<void> {
       getRecentlyExpired(),
       getReminders(),
     ]);
+    if (generation !== loadGeneration) {
+      return;
+    }
     expired.value = newlyExpired;
     reminders.value = aboutToExpire;
   } catch (error) {
+    if (generation !== loadGeneration) {
+      return;
+    }
     expired.value = [];
     reminders.value = [];
     failure.value = t(errorMessageKey(error));
   } finally {
-    loading.value = false;
+    if (generation === loadGeneration) {
+      loading.value = false;
+    }
   }
 }
 

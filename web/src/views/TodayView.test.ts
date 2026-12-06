@@ -147,6 +147,49 @@ describe('TodayView', () => {
     expect(rows()).toHaveLength(3);
   });
 
+  it('keeps a newer reload when an older one answers late', async () => {
+    vi.mocked(getRecentlyExpired).mockRejectedValueOnce(
+      new ApiError(500, '/problems/internal', 'Internal Server Error'),
+    );
+    await mountView();
+    expect(wrapper.find('[data-test="today-error"]').exists()).toBe(true);
+
+    let resolveOlderExpired!: (rows: ExpiredBatch[]) => void;
+    let resolveOlderReminders!: (rows: Reminder[]) => void;
+    vi.mocked(getRecentlyExpired).mockReturnValueOnce(
+      new Promise<ExpiredBatch[]>((resolve) => {
+        resolveOlderExpired = resolve;
+      }),
+    );
+    vi.mocked(getReminders).mockReturnValueOnce(
+      new Promise<Reminder[]>((resolve) => {
+        resolveOlderReminders = resolve;
+      }),
+    );
+    vi.mocked(getRecentlyExpired).mockResolvedValueOnce([
+      expiredBatch({ id: 'newer', item: { id: 'item-9', name: 'Newer milk' } }),
+    ]);
+    vi.mocked(getReminders).mockResolvedValueOnce([]);
+
+    // Two retries in one tick: the first answers after the second.
+    const retry = wrapper.find('[data-test="today-retry"]');
+    void retry.trigger('click');
+    void retry.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="today-error"]').exists()).toBe(false);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.find('[data-test="today-item"]').text()).toBe('Newer milk');
+
+    resolveOlderReminders([reminder({ item: { id: 'item-8', name: 'Stale yogurt' } })]);
+    resolveOlderExpired([expiredBatch({ id: 'stale', item: { id: 'item-7', name: 'Stale milk' } })]);
+    await flushPromises();
+
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.find('[data-test="today-item"]').text()).toBe('Newer milk');
+    expect(wrapper.find('[data-test="today-loading"]').exists()).toBe(false);
+  });
+
   it('announces loading through <output>, whose implicit role needs no ARIA', async () => {
     vi.mocked(getRecentlyExpired).mockReturnValue(new Promise(() => undefined));
     vi.mocked(getReminders).mockReturnValue(new Promise(() => undefined));
