@@ -15,21 +15,23 @@
   the `.dark` branch below repaint every utility without a `dark:` variant on
   any element.
 
-  Both branches are declared here; the dark branch stays unreachable until a
-  `.dark` class lands on the root element. Values are references into
-  Tailwind's own palette, so a palette refresh moves them too.
+  Both branches are declared here. Every value is an authored OKLCH literal from
+  ADR 0002's palette table — never a reference into Tailwind's `--color-*`
+  palette, so a dependency bump cannot repaint the product and a colour
+  decision is readable in one file. `tokenPairs.test.ts` checks the 25 declared
+  pairs in both branches; adding a colour relationship means adding a pair.
 
   Two conventions the names assume. `surface` is the page and its controls;
   `surface-raised` is anything that floats above them — cards, tables,
   popovers, dialogs — so a surface nested in another has somewhere to go once
   the branches differ. And a token pair is allowed to collapse in one scheme:
-  both surface tokens are white here, and `line-muted` equals `line` in the
-  dark branch; keeping the pair named is what lets the two branches part.
+  `line-muted` equals `line` in the dark branch; keeping the pair named is what
+  lets the two branches part.
 */
 @variant dark (&:where(.dark, .dark *));
 
 /* `style.test.ts` spells forbidden utilities out as fixtures — `bg-red-500` is a
-   pattern it must reject, not a screen. Keep the scan off the tests so the
+   pattern it must reject, not a screen. `motion.test.ts` lives here too, so the
    bundle carries only what the app paints with. */
 @source not "./**/*.test.ts";
 
@@ -74,6 +76,7 @@
   --color-danger-ink-strong: var(--danger-ink-strong);
   --color-danger-line-strong: var(--danger-line-strong);
 
+  --color-warn: var(--warn);
   --color-warn-surface: var(--warn-surface);
   --color-warn-ink: var(--warn-ink);
   --color-warn-ink-strong: var(--warn-ink-strong);
@@ -81,125 +84,223 @@
   --color-warn-line: var(--warn-line);
   --color-warn-ink-soft: var(--warn-ink-soft);
 
-  --color-info-surface: var(--info-surface);
-  --color-info-ink: var(--info-ink);
-  --color-info-line: var(--info-line);
+  --color-mark-fresh: var(--mark-fresh);
+  --color-mark-today: var(--mark-today);
+  --color-mark-expired: var(--mark-expired);
 
   --color-overlay: var(--overlay);
+}
+
+/*
+  The frame, ADR 0002 §7. It is declared once here so screens inherit it
+  instead of inventing their own: a 4 px spacing base with one rhythm token,
+  three surface radii plus the badge's, line-first elevation with two shadow
+  levels per scheme, 44 px primary controls and a 15 px body.
+*/
+@theme {
+  --font-sans: 'Figtree', 'Figtree Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --text-display: 30px;
+  --text-stat: 32px;
+  --text-h1: 23px;
+  --text-h2: 18px;
+  --text-h3: 15px;
+  --text-body: 15px;
+  --text-small: 13px;
+  --text-micro: 11px;
+
+  --leading-tight: 1.12;
+  --leading-snug: 1.28;
+  --leading-body: 1.6;
+  --leading-small: 1.42;
+
+  --weight-display: 680;
+  --weight-heading: 620;
+  --weight-label: 560;
+
+  --tracking-display: -0.024em;
+  --tracking-heading: -0.014em;
+  --tracking-label: 0.03em;
+
+  --spacing: 4px;
+  --space-section: 24px;
+  --space-page: 16px;
+  --space-gutter: 16px;
+  --space-grid: 10px;
+  --space-stack: 14px;
+  --space-tight: 8px;
+  --space-card: 16px;
+  --space-row: 10px;
+  --space-control: 12px;
+  --space-button: 14px;
+  --space-header: 10px;
+  --page-max: 1180px;
+
+  --radius-control: 8px;
+  --radius-container: 12px;
+  --radius-sheet: 18px;
+  --radius-badge: 6px;
+  --attention-edge: 3px;
+
+  --shadow-raised: 0 1px 1px oklch(45% 0.02 70 / 0.05), 0 6px 16px -12px oklch(45% 0.02 70 / 0.2);
+  --shadow-sheet: 0 20px 40px -20px oklch(30% 0.03 70 / 0.34);
+
+  --control-height: 44px;
+  --control-height-small: 36px;
+  --row-height: 56px;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  --dur-fast: 100ms;
+  --dur-base: 160ms;
+  --dur-slow: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 0.9, 1);
+}
+
+/*
+  Figtree, self-hosted from one 20 KB latin woff2 (ADR 0002 §6). The fallback is
+  metric-matched so a swap does not move the layout: Arial's x-height is 0.519
+  against Figtree's 0.5, and the overrides pin the vertical metrics to the
+  face's own (ascent 950, descent 250, line gap 0 on a 1000 unit em).
+*/
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url('./assets/figtree-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Figtree Fallback';
+  src: local('Arial'), local('Helvetica'), local('Liberation Sans');
+  size-adjust: 96%;
+  ascent-override: 95%;
+  descent-override: 25%;
+  line-gap-override: 0%;
 }
 
 /* `color-scheme` is declared per branch so native controls, scrollbars and the
    canvas behind the page follow the same scheme as the tokens. */
 :root {
-  --surface: var(--color-white);
-  --surface-raised: var(--color-white);
-  --surface-sunken: var(--color-slate-50);
-  --surface-muted: var(--color-slate-100);
-  --surface-inverse: var(--color-slate-900);
-  --surface-inverse-hover: var(--color-slate-800);
+  --surface: oklch(98.6% 0.006 70);
+  --surface-raised: oklch(99.8% 0.003 70);
+  --surface-sunken: oklch(96.6% 0.008 70);
+  --surface-muted: oklch(93.8% 0.011 68);
+  --surface-inverse: oklch(23% 0.014 60);
+  --surface-inverse-hover: oklch(29% 0.016 60);
 
-  --ink: var(--color-slate-900);
-  --ink-strong: var(--color-slate-700);
-  --ink-muted: var(--color-slate-600);
-  --ink-subtle: var(--color-slate-500);
-  --ink-faint: var(--color-slate-400);
+  --ink: oklch(21% 0.012 60);
+  --ink-strong: oklch(31% 0.011 62);
+  --ink-muted: oklch(42% 0.01 65);
+  --ink-subtle: oklch(48% 0.009 68);
+  --ink-faint: oklch(58% 0.009 70);
 
-  --line: var(--color-slate-200);
-  --line-strong: var(--color-slate-300);
-  --line-muted: var(--color-slate-100);
+  --line: oklch(89.5% 0.009 70);
+  --line-strong: oklch(65% 0.013 70);
+  --line-muted: oklch(93.5% 0.008 70);
 
-  --accent: var(--color-emerald-700);
-  --accent-strong: var(--color-emerald-800);
-  --accent-ink: var(--color-emerald-800);
-  --on-accent: var(--color-white);
-  --accent-line: var(--color-emerald-300);
-  --accent-focus: var(--color-emerald-500);
-  --accent-surface: var(--color-emerald-50);
-  --accent-surface-strong: var(--color-emerald-100);
-  --accent-muted: var(--color-emerald-600);
-  --accent-line-soft: var(--color-emerald-200);
-  --accent-ink-strong: var(--color-emerald-900);
-  --accent-highlight: var(--color-emerald-400);
+  --accent: oklch(46% 0.13 146);
+  --accent-strong: oklch(38% 0.11 146);
+  --accent-ink: oklch(38% 0.11 146);
+  --on-accent: oklch(99% 0.004 120);
+  --accent-line: oklch(79% 0.06 146);
+  --accent-focus: oklch(57% 0.145 146);
+  --accent-surface: oklch(96% 0.032 146);
+  --accent-surface-strong: oklch(92% 0.055 146);
+  --accent-muted: oklch(51% 0.11 146);
+  --accent-line-soft: oklch(88% 0.05 146);
+  --accent-ink-strong: oklch(29% 0.1 146);
+  --accent-highlight: oklch(74% 0.15 146);
 
-  --danger: var(--color-red-600);
-  --danger-strong: var(--color-red-700);
-  --on-danger: var(--color-white);
-  --danger-ink: var(--color-red-700);
-  --danger-line: var(--color-red-200);
-  --danger-surface: var(--color-red-50);
-  --danger-surface-strong: var(--color-red-100);
-  --danger-ink-strong: var(--color-red-900);
-  --danger-line-strong: var(--color-red-300);
+  --danger: oklch(50% 0.18 26);
+  --danger-strong: oklch(43% 0.17 26);
+  --on-danger: oklch(99% 0.004 26);
+  --danger-ink: oklch(45% 0.17 26);
+  --danger-line: oklch(84% 0.055 26);
+  --danger-surface: oklch(95% 0.028 26);
+  --danger-surface-strong: oklch(90.5% 0.05 26);
+  --danger-ink-strong: oklch(37% 0.16 26);
+  --danger-line-strong: oklch(77% 0.09 26);
 
-  --warn-surface: var(--color-amber-50);
-  --warn-ink: var(--color-amber-900);
-  --warn-ink-strong: var(--color-amber-800);
-  --warn-muted: var(--color-amber-700);
-  --warn-line: var(--color-amber-200);
-  --warn-ink-soft: var(--color-amber-500);
+  --warn: oklch(72% 0.14 76);
+  --warn-surface: oklch(95.5% 0.055 80);
+  --warn-ink: oklch(40% 0.09 74);
+  --warn-ink-strong: oklch(33% 0.08 74);
+  --warn-muted: oklch(46% 0.1 74);
+  --warn-line: oklch(84% 0.095 80);
+  --warn-ink-soft: oklch(61% 0.12 76);
 
-  --info-surface: var(--color-sky-50);
-  --info-ink: var(--color-sky-900);
-  --info-line: var(--color-sky-200);
+  --mark-fresh: oklch(62% 0.01 70);
+  --mark-today: oklch(54% 0.115 76);
+  --mark-expired: oklch(42% 0.16 26);
 
-  --overlay: color-mix(in oklab, var(--color-slate-900) 40%, transparent);
+  --overlay: oklch(19% 0.012 60 / 0.42);
 
   color-scheme: light;
 }
 
 .dark {
-  --surface: var(--color-slate-900);
-  --surface-raised: var(--color-slate-800);
-  --surface-sunken: var(--color-slate-950);
-  --surface-muted: var(--color-slate-800);
-  --surface-inverse: var(--color-slate-100);
-  --surface-inverse-hover: var(--color-slate-200);
+  --surface: oklch(22% 0.012 62);
+  --surface-raised: oklch(26% 0.014 62);
+  --surface-sunken: oklch(18.5% 0.011 62);
+  --surface-muted: oklch(30% 0.014 62);
+  --surface-inverse: oklch(94% 0.008 70);
+  --surface-inverse-hover: oklch(88% 0.01 70);
 
-  --ink: var(--color-slate-100);
-  --ink-strong: var(--color-slate-300);
-  --ink-muted: var(--color-slate-300);
-  --ink-subtle: var(--color-slate-400);
-  --ink-faint: var(--color-slate-500);
+  --ink: oklch(96% 0.008 70);
+  --ink-strong: oklch(89% 0.009 70);
+  --ink-muted: oklch(81% 0.01 70);
+  --ink-subtle: oklch(72% 0.011 70);
+  --ink-faint: oklch(62% 0.012 70);
 
-  --line: var(--color-slate-800);
-  --line-strong: var(--color-slate-700);
-  --line-muted: var(--color-slate-800);
+  --line: oklch(32% 0.013 62);
+  --line-strong: oklch(56% 0.016 62);
+  --line-muted: oklch(28% 0.011 62);
 
-  --accent: var(--color-emerald-500);
-  --accent-strong: var(--color-emerald-400);
-  --accent-ink: var(--color-emerald-300);
-  --on-accent: var(--color-slate-950);
-  --accent-line: var(--color-emerald-700);
-  --accent-focus: var(--color-emerald-400);
-  --accent-surface: var(--color-emerald-950);
-  --accent-surface-strong: var(--color-emerald-800);
-  --accent-muted: var(--color-emerald-400);
-  --accent-line-soft: var(--color-emerald-800);
-  --accent-ink-strong: var(--color-emerald-200);
-  --accent-highlight: var(--color-emerald-300);
+  --accent: oklch(76% 0.12 146);
+  --accent-strong: oklch(84% 0.12 146);
+  --accent-ink: oklch(85% 0.1 146);
+  --on-accent: oklch(20% 0.03 146);
+  --accent-line: oklch(46% 0.08 146);
+  --accent-focus: oklch(82% 0.125 146);
+  --accent-surface: oklch(28% 0.045 146);
+  --accent-surface-strong: oklch(34% 0.06 146);
+  --accent-muted: oklch(74% 0.11 146);
+  --accent-line-soft: oklch(39% 0.06 146);
+  --accent-ink-strong: oklch(93% 0.075 146);
+  --accent-highlight: oklch(87% 0.12 146);
 
-  --danger: var(--color-red-500);
-  --danger-strong: var(--color-red-400);
-  --on-danger: var(--color-slate-950);
-  --danger-ink: var(--color-red-300);
-  --danger-line: var(--color-red-900);
-  --danger-surface: var(--color-red-950);
-  --danger-surface-strong: var(--color-red-900);
-  --danger-ink-strong: var(--color-red-200);
-  --danger-line-strong: var(--color-red-800);
+  --danger: oklch(66% 0.17 26);
+  --danger-strong: oklch(74% 0.16 26);
+  --on-danger: oklch(18% 0.03 26);
+  --danger-ink: oklch(80% 0.13 27);
+  --danger-line: oklch(41% 0.09 26);
+  --danger-surface: oklch(29% 0.055 27);
+  --danger-surface-strong: oklch(35% 0.075 26);
+  --danger-ink-strong: oklch(90% 0.08 26);
+  --danger-line-strong: oklch(49% 0.11 26);
 
-  --warn-surface: var(--color-amber-950);
-  --warn-ink: var(--color-amber-200);
-  --warn-ink-strong: var(--color-amber-300);
-  --warn-muted: var(--color-amber-400);
-  --warn-line: var(--color-amber-800);
-  --warn-ink-soft: var(--color-amber-400);
+  --warn: oklch(80% 0.13 78);
+  --warn-surface: oklch(29.5% 0.05 78);
+  --warn-ink: oklch(88% 0.1 82);
+  --warn-ink-strong: oklch(94% 0.09 82);
+  --warn-muted: oklch(80% 0.12 78);
+  --warn-line: oklch(43% 0.08 78);
+  --warn-ink-soft: oklch(71% 0.13 78);
 
-  --info-surface: var(--color-sky-950);
-  --info-ink: var(--color-sky-300);
-  --info-line: var(--color-sky-800);
+  --mark-fresh: oklch(60% 0.012 70);
+  --mark-today: oklch(84% 0.13 78);
+  --mark-expired: oklch(76% 0.165 26);
 
-  --overlay: color-mix(in oklab, var(--color-black) 70%, transparent);
+  --overlay: oklch(11% 0.012 62 / 0.62);
+
+  --shadow-raised: 0 1px 2px oklch(8% 0.01 62 / 0.5), 0 8px 20px -14px oklch(8% 0.01 62 / 0.75);
+  --shadow-sheet: 0 24px 48px -24px oklch(8% 0.01 62 / 0.85);
 
   color-scheme: dark;
 }

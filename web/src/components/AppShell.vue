@@ -79,7 +79,7 @@ async function handleSignOut(): Promise<void> {
     />
 
     <aside
-      class="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-surface-raised transition-transform duration-200 lg:static lg:translate-x-0"
+      class="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-line bg-surface-raised motion-safe:transition-transform duration-200 lg:static lg:translate-x-0"
       :class="navOpen ? 'translate-x-0' : '-translate-x-full'"
     >
       <div class="flex h-16 items-center justify-between border-b border-line px-5">

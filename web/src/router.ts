@@ -21,7 +21,7 @@ import QuickConsumeView from './views/QuickConsumeView.vue';
 import SetupView from './views/SetupView.vue';
 import UsersListView from './views/UsersListView.vue';
 
-const routes: RouteRecordRaw[] = [
+export const routes: RouteRecordRaw[] = [
   {
     path: '/setup',
     name: 'setup',

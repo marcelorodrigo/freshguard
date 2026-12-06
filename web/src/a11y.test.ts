@@ -1,0 +1,125 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import axe from 'axe-core';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { en } from './locales/en';
+import { routes } from './router';
+import SetupView from './views/SetupView.vue';
+
+/*
+  `docs/ux-criteria.md` §11's automated half: one table of routes through one
+  helper, over the ruleset §1 pins, with `color-contrast` disabled because jsdom
+  does not paint (the token-pair test is what proves contrast).
+
+  Coverage is enforced rather than promised. The table below is read against the
+  router's own named routes, and a route that is neither mounted here nor named
+  in `pending` fails the gate. The `pending` map is a build scaffold for the
+  redesign branch — each slice deletes its own entries, and the merge fails
+  while any remain (ADR 0008 §2).
+*/
+
+/** The ruleset `docs/ux-criteria.md` §1 pins; an axe upgrade cannot move it. */
+const RULESET = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] as const;
+
+/** Runs axe over one mounted screen and fails on any violation. */
+export async function expectAccessible(element: Element): Promise<void> {
+  const results = await axe.run(element, {
+    runOnly: { type: 'tag', values: [...RULESET] },
+    // jsdom paints nothing: the token-pair test owns contrast instead.
+    rules: { 'color-contrast': { enabled: false } },
+  });
+
+  expect(results.violations).toEqual([]);
+}
+
+/** Every named route in a route table, children included, in declaration order. */
+function namedRoutes(records: readonly RouteRecordRaw[]): string[] {
+  return records.flatMap((record) => [
+    ...(typeof record.name === 'string' ? [record.name] : []),
+    ...(record.children === undefined ? [] : namedRoutes(record.children)),
+  ]);
+}
+
+/**
+ * Named routes the gate neither mounts nor lists as pending. A throwaway route
+ * added to the router without a table row or a `pending` entry lands here.
+ */
+function uncoveredRoutes(
+  records: readonly RouteRecordRaw[],
+  covered: ReadonlySet<string>,
+  pending: Readonly<Record<string, string>>,
+): string[] {
+  return namedRoutes(records).filter((name) => !covered.has(name) && !(name in pending));
+}
+
+/** Routes the router registers today; each `pending` value names the slice that covers it. */
+const pending: Readonly<Record<string, string>> = {
+  login: 'slice 6',
+  'password-reset': 'slice 6',
+  'change-password': 'slice 6',
+  dashboard: 'slice 2',
+  items: 'slice 3',
+  'item-new': 'slice 4',
+  'item-edit': 'slice 4',
+  'quick-consume': 'slice 4',
+  locations: 'slice 5',
+  users: 'slice 5',
+  profile: 'slice 6',
+};
+
+async function mountSetup(): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/setup', name: 'setup', component: SetupView }],
+  });
+  await router.push('/setup');
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(SetupView, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  await flushPromises();
+
+  return wrapper;
+}
+
+const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
+  setup: mountSetup,
+};
+
+let wrapper: VueWrapper | undefined;
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = undefined;
+  document.body.innerHTML = '';
+});
+
+describe('accessibility', () => {
+  it('fails when the router grows a route nobody covers or lists', () => {
+    const throwaway: RouteRecordRaw = { path: '/throwaway', name: 'throwaway', component: SetupView };
+
+    expect(uncoveredRoutes([...routes, throwaway], new Set(Object.keys(MOUNTED)), pending)).toEqual([
+      'throwaway',
+    ]);
+    // Every route shipping today is accounted for.
+    expect(uncoveredRoutes(routes, new Set(Object.keys(MOUNTED)), pending)).toEqual([]);
+  });
+
+  it('keeps the pending scaffold honest: no stale names, no covered entries', () => {
+    const registered = namedRoutes(routes);
+
+    expect(Object.keys(pending).filter((name) => !registered.includes(name))).toEqual([]);
+    expect(Object.keys(pending).filter((name) => name in MOUNTED)).toEqual([]);
+  });
+
+  it('mounts at least one route', () => {
+    expect(Object.keys(MOUNTED).length).toBeGreaterThan(0);
+  });
+
+  it.each(Object.entries(MOUNTED))('passes axe on %s', async (_name, mountRoute) => {
+    wrapper = await mountRoute();
+    await expectAccessible(wrapper.element);
+  });
+});
