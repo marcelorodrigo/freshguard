@@ -306,12 +306,11 @@ async function mountUserForm(path: string): Promise<VueWrapper> {
 /** One frame, four screens: the bar judges the frame each route draws. */
 async function mountAuth(
   path: string,
-  component: typeof LoginView | typeof SetupView | typeof PasswordResetView | typeof ChangePasswordView | typeof ProfileView,
+  component: typeof LoginView | typeof PasswordResetView | typeof ChangePasswordView | typeof ProfileView,
 ): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/setup', name: 'setup', component: { template: '<div />' } },
       { path: '/login', name: 'login', component: { template: '<div />' } },
       { path: '/password-reset/:token', name: 'password-reset', component: { template: '<div />' } },
       { path: '/change-password', name: 'change-password', component: { template: '<div />' } },
@@ -357,7 +356,7 @@ afterEach(() => {
 });
 
 describe('accessibility', () => {
-  it('fails when the router grows a route nobody covers or lists', () => {
+  it('fails when the router grows a route nobody covers', () => {
     const throwaway: RouteRecordRaw = { path: '/throwaway', name: 'throwaway', component: SetupView };
 
     expect(uncoveredRoutes([...routes, throwaway], new Set(Object.keys(MOUNTED)))).toEqual([

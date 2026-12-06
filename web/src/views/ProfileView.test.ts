@@ -60,7 +60,10 @@ async function mountView(locale: 'en' | 'pt-BR' = 'en'): Promise<void> {
     locale,
     messages: { en, 'pt-BR': ptBR },
   });
-  wrapper = mount(ProfileView, { global: { plugins: [router, i18n] } });
+  wrapper = mount(ProfileView, {
+    attachTo: document.body,
+    global: { plugins: [router, i18n] },
+  });
   await flushPromises();
 }
 
@@ -75,6 +78,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   wrapper?.unmount();
+  document.body.innerHTML = '';
   localStorage.clear();
   i18n.global.locale.value = 'en';
   document.documentElement.classList.remove('dark');
@@ -120,6 +124,32 @@ describe('ProfileView', () => {
       level: 'success',
       title: en.profile.updated,
     });
+  });
+
+  it('validates a field on blur and keeps Save enabled while it is invalid', async () => {
+    await mountView();
+
+    const email = wrapper.find('[data-test="profile-email"]');
+    await email.setValue('not-an-email');
+    await email.trigger('blur');
+
+    expect(wrapper.find('[data-test="profile-email-error"]').text()).toBe(en.errors.email);
+    expect(email.attributes('aria-invalid')).toBe('true');
+    expect(email.attributes('aria-describedby')).toBe('profile-email-error');
+    expect(wrapper.find('[data-test="profile-save"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('sends focus to the first invalid field on submit', async () => {
+    await mountView();
+    await openPasswordSection();
+
+    await wrapper.find('[data-test="profile-new-password"]').setValue('a good password');
+    await submit();
+
+    expect(document.activeElement?.id).toBe('profile-current-password');
+    expect(wrapper.find('[data-test="profile-current-password"]').attributes('aria-invalid')).toBe(
+      'true',
+    );
   });
 
   it('puts the details and the password behind one Save', async () => {
@@ -232,7 +262,7 @@ describe('ProfileView', () => {
     const section = wrapper.find('[data-test="profile-sign-out-section"]');
 
     expect(section.exists()).toBe(true);
-    expect(section.text()).toContain(en.profile.signOutHelp);
+    expect(section.text()).toContain(en.auth.signOutHelp);
     expect(wrapper.find('form [data-test="profile-sign-out"]').exists()).toBe(false);
   });
 

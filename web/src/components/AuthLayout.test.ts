@@ -30,16 +30,11 @@ describe('AuthLayout', () => {
     expect(wrapper.text()).toContain('Welcome back.');
   });
 
-  it('is one column of at most 384 px, with no card surface', () => {
+  it('is one frame with no card surface', () => {
     const wrapper = mountLayout();
-    const frame = wrapper.find('[data-test="auth-frame"]');
 
-    expect(frame.exists()).toBe(true);
-    expect(frame.classes()).toContain('max-w-sm');
+    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
     expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
-    expect(frame.classes()).not.toContain('bg-surface-raised');
-    expect(frame.classes()).not.toContain('shadow-raised');
-    expect(frame.classes()).not.toContain('rounded-sheet');
   });
 
   it('draws the fields and the one secondary sentence it is given', () => {

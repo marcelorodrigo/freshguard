@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -95,18 +95,50 @@ function validatePassword(): boolean {
   );
 }
 
+/** The ids focus reaches for, in the page's own order (ADR 0007 §13). */
+const FOCUS_ORDER = [
+  ['name', 'profile-name'],
+  ['email', 'profile-email'],
+  ['current_password', 'profile-current-password'],
+  ['password', 'profile-new-password'],
+  ['password_confirmation', 'profile-password-confirmation'],
+] as const;
+
+const FOCUS_FIELDS = new Map<string, string>(FOCUS_ORDER);
+
+/** A password rule that failed means the fields were asked for: keep them in sight. */
+function revealPasswordErrors(): void {
+  if (
+    errors.current_password !== '' ||
+    errors.password !== '' ||
+    errors.password_confirmation !== ''
+  ) {
+    passwordOpen.value = true;
+  }
+}
+
+async function focusFirstInvalid(): Promise<void> {
+  const first = Object.entries(errors).find(
+    ([field, message]) => message !== '' && FOCUS_FIELDS.has(field),
+  );
+  if (first === undefined) {
+    return;
+  }
+
+  await nextTick();
+  document.getElementById(FOCUS_FIELDS.get(first[0]) ?? '')?.focus();
+}
+
 function validate(): boolean {
   errors.name = validateName();
   errors.email = validateEmail();
   errors.form = '';
 
-  const passwordValid = validatePassword();
-  if (!passwordValid) {
-    // The fields were asked for and are wrong: keep them in sight.
-    passwordOpen.value = true;
+  if (!validatePassword()) {
+    revealPasswordErrors();
   }
 
-  return passwordValid && errors.name === '' && errors.email === '';
+  return errors.name === '' && errors.email === '' && Object.values(errors).every((message) => message === '');
 }
 
 function applyFieldErrors(error: ApiError): void {
@@ -118,7 +150,12 @@ function applyFieldErrors(error: ApiError): void {
 }
 
 async function submit(): Promise<void> {
-  if (saving.value || !validate()) {
+  if (saving.value) {
+    return;
+  }
+
+  if (!validate()) {
+    await focusFirstInvalid();
     return;
   }
 
@@ -141,13 +178,7 @@ async function submit(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError) {
       applyFieldErrors(error);
-      if (
-        errors.current_password !== '' ||
-        errors.password !== '' ||
-        errors.password_confirmation !== ''
-      ) {
-        passwordOpen.value = true;
-      }
+      revealPasswordErrors();
     }
     errors.form = t(errorMessageKey(error));
   } finally {
@@ -201,11 +232,17 @@ async function handleSignOut(): Promise<void> {
               maxlength="255"
               autocomplete="name"
               class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
+              :aria-invalid="errors.name !== ''"
+              aria-describedby="profile-name-error"
               data-test="profile-name"
+              @input="errors.name = ''"
+              @blur="errors.name = validateName()"
             >
             <p
               v-if="errors.name"
+              id="profile-name-error"
               class="mt-1 text-sm text-danger"
+              data-test="profile-name-error"
             >
               {{ errors.name }}
             </p>
@@ -226,11 +263,17 @@ async function handleSignOut(): Promise<void> {
               maxlength="255"
               autocomplete="email"
               class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
+              :aria-invalid="errors.email !== ''"
+              aria-describedby="profile-email-error"
               data-test="profile-email"
+              @input="errors.email = ''"
+              @blur="errors.email = validateEmail()"
             >
             <p
               v-if="errors.email"
+              id="profile-email-error"
               class="mt-1 text-sm text-danger"
+              data-test="profile-email-error"
             >
               {{ errors.email }}
             </p>
@@ -263,11 +306,17 @@ async function handleSignOut(): Promise<void> {
                 type="password"
                 autocomplete="current-password"
                 class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
+                :aria-invalid="errors.current_password !== ''"
+                aria-describedby="profile-current-password-error"
                 data-test="profile-current-password"
+                @input="errors.current_password = ''"
+                @blur="validatePassword()"
               >
               <p
                 v-if="errors.current_password"
+                id="profile-current-password-error"
                 class="mt-1 text-sm text-danger"
+                data-test="profile-current-password-error"
               >
                 {{ errors.current_password }}
               </p>
@@ -288,11 +337,17 @@ async function handleSignOut(): Promise<void> {
                 maxlength="255"
                 autocomplete="new-password"
                 class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
+                :aria-invalid="errors.password !== ''"
+                aria-describedby="profile-password-error"
                 data-test="profile-new-password"
+                @input="errors.password = ''"
+                @blur="validatePassword()"
               >
               <p
                 v-if="errors.password"
+                id="profile-password-error"
                 class="mt-1 text-sm text-danger"
+                data-test="profile-password-error"
               >
                 {{ errors.password }}
               </p>
@@ -313,11 +368,17 @@ async function handleSignOut(): Promise<void> {
                 maxlength="255"
                 autocomplete="new-password"
                 class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
+                :aria-invalid="errors.password_confirmation !== ''"
+                aria-describedby="profile-password-confirmation-error"
                 data-test="profile-password-confirmation"
+                @input="errors.password_confirmation = ''"
+                @blur="validatePassword()"
               >
               <p
                 v-if="errors.password_confirmation"
+                id="profile-password-confirmation-error"
                 class="mt-1 text-sm text-danger"
+                data-test="profile-password-confirmation-error"
               >
                 {{ errors.password_confirmation }}
               </p>
@@ -372,6 +433,7 @@ async function handleSignOut(): Promise<void> {
           type="button"
           class="min-h-11 rounded-control border px-3 text-sm font-medium"
           :class="locale === 'en' ? 'border-accent-line bg-accent-surface text-accent-ink-strong' : 'border-line-strong text-ink-strong hover:bg-surface-sunken'"
+          :aria-pressed="locale === 'en'"
           data-test="profile-language-en"
           @click="changeLocale('en')"
         >
@@ -381,6 +443,7 @@ async function handleSignOut(): Promise<void> {
           type="button"
           class="min-h-11 rounded-control border px-3 text-sm font-medium"
           :class="locale === 'pt-BR' ? 'border-accent-line bg-accent-surface text-accent-ink-strong' : 'border-line-strong text-ink-strong hover:bg-surface-sunken'"
+          :aria-pressed="locale === 'pt-BR'"
           data-test="profile-language-pt"
           @click="changeLocale('pt-BR')"
         >
@@ -407,7 +470,7 @@ async function handleSignOut(): Promise<void> {
         {{ t('profile.signOutSection') }}
       </h2>
       <p class="mt-1 text-small text-ink-subtle">
-        {{ t('profile.signOutHelp') }}
+        {{ t('auth.signOutHelp') }}
       </p>
       <button
         type="button"

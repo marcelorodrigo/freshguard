@@ -106,7 +106,7 @@ async function handleSignOut(): Promise<void> {
           type="password"
           required
           autocomplete="current-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.current_password"
@@ -132,7 +132,7 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password"
@@ -158,7 +158,7 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password_confirmation"

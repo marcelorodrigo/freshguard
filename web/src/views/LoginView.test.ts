@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
+import { expectAuthFrame } from '../test/authFrame';
 import { ApiError } from '../api';
 import { en } from '../locales/en';
 import { signIn } from '../session';
@@ -68,11 +69,7 @@ describe('LoginView', () => {
   it('draws the one auth frame, with no card and no preference control', async () => {
     await mountView();
 
-    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
-    expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
-    expect(wrapper.find('[data-test^="theme-"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain(en.language.en);
-    expect(wrapper.text()).not.toContain(en.language.ptBR);
+    expectAuthFrame(wrapper, en);
   });
 
   it('spends three stops, with the submit third (ADR 0007 §9)', async () => {
@@ -202,9 +199,8 @@ describe('LoginView', () => {
     expect(wrapper.find('[data-test="login-cooldown"]').text()).toBe(
       en.auth.cooldown.replace('{seconds}', '60'),
     );
-    expect(wrapper.find('[data-test="login-error"]').text()).toBe(
-      en.auth.tooManyAttempts,
-    );
+    // The countdown is the reason the submit is disabled; no second alert.
+    expect(wrapper.find('[data-test="login-error"]').exists()).toBe(false);
 
     await submit();
 
