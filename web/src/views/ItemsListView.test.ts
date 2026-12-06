@@ -254,6 +254,16 @@ describe('ItemsListView', () => {
     expect(router.currentRoute.value.query.location).toBeUndefined();
   });
 
+  it('says All on a filter trigger that is not narrowed', async () => {
+    await mountView();
+    await wrapper.find('[data-test="items-filters-toggle"]').trigger('click');
+    await flushPromises();
+
+    const text = (test: string): string => wrapper.find(`[data-test="${test}"]`).text();
+    expect(text('items-location-filter')).toBe(en.items.allLocations);
+    expect(text('items-tag-filter')).toBe(en.items.allTags);
+  });
+
   it('keeps the choices that loaded when the other request fails, and retries it', async () => {
     vi.mocked(listTags).mockRejectedValueOnce(new Error('down'));
     await mountView();

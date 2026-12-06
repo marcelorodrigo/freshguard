@@ -431,6 +431,7 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               :model-value="filters.location ?? ''"
               :label="t('items.locationFilter')"
               :options="locationOptions"
+              :placeholder="t('items.allLocations')"
               trigger-test="items-location-filter"
               @update:model-value="onLocation"
             />
@@ -457,6 +458,7 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               :model-value="filters.tag ?? ''"
               :label="t('items.tagFilter')"
               :options="tagOptions"
+              :placeholder="t('items.allTags')"
               trigger-test="items-tag-filter"
               @update:model-value="onTag"
             />
