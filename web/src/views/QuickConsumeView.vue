@@ -32,7 +32,15 @@ const search = ref(queryTerm(route.query.search));
 const results = ref<SearchResult[]>([]);
 const loading = ref(false);
 const failure = ref('');
-const consuming = ref<string | null>(null);
+/**
+ * Batches with a consume in flight, one entry per row. A single id would let a
+ * second row's request re-enable the first row while its request still runs.
+ */
+const consuming = ref(new Set<string>());
+
+function isConsuming(id: string): boolean {
+  return consuming.value.has(id);
+}
 
 const trimmed = computed(() => search.value.trim());
 const canSearch = computed(() => characters(trimmed.value) >= 2);
@@ -131,7 +139,11 @@ function applyRouteTerm(value: unknown): void {
 }
 
 async function consume(row: TodayRow): Promise<void> {
-  consuming.value = row.id;
+  // A second request for the same Batch would consume two portions, not one.
+  if (isConsuming(row.id)) {
+    return;
+  }
+  consuming.value.add(row.id);
 
   try {
     await consumeBatch(row.id);
@@ -154,7 +166,7 @@ async function consume(row: TodayRow): Promise<void> {
       pushToast({ level: 'error', title: t(errorMessageKey(error)) });
     }
   } finally {
-    consuming.value = null;
+    consuming.value.delete(row.id);
   }
 
   await runSearch(trimmed.value);
@@ -309,7 +321,7 @@ onBeforeUnmount(cancelDebounce);
             v-for="row in rowsFor(result)"
             :key="row.id"
             :row="row"
-            :consuming="consuming === row.id"
+            :consuming="isConsuming(row.id)"
             @consume="consume"
           />
         </ul>

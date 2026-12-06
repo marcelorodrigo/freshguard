@@ -243,8 +243,42 @@ describe('QuickConsumeView', () => {
     ).toBe('milk');
   });
 
-  it('shows the unavailable toast when the batch disappeared first', async () => {
-    vi.mocked(consumeBatch).mockRejectedValue(
+  it('keeps a pending row disabled while another row on the screen consumes', async () => {
+    vi.mocked(searchItems).mockResolvedValue([
+      makeResult({
+        batches: [
+          makeResult().batches[0]!,
+          {
+            id: 'batch-butter',
+            location: { id: 'loc-fridge', name: 'Fridge' },
+            expires_at: '2026-02-02',
+            quantity: 1,
+          },
+        ],
+      }),
+    ]);
+    vi.mocked(consumeBatch).mockReturnValue(new Promise(() => undefined));
+
+    await mountView('/quick-consume?search=milk');
+
+    const rows = () => resultRow('item-milk').findAll('[data-test="today-row"]');
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[0]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+
+    await rows()[1]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[1]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(rows()[1]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(consumeBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the unavailable toast when the batch disappeared first', async () => {    vi.mocked(consumeBatch).mockRejectedValue(
       new ApiError(409, '/problems/batch-unavailable', 'Batch Unavailable'),
     );
 

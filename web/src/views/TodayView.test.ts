@@ -182,4 +182,39 @@ describe('TodayView', () => {
     expect(getRecentlyExpired).toHaveBeenCalledTimes(2);
     expect(getReminders).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps every pending row disabled while another row consumes', async () => {
+    vi.mocked(consumeBatch).mockReturnValue(new Promise(() => undefined));
+    await mountView();
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[0]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+
+    // A second row's request must not re-enable the row still in flight.
+    await rows()[1]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[1]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(rows()[1]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(consumeBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not send a second request for a row already in flight', async () => {
+    vi.mocked(consumeBatch).mockReturnValue(new Promise(() => undefined));
+    await mountView();
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await flushPromises();
+
+    const confirm = rows()[0]?.find('[data-test="consume-confirm"]');
+    await confirm?.trigger('click');
+    await confirm?.trigger('click');
+    await flushPromises();
+
+    expect(consumeBatch).toHaveBeenCalledTimes(1);
+  });
 });

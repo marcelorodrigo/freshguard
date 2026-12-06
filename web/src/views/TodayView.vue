@@ -23,7 +23,15 @@ const expired = ref<ExpiredBatch[]>([]);
 const reminders = ref<Reminder[]>([]);
 const loading = ref(false);
 const failure = ref('');
-const consuming = ref<string | null>(null);
+/**
+ * Batches with a consume in flight, one entry per row. A single id would let a
+ * second row's request re-enable the first row while its request still runs.
+ */
+const consuming = ref(new Set<string>());
+
+function isConsuming(id: string): boolean {
+  return consuming.value.has(id);
+}
 
 const expiredRows = computed<TodayRow[]>(() =>
   expired.value.map((batch) => ({
@@ -117,7 +125,12 @@ async function load(): Promise<void> {
 onMounted(load);
 
 async function consume(row: TodayRow): Promise<void> {
-  consuming.value = row.id;
+  // A second request for the same Batch would consume two portions, not one.
+  if (isConsuming(row.id)) {
+    return;
+  }
+  consuming.value.add(row.id);
+
   try {
     await consumeBatch(row.id);
     pushToast({
@@ -133,7 +146,7 @@ async function consume(row: TodayRow): Promise<void> {
       body: t(errorMessageKey(error)),
     });
   } finally {
-    consuming.value = null;
+    consuming.value.delete(row.id);
   }
 }
 </script>
@@ -232,7 +245,7 @@ async function consume(row: TodayRow): Promise<void> {
           v-for="row in expiredRows"
           :key="row.id"
           :row="row"
-          :consuming="consuming === row.id"
+          :consuming="isConsuming(row.id)"
           @consume="consume"
         />
       </ul>
@@ -260,7 +273,7 @@ async function consume(row: TodayRow): Promise<void> {
             v-for="row in group.rows"
             :key="row.id"
             :row="row"
-            :consuming="consuming === row.id"
+            :consuming="isConsuming(row.id)"
             @consume="consume"
           />
         </ul>
