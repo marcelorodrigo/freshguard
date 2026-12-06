@@ -141,8 +141,9 @@ Two halves, deliberately different in cost and frequency.
 - One `web/src/a11y.test.ts` holding a table of `(name, mount)` cases through a shared `expectAccessible()` helper. One file, not an assertion sprinkled through every view test, so the gate is legible and the ruleset changes in one line.
 - The token-pair contrast test of §2, per scheme.
 - The motion source sweep of §5.
+- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth.
 
-**Gates every release** — needs a device and a person, recorded in the release pull request's body rather than blocking feature work:
+**Gates the redesign's one delivery** — needs a device and a person, recorded in the merge pull request's body rather than blocking feature work:
 
 | Target | Reader |
 | --- | --- |
@@ -151,7 +152,7 @@ Two halves, deliberately different in cost and frequency.
 | Desktop Chrome | NVDA |
 | Desktop Safari | VoiceOver |
 
-None of these tests exist yet: they land with the first redesigned screen, which is the first code the bar applies to.
+The automated gates do not exist in the shipped tree: `web/src/contrast.ts` is the instrument ADR 0002 ships, with no test yet using it. [ADR 0008](adr/0008-delivery-and-verification.md) is where they land — the first slice of the redesign branch adds them, and every slice after it keeps them green.
 
 ## 12. What this hands to the redesign
 
@@ -161,5 +162,6 @@ None of these tests exist yet: they land with the first redesigned screen, which
 - The **add, edit and consume workflows** arrive as [`docs/adr/0005`](adr/0005-add-edit-and-quick-consume.md): one page per intent, the first batch saved with the Item, optional fields behind one disclosure, a batch editor inserted into the list, and consume confirmed in the row rather than in a dialog. It is the record that counts activations as well as tab stops.
 - The **component strategy** arrives as [`docs/adr/0006`](adr/0006-component-and-icon-strategy.md): one behaviour layer (`@ui-sdk/vue`) behind local typed wrappers, its layer stylesheet and never its palette, Lucide icons, and a table naming what each shared control takes on from §4 and §5 — the dialog's trap and focus return, the alert dialog's Cancel-first answer and accessible name, the select's and combobox's arrow and Escape behaviour, the disclosure's `aria-expanded`, and the toast's polite announcement. A shared control is what makes the focus ring and the Enter/Space behaviour checkable rather than reviewed.
 - The **secondary and authentication screens** arrive as [`docs/adr/0007`](adr/0007-secondary-and-authentication-screens.md): three roles for seven screens — management as ADR 0004's row at every width, every form as one page per intent on its own route with sticky actions, and all four auth screens as one frame with no scheme or language switch, because both preferences already apply from storage before the first paint. It is also the record that says which screens were measured at the nine viewport sizes ADRs 0003–0005 use and which at four anchors, so "measured" and "inherited" are not the same word.
+- The **delivery and verification** arrive as [`docs/adr/0008`](adr/0008-delivery-and-verification.md): the redesign replaces the SPA in one move on one branch, the gates above land as an instrument in its first slice and cover all twelve routes by the merge, the API prerequisites ride with the slice that consumes them, and the manual matrix of §11 is walked once, in the merge pull request.
 - Every **prototype** is judged against §10, at the widths of §3, in the states of §7.
-- **Visual regression and rollout gates** are a delivery decision, deliberately outside this bar.
+- **Visual regression** — a pixel diff of the rendered screens — is not adopted: the delivered tree is measured by the gates above and by §11's manual pass, and a baseline image set is a second artefact to keep true for one household and one delivery.
