@@ -57,7 +57,7 @@ async function submit(): Promise<void> {
   try {
     await changePassword(form.current_password, form.password);
     pushToast({ level: 'success', title: t('auth.passwordChanged') });
-    await router.replace('/items');
+    await router.replace('/');
   } catch (error) {
     if (error instanceof ApiError) {
       for (const { field, rule } of error.violations) {

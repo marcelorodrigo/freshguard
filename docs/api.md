@@ -93,7 +93,7 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | DELETE | `/api/locations/{id}` | session | Delete, `409` when it holds batches. |
 | GET | `/api/tags` | session | Tag suggestions. |
 | GET | `/api/search` | session | Quick Consume tiered search. |
-| GET | `/api/dashboard/recently-expired` | session | Five most expired batches. |
+| GET | `/api/dashboard/recently-expired` | session | The five most recently expired batches. |
 | GET | `/api/reminders` | session | Up to 50 batches inside their location's notify window. |
 | GET | `/api/users` | admin | Paginated list. |
 | POST | `/api/users` | admin | Create a member. |
@@ -275,7 +275,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 
 ### Dashboard
 
-`GET /api/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at asc`, then `id`. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
+`GET /api/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at desc`, then `id`, so the five most recently expired come first. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
 
 ```json
 {"data":[{"id":"0190…","item_id":"0190…","item":{"id":"0190…","name":"Whole milk"},

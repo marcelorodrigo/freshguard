@@ -10,7 +10,7 @@ import AppShell from './components/AppShell.vue';
 import { resolveNavigation } from './navigation';
 import { ensureSession, session } from './session';
 import ChangePasswordView from './views/ChangePasswordView.vue';
-import DashboardView from './views/DashboardView.vue';
+import TodayView from './views/TodayView.vue';
 import ItemFormView from './views/ItemFormView.vue';
 import ItemsListView from './views/ItemsListView.vue';
 import LocationsListView from './views/LocationsListView.vue';
@@ -53,8 +53,8 @@ export const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        name: 'dashboard',
-        component: DashboardView,
+        name: 'today',
+        component: TodayView,
       },
       {
         path: 'items',
@@ -96,7 +96,7 @@ export const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/items',
+    redirect: '/',
   },
 ];
 

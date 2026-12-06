@@ -58,7 +58,7 @@ async function mountView(path = '/quick-consume'): Promise<void> {
     history: createMemoryHistory(),
     routes: [
       { path: '/quick-consume', name: 'quick-consume', component: QuickConsumeView },
-      { path: '/', name: 'dashboard', component: { template: '<div />' } },
+      { path: '/', name: 'today', component: { template: '<div />' } },
     ],
   });
   await router.push(path);

@@ -548,8 +548,8 @@ paths:
     get:
       operationId: listRecentlyExpired
       tags: [Dashboard]
-      summary: Up to five batches that expired before today.
-      description: Ordered by expiration, then id. A batch expiring today is not expired yet.
+      summary: Up to five batches that expired before today, most recently expired first.
+      description: Ordered by expiration descending, then id. A batch expiring today is not expired yet.
       responses:
         '200':
           description: The expired batches.

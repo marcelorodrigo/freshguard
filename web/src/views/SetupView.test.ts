@@ -127,7 +127,7 @@ describe('SetupView', () => {
       email: 'm@example.com',
       password: 'a good password',
     });
-    expect(router.currentRoute.value.path).toBe('/items');
+    expect(router.currentRoute.value.path).toBe('/');
   });
 
   it('sends a household that already has an account to the login screen', async () => {

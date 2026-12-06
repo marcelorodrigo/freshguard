@@ -79,7 +79,7 @@ describe('LoginView', () => {
     await fill('m@example.com', 'a good password');
     await submit();
 
-    expect(router.currentRoute.value.path).toBe('/items');
+    expect(router.currentRoute.value.path).toBe('/');
   });
 
   it('disables the form while the request is in flight', async () => {

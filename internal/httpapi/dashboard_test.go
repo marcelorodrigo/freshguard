@@ -68,19 +68,19 @@ func TestRecentlyExpiredHTTP(t *testing.T) {
 
 	body := decodeBody[expiredBatchesBody](t, rec)
 	if len(body.Data) != 5 {
-		t.Fatalf("rows = %d, want the five oldest", len(body.Data))
+		t.Fatalf("rows = %d, want the five most recently expired", len(body.Data))
 	}
-	if body.Data[0].ExpiresAt != "2026-01-18" || body.Data[4].ExpiresAt != "2026-01-22" {
-		t.Errorf("dates = %s..%s, want 2026-01-18..2026-01-22",
+	if body.Data[0].ExpiresAt != "2026-01-23" || body.Data[4].ExpiresAt != "2026-01-19" {
+		t.Errorf("dates = %s..%s, want 2026-01-23..2026-01-19",
 			body.Data[0].ExpiresAt, body.Data[4].ExpiresAt)
 	}
-	if body.Data[0].Item.Name != "Item 2026-01-18" || body.Data[0].Item.ID == "" {
+	if body.Data[0].Item.Name != "Item 2026-01-23" || body.Data[0].Item.ID == "" {
 		t.Errorf("item = %+v, want the joined item", body.Data[0].Item)
 	}
 	if body.Data[0].Location.Name != "Fridge" || body.Data[0].Location.ID != location.ID {
 		t.Errorf("location = %+v, want the joined location", body.Data[0].Location)
 	}
-	if body.Data[0].Quantity != 1 || body.Data[0].ItemID == "" || body.Data[0].ID == "" {
+	if body.Data[0].Quantity != 6 || body.Data[0].ItemID == "" || body.Data[0].ID == "" {
 		t.Errorf("row = %+v, want its quantity and ids", body.Data[0])
 	}
 }
