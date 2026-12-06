@@ -74,7 +74,15 @@ const parentOptions = computed(() => {
   return options.map((location) => ({ value: location.id, label: location.name }));
 });
 
+/** Counts loads, so a response for a route the form left cannot fill it. */
+let loadGeneration = 0;
+
 async function load(): Promise<void> {
+  const generation = ++loadGeneration;
+  // Read the target before the first await: the route may name another by then.
+  const requestedID = editingID.value;
+  const creating = isCreate.value;
+
   loading.value = true;
   failure.value = '';
   errors.form = '';
@@ -82,15 +90,22 @@ async function load(): Promise<void> {
   try {
     // The select needs every location, not just the visible page, and the cycle
     // rule needs them too: the page reads the collection once.
-    locations.value = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+    const all = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+    if (generation !== loadGeneration) {
+      return;
+    }
+    locations.value = all;
 
-    if (isCreate.value) {
+    if (creating) {
       form.name = '';
       form.description = '';
       form.expiration_notify_days = 0;
       form.parent_id = '';
     } else {
-      const found = await findLocation(editingID.value);
+      const found = await findLocation(requestedID);
+      if (generation !== loadGeneration) {
+        return;
+      }
       if (found === undefined) {
         failure.value = t('errors.missing');
         return;
@@ -103,9 +118,14 @@ async function load(): Promise<void> {
 
     parentSearch.value = '';
   } catch (error) {
+    if (generation !== loadGeneration) {
+      return;
+    }
     failure.value = t(errorMessageKey(error));
   } finally {
-    loading.value = false;
+    if (generation === loadGeneration) {
+      loading.value = false;
+    }
   }
 }
 

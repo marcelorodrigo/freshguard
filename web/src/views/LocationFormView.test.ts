@@ -205,4 +205,27 @@ describe('editing a location', () => {
       'This record no longer exists.',
     );
   });
+
+  it('keeps a location answered for a route the form has left', async () => {
+    // The lookup for the first location is still pending when the route moves on.
+    let resolveFridge: (value: Location | undefined) => void = () => {};
+    vi.mocked(findLocation).mockImplementation((id) => {
+      if (id === 'loc-fridge') {
+        return new Promise<Location | undefined>((resolve) => {
+          resolveFridge = resolve;
+        });
+      }
+      return Promise.resolve(kitchen);
+    });
+
+    await mountForm('/locations/loc-fridge');
+
+    await router.push('/locations/loc-kitchen');
+    await flushPromises();
+
+    resolveFridge(fridge);
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="location-name"]').element).toHaveProperty('value', 'Kitchen');
+  });
 });
