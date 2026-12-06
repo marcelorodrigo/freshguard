@@ -66,6 +66,7 @@ const FIELD_RULES = [
   'exists',
   'cycle',
   'invalid',
+  'format',
 ] as const;
 
 type FieldRule = (typeof FIELD_RULES)[number];

@@ -162,6 +162,10 @@ describe('TodayView', () => {
     await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
     await flushPromises();
 
+    expect(consumeBatch).not.toHaveBeenCalled();
+    await rows()[0]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
     expect(consumeBatch).toHaveBeenCalledWith('expired-1');
     expect(pushToast).toHaveBeenCalled();
     expect(getRecentlyExpired).toHaveBeenCalledTimes(2);

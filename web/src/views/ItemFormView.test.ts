@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import {
   ApiError,
   createBatch,
+  createItem,
   deleteBatch,
   getItem,
   listLocations,
@@ -19,6 +20,7 @@ import {
   type Location,
   type Page,
 } from '../api';
+import AppSelect from '../components/AppSelect.vue';
 import { en } from '../locales/en';
 import { pushToast } from '../toast';
 import ItemFormView from './ItemFormView.vue';
@@ -106,13 +108,14 @@ let current: ItemDetail;
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountPath(path: string): Promise<void> {
+async function mountPath(path: string, attach = false): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/items', name: 'items', component: { template: '<div />' } },
       { path: '/items/new', name: 'item-new', component: ItemFormView },
       { path: '/items/:id', name: 'item-edit', component: ItemFormView },
+      { path: '/locations', name: 'locations', component: { template: '<div />' } },
     ],
   });
   await router.push(path);
@@ -120,7 +123,10 @@ async function mountPath(path: string): Promise<void> {
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
 
-  wrapper = mount(ItemFormView, { global: { plugins: [router, i18n] } });
+  wrapper = mount(ItemFormView, {
+    attachTo: attach ? document.body : undefined,
+    global: { plugins: [router, i18n] },
+  });
   await flushPromises();
 }
 
@@ -144,14 +150,13 @@ describe('ItemFormView batches', () => {
 
     const rows = wrapper.findAll('[data-test="batch-row"]');
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.find('[data-test="batch-location"]').text()).toBe('Fridge');
-    expect(rows[0]?.find('[data-test="batch-expires"]').text()).toBe('01-02-2026');
-    expect(rows[0]?.find('[data-test="batch-quantity"]').text()).toBe('2');
-    expect(rows[1]?.find('[data-test="batch-expires"]').text()).toBe('10-02-2026');
+    expect(rows[0]?.find('[data-test="batch-location-value"]').text()).toBe('Fridge');
+    expect(rows[0]?.find('[data-test="batch-expires-value"]').text()).toBe('01-02-2026');
+    expect(rows[0]?.find('[data-test="batch-quantity-value"]').text()).toBe('2');
+    expect(rows[1]?.find('[data-test="batch-expires-value"]').text()).toBe('10-02-2026');
 
-    expect(wrapper.findAll('[data-test="batch-created"]')).toHaveLength(0);
-    await wrapper.find('[data-test="batch-created-toggle"]').setValue(true);
-    expect(wrapper.findAll('[data-test="batch-created"]')).toHaveLength(2);
+    expect(wrapper.find('[data-test="batch-created-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="batch-created"]').exists()).toBe(false);
   });
 
   it('rejects a quantity below one before calling the API', async () => {
@@ -171,8 +176,7 @@ describe('ItemFormView batches', () => {
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
 
-    const select = wrapper.find('[data-test="batch-location"]');
-    expect((select.element as HTMLSelectElement).value).toBe(location.id);
+    expect(wrapper.findComponent(AppSelect).props('modelValue')).toBe(location.id);
 
     const expected = new Date();
     expected.setDate(expected.getDate() + 7);
@@ -201,9 +205,7 @@ describe('ItemFormView batches', () => {
       quantity: 1,
     });
     expect(getItem).toHaveBeenCalledTimes(2);
-    expect(
-      (wrapper.find('[data-test="item-quantity"]').element as HTMLInputElement).value,
-    ).toBe('6');
+    expect(wrapper.find('[data-test="item-quantity"]').text()).toBe('6');
     expect(wrapper.findAll('[data-test="batch-row"]')).toHaveLength(3);
     expect(pushToast).toHaveBeenCalledWith({ level: 'success', title: en.items.batchCreated });
   });
@@ -220,9 +222,7 @@ describe('ItemFormView batches', () => {
     await flushPromises();
 
     expect(deleteBatch).toHaveBeenCalledWith('batch-1');
-    expect(
-      (wrapper.find('[data-test="item-quantity"]').element as HTMLInputElement).value,
-    ).toBe('3');
+    expect(wrapper.find('[data-test="item-quantity"]').text()).toBe('3');
     expect(wrapper.findAll('[data-test="batch-row"]')).toHaveLength(1);
   });
 
@@ -246,8 +246,8 @@ describe('ItemFormView batches', () => {
     );
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
-    const options = wrapper.findAll('[data-test="batch-location"] option').map((option) => option.text());
-    expect(options).toContain('Freezer');
+    const options = wrapper.findComponent(AppSelect).props('options') as readonly { label: string }[];
+    expect(options.map((option) => option.label)).toContain('Freezer');
   });
 
   it('separates a failed location load from an empty one and retries', async () => {
@@ -259,7 +259,7 @@ describe('ItemFormView batches', () => {
     expect(wrapper.find('[data-test="batches-no-locations"]').exists()).toBe(false);
     expect(
       (wrapper.find('[data-test="batch-save"]').element as HTMLButtonElement).disabled,
-    ).toBe(true);
+    ).toBe(false);
 
     vi.mocked(listLocations).mockResolvedValueOnce(locationPage([]));
     await wrapper.find('[data-test="batches-locations-retry"]').trigger('click');
@@ -311,9 +311,7 @@ describe('ItemFormView batches', () => {
 
     expect(deleteBatch).toHaveBeenCalledTimes(1);
     expect(wrapper.findAll('[data-test="batch-row"]')).toHaveLength(1);
-    expect(
-      (wrapper.find('[data-test="item-quantity"]').element as HTMLInputElement).value,
-    ).toBe('3');
+    expect(wrapper.find('[data-test="item-quantity"]').text()).toBe('3');
     expect(wrapper.find('[data-test="batches-refresh-error"]').exists()).toBe(true);
 
     await wrapper.find('[data-test="batches-refresh-retry"]').trigger('click');
@@ -405,6 +403,7 @@ describe('ItemFormView batches', () => {
     expect((wrapper.find('[data-test="batch-expires"]').element as HTMLInputElement).value).toBe(
       '2026-02-01',
     );
+    expect(wrapper.findComponent(AppSelect).props('modelValue')).toBe(location.id);
 
     await wrapper.find('[data-test="batch-quantity"]').setValue(5);
     vi.mocked(updateBatch).mockResolvedValue(makeBatch('batch-1', '2026-02-01', 5));
@@ -681,5 +680,162 @@ describe('ItemFormView barcode lookup', () => {
     expect(
       (wrapper.find('[data-test="item-description"]').element as HTMLTextAreaElement).value,
     ).toBe('Second');
+  });
+});
+
+describe('ItemFormView one page per intent', () => {
+  async function mountCreate(attach = false): Promise<void> {
+    await mountPath('/items/new', attach);
+  }
+
+  function isoDate(offset: number): string {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+  }
+
+  it('creates the Item and its first batch in one request with a client id', async () => {
+    await mountCreate();
+    vi.mocked(createItem).mockResolvedValue({ ...detail([]), id: 'client-1' });
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(createItem).toHaveBeenCalledTimes(1);
+    const input = vi.mocked(createItem).mock.calls[0]?.[0];
+    expect(input?.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(input?.name).toBe('Milk');
+    expect(input?.batch).toEqual({
+      location_id: location.id,
+      expires_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string,
+      quantity: 1,
+    });
+  });
+
+  it('keeps every typed value and retries with the same client id', async () => {
+    await mountCreate();
+    vi.mocked(createItem)
+      .mockRejectedValueOnce(new ApiError(500, '/problems/internal', 'Internal'))
+      .mockResolvedValueOnce({ ...detail([]), id: 'client-1' });
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="item-error"]').exists()).toBe(true);
+    expect((wrapper.find('[data-test="item-name"]').element as HTMLInputElement).value).toBe('Milk');
+
+    await wrapper.find('[data-test="item-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(createItem).toHaveBeenCalledTimes(2);
+    const first = vi.mocked(createItem).mock.calls[0]?.[0];
+    const second = vi.mocked(createItem).mock.calls[1]?.[0];
+    expect(second?.id).toBe(first?.id);
+    expect(second?.name).toBe('Milk');
+  });
+
+  it('moves focus to the first invalid field on submit', async () => {
+    await mountCreate(true);
+
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="item-name-error"]').text()).toBe(en.errors.required);
+    expect(document.activeElement?.id).toBe('item-name');
+    document.body.innerHTML = '';
+  });
+
+  it('runs the three expiry shortcuts on the first batch', async () => {
+    await mountCreate();
+
+    await wrapper.find('[data-test="first-batch-expires-today"]').trigger('click');
+    expect((wrapper.find('[data-test="first-batch-expires"]').element as HTMLInputElement).value)
+      .toBe(isoDate(0));
+
+    await wrapper.find('[data-test="first-batch-expires-tomorrow"]').trigger('click');
+    expect((wrapper.find('[data-test="first-batch-expires"]').element as HTMLInputElement).value)
+      .toBe(isoDate(1));
+
+    await wrapper.find('[data-test="first-batch-expires-week"]').trigger('click');
+    expect((wrapper.find('[data-test="first-batch-expires"]').element as HTMLInputElement).value)
+      .toBe(isoDate(7));
+  });
+
+  it('floors the quantity stepper at one', async () => {
+    await mountCreate();
+
+    const quantity = () =>
+      (wrapper.find('[data-test="first-batch-quantity"]').element as HTMLInputElement).value;
+
+    expect(quantity()).toBe('1');
+    await wrapper.find('[data-test="first-batch-quantity-decrement"]').trigger('click');
+    expect(quantity()).toBe('1');
+    await wrapper.find('[data-test="first-batch-quantity-increment"]').trigger('click');
+    expect(quantity()).toBe('2');
+  });
+
+  it('announces an API rule token on its field', async () => {
+    await mountCreate();
+    vi.mocked(createItem).mockRejectedValue(
+      new ApiError(422, '/problems/invalid-input', 'Invalid', [
+        { field: 'quantity', rule: 'min' },
+        { field: 'location_id', rule: 'exists' },
+      ]),
+    );
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="first-batch-quantity-error"]').text()).toBe(en.errors.min);
+    expect(wrapper.find('[data-test="first-batch-location-error"]').text()).toBe(en.errors.exists);
+    expect(
+      wrapper.find('[data-test="first-batch-location"]').attributes('aria-invalid'),
+    ).toBe('true');
+  });
+
+  it('validates a first-batch field on blur', async () => {
+    await mountCreate();
+
+    const expiry = wrapper.find('[data-test="first-batch-expires"]');
+    await expiry.setValue('');
+    await expiry.trigger('blur');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="first-batch-expires-error"]').text()).toBe(
+      en.errors.required,
+    );
+    expect(expiry.attributes('aria-invalid')).toBe('true');
+  });
+
+  it('draws a tags rule token beside the tags field', async () => {
+    await mountCreate();
+    vi.mocked(createItem).mockRejectedValue(
+      new ApiError(422, '/problems/invalid-input', 'Invalid', [
+        { field: 'tags', rule: 'max' },
+      ]),
+    );
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="item-tags-error"]').text()).toBe(en.errors.max);
+  });
+
+  it('keeps its actions sticky at the bottom edge', async () => {
+    await mountCreate();
+
+    expect(wrapper.find('[data-test="item-actions"]').classes()).toContain('sticky');
+    expect(wrapper.find('[data-test="item-actions"]').classes()).toContain('bottom-0');
+    expect(wrapper.find('[data-test="items-back"]').exists()).toBe(false);
   });
 });

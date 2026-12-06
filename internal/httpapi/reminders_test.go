@@ -47,7 +47,7 @@ func seedReminders(t *testing.T, env *testEnv) {
 		{"Frozen peas", freezer.ID, "2026-02-05"},
 		{"Yogurt", fridge.ID, "2026-01-30"},
 	} {
-		item, err := env.inventory.CreateItem(ctx, inventory.ItemInput{Name: batch.name})
+		item, _, err := env.inventory.CreateItem(ctx, inventory.ItemInput{Name: batch.name})
 		if err != nil {
 			t.Fatalf("CreateItem(%s): %v", batch.name, err)
 		}

@@ -23,10 +23,14 @@ const props = defineProps<{
   options: readonly { value: string; label: string }[];
   placeholder?: string;
   triggerTest?: string;
+  triggerId?: string;
+  invalid?: boolean;
+  describedBy?: string;
 }>();
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
+  blur: [];
 }>();
 
 function onValueChange(value: string | null): void {
@@ -44,9 +48,13 @@ function onValueChange(value: string | null): void {
     @value-change="onValueChange"
   >
     <SelectTrigger
+      :id="props.triggerId"
       :data-test="props.triggerTest"
       :aria-label="props.label"
+      :aria-invalid="props.invalid === true"
+      :aria-describedby="props.describedBy"
       class="inline-flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-raised px-3 text-sm text-ink-strong hover:bg-surface-muted"
+      @blur="emit('blur')"
     >
       <SelectValue :placeholder="props.placeholder ?? ''" />
       <ChevronDown

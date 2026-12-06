@@ -267,8 +267,13 @@ paths:
           application/x.freshguard+json:
             schema: {$ref: '#/components/schemas/ItemCreate'}
       responses:
+        '200':
+          description: The original item when a client `id` already exists; nothing was written, so there is no `Location`.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemDetail'}
         '201':
-          description: The item, with an empty `batches`.
+          description: The item, with its first batch when one was sent.
           headers:
             Location: {$ref: '#/components/headers/Location'}
           content:
@@ -1408,6 +1413,9 @@ components:
       additionalProperties: false
       required: [name]
       properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+          description: Optional client-generated UUIDv7. A repeated id answers the original item with `200` and writes nothing.
         name: {type: string, maxLength: 255}
         barcode: {type: string, maxLength: 255}
         description: {type: string, maxLength: 1000}
@@ -1415,6 +1423,9 @@ components:
           type: array
           description: Trimmed, emptied entries dropped, duplicates merged case-insensitively.
           items: {type: string}
+        batch:
+          $ref: '#/components/schemas/BatchCreate'
+          description: Optional first batch, written in the same transaction as the item.
 
     ItemUpdate:
       type: object

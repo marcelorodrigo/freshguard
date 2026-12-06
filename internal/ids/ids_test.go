@@ -59,3 +59,19 @@ func TestValidAcceptsOnlyTheCanonicalShape(t *testing.T) {
 		t.Error("a parsed uuid did not validate")
 	}
 }
+
+func TestValidV7RejectsOtherVersions(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]bool{
+		New():                                  true,
+		"9f1c1c9e-8b0a-4f0e-9a55-1d2e3f4a5b6c": false,
+		"0190a1b2-0000-0000-8000-000000000000": false,
+	}
+
+	for value, want := range cases {
+		if got := ValidV7(value); got != want {
+			t.Errorf("ValidV7(%q) = %t, want %t", value, got, want)
+		}
+	}
+}
