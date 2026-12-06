@@ -566,6 +566,10 @@ describe('createCollection', () => {
     expect(onPage).toHaveBeenLastCalledWith(undefined);
     expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));
 
+    // The notice belongs to the cursor it replaced, not to every later page.
+    collection.setSort('-name');
+    expect(collection.staleCursor.value).toBe(false);
+
     collection.dispose();
   });
 

@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
 import type { Item } from '../api';
+import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark';
 import { formatDate } from '../format';
-import { localDate } from '../notifications';
+import { addDays, DIGEST_DAYS, localDate } from '../notifications';
 
 /**
  * One Item as ADR 0004's row: name and tags, quantity, first batch expiry with
@@ -26,10 +27,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-/** The four attention states ADR 0002 marks, plus an item with no stock. */
-type RowState = 'none' | 'expired' | 'today' | 'soon' | 'fresh';
-
-const state = computed<RowState>(() => {
+const state = computed<ExpiryMark>(() => {
   const expiry = props.item.earliest_expiration;
   if (expiry === '' || props.item.batch_count === 0) {
     return 'none';
@@ -43,24 +41,10 @@ const state = computed<RowState>(() => {
     return 'today';
   }
 
-  const limit = new Date(`${today}T00:00:00Z`);
-  limit.setUTCDate(limit.getUTCDate() + 7);
-
-  return expiry <= limit.toISOString().slice(0, 10) ? 'soon' : 'fresh';
+  return expiry <= addDays(today, DIGEST_DAYS - 1) ? 'soon' : 'fresh';
 });
 
-const markClass = computed(() => {
-  switch (state.value) {
-    case 'expired':
-      return 'bg-mark-expired';
-    case 'today':
-      return 'bg-mark-today';
-    case 'soon':
-      return 'border-[1.5px] border-mark-today';
-    default:
-      return 'bg-mark-fresh';
-  }
-});
+const markClass = computed(() => expiryMarkClass(state.value));
 
 const stateWord = computed(() => {
   switch (state.value) {
@@ -77,16 +61,7 @@ const stateWord = computed(() => {
   }
 });
 
-const stateTone = computed(() => {
-  if (state.value === 'expired') {
-    return 'text-danger';
-  }
-  if (state.value === 'today' || state.value === 'soon') {
-    return 'text-warn-muted';
-  }
-
-  return 'text-ink-subtle';
-});
+const stateTone = computed(() => expiryMarkTone(state.value));
 
 const expiryDate = computed(() =>
   state.value === 'none' ? '' : formatDate(props.item.earliest_expiration),

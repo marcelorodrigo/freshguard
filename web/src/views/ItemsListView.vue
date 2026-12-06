@@ -11,6 +11,7 @@ import {
   listTags,
   type DeleteOutcome,
   type Item,
+  type ItemFilterName,
   type ItemSort,
   type Location,
   type Tag,
@@ -22,8 +23,10 @@ import {
   type CollectionState,
   type SortOrder,
 } from '../collection';
-import ItemRow from '../components/ItemRow.vue';
+import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import Disclosure from '../components/Disclosure.vue';
+import ItemRow from '../components/ItemRow.vue';
 import { errorMessageKey } from '../errorMessages';
 import { pushToast } from '../toast';
 
@@ -73,10 +76,9 @@ const {
   goTo,
   toggleOne,
   dispose,
-} = createCollection<Item, ItemSort>({
+} = createCollection<Item, ItemSort, ItemFilterName>({
   read: listItems,
   initialSort: 'name',
-  initial,
   messageOf: (cause) => t(errorMessageKey(cause)),
   onChange: (state) => writeURL(state),
   onPage: (cursor) => writeURL(currentState(), cursor),
@@ -86,6 +88,14 @@ const locations = ref<Location[]>([]);
 const tags = ref<Tag[]>([]);
 const selecting = ref(false);
 
+/** Below 1024 px the order and the filters are one disclosure (ADR 0004 §7). */
+const filtersOpen = ref(false);
+const wide = ref(false);
+let widthQuery: ReturnType<typeof window.matchMedia> | undefined;
+
+/** The disclosure is forced open at the width where its controls are inline. */
+const filtersShown = computed(() => wide.value || filtersOpen.value);
+
 /** The order the one control shows, in the API's spelling. */
 const order = computed<SortOrder<ItemSort>>(() =>
   descending.value ? `-${sort.value}` : sort.value,
@@ -94,7 +104,7 @@ const order = computed<SortOrder<ItemSort>>(() =>
 const selectionCount = computed(() => selected.value.length);
 
 interface AppliedFilter {
-  readonly name: (typeof FILTER_PARAMS)[number];
+  readonly name: ItemFilterName;
   readonly value: string;
   readonly label: string;
 }
@@ -120,8 +130,38 @@ function locationLabel(id: string): string {
   return locations.value.find((location) => location.id === id)?.name ?? id;
 }
 
+const locationOptions = computed<readonly { value: string; label: string }[]>(() => {
+  const options = [
+    { value: '', label: t('items.allLocations') },
+    ...locations.value.map((location) => ({ value: location.id, label: location.name })),
+  ];
+
+  // A filter that has gone still says what was asked for, and clearing it is
+  // choosing All again (ADR 0004 §8).
+  const applied = filters.value.location;
+  if (applied !== undefined && applied !== '' && !options.some((option) => option.value === applied)) {
+    options.push({ value: applied, label: applied });
+  }
+
+  return options;
+});
+
+const tagOptions = computed<readonly { value: string; label: string }[]>(() => {
+  const options = [
+    { value: '', label: t('items.allTags') },
+    ...tags.value.map((tag) => ({ value: tag.name, label: tag.name })),
+  ];
+
+  const applied = filters.value.tag;
+  if (applied !== undefined && applied !== '' && !options.some((option) => option.value === applied)) {
+    options.push({ value: applied, label: applied });
+  }
+
+  return options;
+});
+
 /** The collection this screen is showing, without its cursor. */
-function currentState(): CollectionState<ItemSort> {
+function currentState(): CollectionState<ItemSort, ItemFilterName> {
   return {
     q: search.value.trim(),
     sort: sort.value,
@@ -162,7 +202,7 @@ let lastWritten = '';
  * through keystrokes; reading another page pushes one, so Back returns to the
  * page it left (ADR 0004 §9).
  */
-function writeURL(state: CollectionState<ItemSort>, cursor?: string): void {
+function writeURL(state: CollectionState<ItemSort, ItemFilterName>, cursor?: string): void {
   const query = writeCollectionState({ ...state, ...(cursor === undefined ? {} : { cursor }) });
   const key = queryKey(query);
   if (key === lastWritten || key === queryKey(route.query)) {
@@ -195,6 +235,14 @@ watch(
 onMounted(() => {
   applyState(initial);
 
+  // The one set of controls is inline from 1024 px; below it the disclosure
+  // owns whether it is open.
+  if (typeof window.matchMedia === 'function') {
+    widthQuery = window.matchMedia('(min-width: 1024px)');
+    wide.value = widthQuery.matches;
+    widthQuery.addEventListener('change', onWidthChange);
+  }
+
   // The URL is canonicalized once: the legacy `dir` the Android digest writes
   // is folded into `sort`, and never forwarded to the API.
   const canonical = writeCollectionState(initial);
@@ -206,7 +254,14 @@ onMounted(() => {
   void loadFilterChoices();
 });
 
-onBeforeUnmount(dispose);
+onBeforeUnmount(() => {
+  widthQuery?.removeEventListener('change', onWidthChange);
+  dispose();
+});
+
+function onWidthChange(event: { matches: boolean }): void {
+  wide.value = event.matches;
+}
 
 /** The two filter selects read endpoints that already exist (ADR 0004 §8). */
 async function loadFilterChoices(): Promise<void> {
@@ -220,33 +275,25 @@ async function loadFilterChoices(): Promise<void> {
   }
 }
 
-/** The value a select fired its change with; anything else names nothing. */
-function selectedValue(event: Event): string {
-  const target: unknown = event.target;
-
-  if (typeof target === 'object' && target !== null && 'value' in target) {
-    const value = target.value;
-    return typeof value === 'string' ? value : '';
-  }
-
-  return '';
-}
-
-function onSort(event: Event): void {
-  const value = selectedValue(event);
+/** One value from the order control, which offers exactly the six orders. */
+function onSort(value: string): void {
   const option = sortOptions.value.find((candidate) => candidate.value === value);
   if (option !== undefined) {
     setSort(option.value);
   }
 }
 
-function onFilter(name: (typeof FILTER_PARAMS)[number], event: Event): void {
-  setFilter(name, selectedValue(event));
+function onLocation(value: string): void {
+  setFilter('location', value);
+}
+
+function onTag(value: string): void {
+  setFilter('tag', value);
 }
 
 /** A no-results page still offers to stop asking: the filters go as a group. */
 function clearFilters(): void {
-  const next: CollectionState<ItemSort> = { ...currentState(), filters: {} };
+  const next: CollectionState<ItemSort, ItemFilterName> = { ...currentState(), filters: {} };
   applyState({ ...next, cursor: undefined });
   writeURL(next);
 }
@@ -402,152 +449,48 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
           data-test="items-search"
         >
 
-        <!-- Below 1024 px the order and the two filters are one disclosure. -->
-        <details class="relative w-full sm:w-auto lg:hidden">
-          <summary
-            class="flex min-h-11 cursor-pointer list-none items-center rounded-control border border-line-strong bg-surface-raised px-3 text-sm font-semibold text-ink-strong hover:bg-surface-muted"
-            data-test="items-filters-toggle"
-          >
-            {{ t('items.filtersCount', { count: appliedFilters.length }) }}
-          </summary>
-
-          <div class="mt-2 flex flex-col gap-3 rounded-container border border-line bg-surface-raised p-3">
-            <label class="flex flex-col gap-1 text-sm font-medium text-ink-strong">
-              {{ t('items.sortLabel') }}
-              <select
-                :value="order"
-                class="min-h-11 rounded-control border border-line-strong bg-surface px-3 text-sm font-normal"
-                data-test="items-sort"
-                @change="onSort"
-              >
-                <option
-                  v-for="option in sortOptions"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1 text-sm font-medium text-ink-strong">
-              {{ t('items.locationFilter') }}
-              <select
-                :value="filters.location ?? ''"
-                class="min-h-11 rounded-control border border-line-strong bg-surface px-3 text-sm font-normal"
-                data-test="items-location-filter"
-                @change="onFilter('location', $event)"
-              >
-                <option value="">
-                  {{ t('items.allLocations') }}
-                </option>
-                <option
-                  v-for="location in locations"
-                  :key="location.id"
-                  :value="location.id"
-                >
-                  {{ location.name }}
-                </option>
-              </select>
-            </label>
-
-            <label class="flex flex-col gap-1 text-sm font-medium text-ink-strong">
-              {{ t('items.tagFilter') }}
-              <select
-                :value="filters.tag ?? ''"
-                class="min-h-11 rounded-control border border-line-strong bg-surface px-3 text-sm font-normal"
-                data-test="items-tag-filter"
-                @change="onFilter('tag', $event)"
-              >
-                <option value="">
-                  {{ t('items.allTags') }}
-                </option>
-                <option
-                  v-for="tag in tags"
-                  :key="tag.id"
-                  :value="tag.name"
-                >
-                  {{ tag.name }}
-                </option>
-              </select>
-            </label>
+        <!-- One set of controls: behind a disclosure below 1024 px, inline above it. -->
+        <Disclosure
+          :label="t('items.filtersCount', { count: appliedFilters.length })"
+          :open="filtersShown"
+          trigger-test="items-filters-toggle"
+          trigger-class="flex min-h-11 w-full items-center justify-center rounded-control border border-line-strong bg-surface-raised px-3 text-sm font-semibold text-ink-strong hover:bg-surface-muted sm:w-auto lg:hidden"
+          panel-class="mt-2 flex w-full flex-col gap-3 rounded-container border border-line bg-surface-raised p-3 lg:mt-0 lg:w-auto lg:flex-row lg:items-end lg:border-0 lg:bg-transparent lg:p-0"
+          @update:open="filtersOpen = $event"
+        >
+          <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong lg:min-w-44">
+            <span>{{ t('items.sortLabel') }}</span>
+            <AppSelect
+              :model-value="order"
+              :label="t('items.sortLabel')"
+              :options="sortOptions"
+              trigger-test="items-sort"
+              @update:model-value="onSort"
+            />
           </div>
-        </details>
 
-        <!-- From 1024 px the order and the filters are inline. -->
-        <div class="hidden items-center gap-2 lg:flex">
-          <label
-            for="items-sort-inline"
-            class="sr-only"
-          >
-            {{ t('items.sortLabel') }}
-          </label>
-          <select
-            id="items-sort-inline"
-            :value="order"
-            class="min-h-11 rounded-control border border-line-strong bg-surface-raised px-3 text-sm"
-            data-test="items-sort"
-            @change="onSort"
-          >
-            <option
-              v-for="option in sortOptions"
-              :key="option.value"
-              :value="option.value"
-            >
-              {{ option.label }}
-            </option>
-          </select>
+          <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong lg:min-w-40">
+            <span>{{ t('items.locationFilter') }}</span>
+            <AppSelect
+              :model-value="filters.location ?? ''"
+              :label="t('items.locationFilter')"
+              :options="locationOptions"
+              trigger-test="items-location-filter"
+              @update:model-value="onLocation"
+            />
+          </div>
 
-          <label
-            for="items-location-inline"
-            class="sr-only"
-          >
-            {{ t('items.locationFilter') }}
-          </label>
-          <select
-            id="items-location-inline"
-            :value="filters.location ?? ''"
-            class="min-h-11 rounded-control border border-line-strong bg-surface-raised px-3 text-sm"
-            data-test="items-location-filter"
-            @change="onFilter('location', $event)"
-          >
-            <option value="">
-              {{ t('items.allLocations') }}
-            </option>
-            <option
-              v-for="location in locations"
-              :key="location.id"
-              :value="location.id"
-            >
-              {{ location.name }}
-            </option>
-          </select>
-
-          <label
-            for="items-tag-inline"
-            class="sr-only"
-          >
-            {{ t('items.tagFilter') }}
-          </label>
-          <select
-            id="items-tag-inline"
-            :value="filters.tag ?? ''"
-            class="min-h-11 rounded-control border border-line-strong bg-surface-raised px-3 text-sm"
-            data-test="items-tag-filter"
-            @change="onFilter('tag', $event)"
-          >
-            <option value="">
-              {{ t('items.allTags') }}
-            </option>
-            <option
-              v-for="tag in tags"
-              :key="tag.id"
-              :value="tag.name"
-            >
-              {{ tag.name }}
-            </option>
-          </select>
-        </div>
+          <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong lg:min-w-36">
+            <span>{{ t('items.tagFilter') }}</span>
+            <AppSelect
+              :model-value="filters.tag ?? ''"
+              :label="t('items.tagFilter')"
+              :options="tagOptions"
+              trigger-test="items-tag-filter"
+              @update:model-value="onTag"
+            />
+          </div>
+        </Disclosure>
 
         <button
           type="button"

@@ -19,26 +19,27 @@ export interface Cursors {
  * beside it, plus the order. The cursor is not part of it — it names a position
  * within this collection, and it stops being usable the moment this changes.
  */
-export interface CollectionState<Sort extends string> {
+export interface CollectionState<Sort extends string, Filter extends string = string> {
   readonly q: string;
   readonly sort: Sort;
   readonly desc: boolean;
-  readonly filters: Readonly<Record<string, string>>;
+  readonly filters: Readonly<Partial<Record<Filter, string>>>;
 }
 
 /** One of the orders a collection offers: a field and the direction it runs. */
 export type SortOrder<Sort extends string> = Sort | `-${Sort}`;
 
 /** The fields and filters a screen's URL can name, in the order it lists them. */
-export interface CollectionURLRules<Sort extends string> {
+export interface CollectionURLRules<Sort extends string, Filter extends string = string> {
   readonly sorts: readonly Sort[];
   readonly initialSort: Sort;
   /** The exact filter parameters the screen offers. */
-  readonly filters: readonly string[];
+  readonly filters: readonly Filter[];
 }
 
 /** A collection state plus the page it is showing, which is what a URL names. */
-export interface CollectionURLState<Sort extends string> extends CollectionState<Sort> {
+export interface CollectionURLState<Sort extends string, Filter extends string = string>
+  extends CollectionState<Sort, Filter> {
   readonly cursor?: string;
 }
 
@@ -56,10 +57,10 @@ function queryText(query: Readonly<Record<string, unknown>>, name: string): stri
  * `?sort=earliest_expiration` mean the same thing. An unknown sort key falls
  * back to the screen's initial order rather than being forwarded.
  */
-export function readCollectionState<Sort extends string>(
+export function readCollectionState<Sort extends string, Filter extends string = string>(
   query: Readonly<Record<string, unknown>>,
-  rules: CollectionURLRules<Sort>,
-): CollectionURLState<Sort> {
+  rules: CollectionURLRules<Sort, Filter>,
+): CollectionURLState<Sort, Filter> {
   const [requested = ''] = queryText(query, 'sort').split(',');
   const signless = requested.trim().replace(/^[+-]/, '');
   const field = rules.sorts.find((candidate) => candidate === signless) ?? rules.initialSort;
@@ -74,7 +75,7 @@ export function readCollectionState<Sort extends string>(
     desc = true;
   }
 
-  const filters: Record<string, string> = {};
+  const filters: Partial<Record<Filter, string>> = {};
   for (const name of rules.filters) {
     const value = queryText(query, name).trim();
     if (value !== '') {
@@ -98,8 +99,8 @@ export function readCollectionState<Sort extends string>(
  * a descending order carries the `-` prefix, empty values are absent, and the
  * legacy `dir` is never written. This is what makes a link canonical.
  */
-export function writeCollectionState<Sort extends string>(
-  state: CollectionState<Sort> & { cursor?: string },
+export function writeCollectionState<Sort extends string, Filter extends string = string>(
+  state: CollectionState<Sort, Filter> & { cursor?: string },
 ): Record<string, string> {
   const params: Record<string, string> = {};
 
@@ -107,8 +108,9 @@ export function writeCollectionState<Sort extends string>(
     params.q = state.q;
   }
   params.sort = state.desc ? `-${state.sort}` : state.sort;
-  for (const [name, value] of Object.entries(state.filters)) {
-    if (value !== '') {
+  for (const name of Object.keys(state.filters) as Filter[]) {
+    const value = state.filters[name];
+    if (value !== undefined && value !== '') {
       params[name] = value;
     }
   }
@@ -124,7 +126,7 @@ export function writeCollectionState<Sort extends string>(
  * filter and the selection, plus the commands a template calls. Everything the
  * three list screens share lives here, so a paging rule is written once.
  */
-export interface Collection<Row extends { id: string }, Sort extends string> {
+export interface Collection<Row extends { id: string }, Sort extends string, Filter extends string = string> {
   readonly rows: Ref<Row[]>;
   readonly loading: Ref<boolean>;
   readonly failure: Ref<string>;
@@ -132,7 +134,7 @@ export interface Collection<Row extends { id: string }, Sort extends string> {
   readonly search: Ref<string>;
   readonly sort: Ref<Sort>;
   readonly descending: ComputedRef<boolean>;
-  readonly filters: Ref<Record<string, string>>;
+  readonly filters: Ref<Partial<Record<Filter, string>>>;
   /**
    * True when the API refused a cursor and the collection fell back to the
    * first page. A stale bookmark is not an error screen; the screen says the
@@ -148,14 +150,14 @@ export interface Collection<Row extends { id: string }, Sort extends string> {
   /** Takes one of the collection's orders, in either direction. */
   readonly setSort: (order: SortOrder<Sort>) => void;
   /** Narrows the collection by one exact filter; an empty value clears it. */
-  readonly setFilter: (name: string, value: string) => void;
+  readonly setFilter: (name: Filter, value: string) => void;
   /**
    * Adopts a whole collection state, such as the one a URL names: the search,
    * the order, the filters and the cursor, read once. It notifies no callback,
    * because the caller is the URL it came from.
    */
   readonly applyState: (
-    state: CollectionState<Sort> & { cursor?: string },
+    state: CollectionState<Sort, Filter> & { cursor?: string },
   ) => void;
   /** The arrow a sorted column header shows; empty for an unsorted column. */
   readonly sortMark: (field: Sort) => string;
@@ -168,16 +170,14 @@ export interface Collection<Row extends { id: string }, Sort extends string> {
 }
 
 /** What a collection is built from: the read, the starting order, the wording. */
-export interface CollectionOptions<Row extends { id: string }, Sort extends string> {
+export interface CollectionOptions<Row extends { id: string }, Sort extends string, Filter extends string = string> {
   /** The resource's own list function; the module never imports one. */
   readonly read: (query: CollectionQuery<Sort>) => Promise<Page<Row>>;
   readonly initialSort: Sort;
-  /** The state the collection starts from, such as the URL it was opened at. */
-  readonly initial?: Partial<CollectionState<Sort>>;
   /** Localizes a failed read, so the module holds no `vue-i18n`. */
   readonly messageOf: (failure: unknown) => string;
   /** Told when the search, the order or a filter changes, so a screen can put it in its URL. */
-  readonly onChange?: (state: CollectionState<Sort>) => void;
+  readonly onChange?: (state: CollectionState<Sort, Filter>) => void;
   /** Told when a page is read, so a screen can put its cursor in its URL. */
   readonly onPage?: (cursor: string | undefined) => void;
 }
@@ -187,9 +187,9 @@ export interface CollectionOptions<Row extends { id: string }, Sort extends stri
  * the screen calls `load` on mount and `dispose` on unmount, so the rules are
  * provable without mounting a component.
  */
-export function createCollection<Row extends { id: string }, Sort extends string>(
-  options: CollectionOptions<Row, Sort>,
-): Collection<Row, Sort> {
+export function createCollection<Row extends { id: string }, Sort extends string, Filter extends string = string>(
+  options: CollectionOptions<Row, Sort, Filter>,
+): Collection<Row, Sort, Filter> {
   // Shallow on purpose: a page replaces the array wholesale, and `ref` would
   // type the value through `UnwrapRef`, which a generic row type does not
   // survive.
@@ -197,11 +197,11 @@ export function createCollection<Row extends { id: string }, Sort extends string
   const loading = ref(false);
   const failure = ref('');
   const cursors = ref<Cursors>({});
-  const search = ref(options.initial?.q ?? '');
+  const search = ref('');
   const selected = ref<string[]>([]);
-  const sort = ref(options.initial?.sort ?? options.initialSort) as Ref<Sort>;
-  const direction = ref<'asc' | 'desc'>(options.initial?.desc === true ? 'desc' : 'asc');
-  const filters = ref<Record<string, string>>({ ...options.initial?.filters });
+  const sort = ref(options.initialSort) as Ref<Sort>;
+  const direction = ref<'asc' | 'desc'>('asc');
+  const filters = ref({}) as Ref<Partial<Record<Filter, string>>>;
   const staleCursor = ref(false);
 
   const allSelected = computed(
@@ -319,8 +319,8 @@ export function createCollection<Row extends { id: string }, Sort extends string
   }
 
   /** Narrows by one exact filter; an empty value removes it. */
-  function setFilter(name: string, value: string): void {
-    const current = { ...filters.value };
+  function setFilter(name: Filter, value: string): void {
+    const current: Partial<Record<Filter, string>> = { ...filters.value };
     const trimmed = value.trim();
 
     if (trimmed === '') {
@@ -343,6 +343,8 @@ export function createCollection<Row extends { id: string }, Sort extends string
     latestLoad += 1;
     cursor = undefined;
     cursors.value = {};
+    selected.value = [];
+    staleCursor.value = false;
     options.onChange?.(state());
     options.onPage?.(undefined);
 
@@ -353,7 +355,7 @@ export function createCollection<Row extends { id: string }, Sort extends string
   }
 
   /** The collection this screen is showing. */
-  function state(): CollectionState<Sort> {
+  function state(): CollectionState<Sort, Filter> {
     return {
       q: search.value.trim(),
       sort: sort.value,
@@ -363,7 +365,7 @@ export function createCollection<Row extends { id: string }, Sort extends string
   }
 
   /** Adopts a whole collection state, reading its page exactly once. */
-  function applyState(next: CollectionState<Sort> & { cursor?: string }): void {
+  function applyState(next: CollectionState<Sort, Filter> & { cursor?: string }): void {
     applying = true;
     search.value = next.q;
     sort.value = next.sort;
@@ -375,6 +377,7 @@ export function createCollection<Row extends { id: string }, Sort extends string
     cursor = next.cursor;
     cursors.value = {};
     staleCursor.value = false;
+    selected.value = [];
 
     if (searchTimer !== null) {
       clearTimeout(searchTimer);
@@ -397,6 +400,8 @@ export function createCollection<Row extends { id: string }, Sort extends string
       return;
     }
     cursor = link;
+    selected.value = [];
+    staleCursor.value = false;
     options.onPage?.(cursor);
     void load();
   }

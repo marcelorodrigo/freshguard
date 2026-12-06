@@ -82,6 +82,25 @@ function tag(overrides: Partial<Tag> = {}): Tag {
 let wrapper: VueWrapper;
 let router: Router;
 
+/** Opens one ui-sdk Select and presses the option whose label contains `label`. */
+async function choose(triggerTest: string, label: string): Promise<void> {
+  await wrapper.find('[data-test="items-filters-toggle"]').trigger('click');
+  await flushPromises();
+
+  await wrapper.find(`[data-test="${triggerTest}"]`).trigger('click');
+  await flushPromises();
+
+  const option = wrapper
+    .findAll('[role="option"]')
+    .find((candidate) => candidate.text().includes(label));
+  if (option === undefined) {
+    throw new Error(`no option named ${label}`);
+  }
+
+  await option.trigger('click');
+  await flushPromises();
+}
+
 async function mountView(path = '/items'): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
@@ -162,8 +181,7 @@ describe('ItemsListView', () => {
     );
     await mountView();
 
-    await wrapper.find('[data-test="items-sort"]').setValue('-quantity');
-    await flushPromises();
+    await choose('items-sort', en.items.sortQuantityDesc);
 
     expect(listItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: '-quantity', cursor: undefined }),
@@ -211,8 +229,24 @@ describe('ItemsListView', () => {
     expect(chip.exists()).toBe(true);
     expect(chip.text()).toContain('loc-gone');
 
+    // The disclosure's select names the filter too, rather than claiming All.
+    await wrapper.find('[data-test="items-filters-toggle"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="items-location-filter"]').text()).toContain('loc-gone');
+
     await chip.trigger('click');
     await flushPromises();
+
+    expect(listItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filters: {}, cursor: undefined }),
+    );
+    expect(router.currentRoute.value.query.location).toBeUndefined();
+  });
+
+  it('clears one filter by choosing all of it', async () => {
+    await mountView('/items?location=loc-fridge');
+
+    await choose('items-location-filter', en.items.allLocations);
 
     expect(listItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ filters: {}, cursor: undefined }),
