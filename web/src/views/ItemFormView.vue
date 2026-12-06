@@ -501,8 +501,9 @@ function buildInput(): ItemInput {
 
 /** Whether the form holds values the attempt did not send. */
 function editedSince(attempt: ItemInput): boolean {
-  const tags = [...form.tags].sort().join('\n');
-  const sent = [...attempt.tags].sort().join('\n');
+  const compare = (a: string, b: string): number => a.localeCompare(b);
+  const tags = [...form.tags].sort(compare).join('\n');
+  const sent = [...attempt.tags].sort(compare).join('\n');
 
   return (
     form.name.trim() !== attempt.name ||
