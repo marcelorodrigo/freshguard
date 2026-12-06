@@ -15,7 +15,7 @@ function toneClass(level: ToastLevel): string {
     case 'error':
       return 'border-danger-line bg-danger-surface text-danger-ink-strong';
     case 'info':
-      return 'border-info-line bg-info-surface text-info-ink';
+      return 'border-accent-line bg-accent-surface text-accent-ink';
   }
 }
 </script>
