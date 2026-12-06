@@ -90,7 +90,9 @@ const { write: writeURL, start: startURL } = useCollectionURL(
 );
 
 const locations = ref<Location[]>([]);
+const locationsFailure = ref('');
 const tags = ref<Tag[]>([]);
+const tagsFailure = ref('');
 const selecting = ref(false);
 
 /** Below 1024 px the order and the filters are one disclosure (ADR 0004 §7). */
@@ -200,21 +202,33 @@ function onWidthChange(event: { matches: boolean }): void {
   wide.value = event.matches;
 }
 
-/** The two filter selects read endpoints that already exist (ADR 0004 §8). */
-async function loadFilterChoices(): Promise<void> {
+/**
+ * The two filter selects read endpoints that already exist (ADR 0004 §8), each
+ * on its own: one failing must not throw away the other's choices, and each
+ * failing one names itself and offers its own retry.
+ */
+async function loadLocationChoices(): Promise<void> {
+  locationsFailure.value = '';
   try {
     // A household may have more locations than one page, and the select needs
     // every one of them.
-    const [every, names] = await Promise.all([
-      listEveryPage((cursor) => listLocations({ limit: 100, cursor })),
-      listTags(),
-    ]);
-    locations.value = every;
-    tags.value = names;
-  } catch {
-    // The list is still usable: an applied filter keeps its chip and answers
-    // the page it asked for, and the selects simply offer no suggestion.
+    locations.value = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+  } catch (error) {
+    locationsFailure.value = t(errorMessageKey(error));
   }
+}
+
+async function loadTagChoices(): Promise<void> {
+  tagsFailure.value = '';
+  try {
+    tags.value = await listTags();
+  } catch (error) {
+    tagsFailure.value = t(errorMessageKey(error));
+  }
+}
+
+async function loadFilterChoices(): Promise<void> {
+  await Promise.all([loadLocationChoices(), loadTagChoices()]);
 }
 
 /** One value from the order control, which offers exactly the six orders. */
@@ -420,6 +434,21 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               trigger-test="items-location-filter"
               @update:model-value="onLocation"
             />
+            <p
+              v-if="locationsFailure"
+              class="text-small text-danger-strong"
+              data-test="items-locations-error"
+            >
+              {{ locationsFailure }}
+              <button
+                type="button"
+                class="ml-1 min-h-11 font-semibold underline"
+                data-test="items-locations-retry"
+                @click="loadLocationChoices"
+              >
+                {{ t('common.retry') }}
+              </button>
+            </p>
           </div>
 
           <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong lg:min-w-36">
@@ -431,6 +460,21 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               trigger-test="items-tag-filter"
               @update:model-value="onTag"
             />
+            <p
+              v-if="tagsFailure"
+              class="text-small text-danger-strong"
+              data-test="items-tags-error"
+            >
+              {{ tagsFailure }}
+              <button
+                type="button"
+                class="ml-1 min-h-11 font-semibold underline"
+                data-test="items-tags-retry"
+                @click="loadTagChoices"
+              >
+                {{ t('common.retry') }}
+              </button>
+            </p>
           </div>
         </Disclosure>
 

@@ -254,6 +254,36 @@ describe('ItemsListView', () => {
     expect(router.currentRoute.value.query.location).toBeUndefined();
   });
 
+  it('keeps the choices that loaded when the other request fails, and retries it', async () => {
+    vi.mocked(listTags).mockRejectedValueOnce(new Error('down'));
+    await mountView();
+    await wrapper.find('[data-test="items-filters-toggle"]').trigger('click');
+    await flushPromises();
+
+    // The locations loaded; only the tags failed, and only the tags say so.
+    expect(wrapper.find('[data-test="items-locations-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="items-tags-error"]').exists()).toBe(true);
+
+    vi.mocked(listTags).mockResolvedValue([tag()]);
+    
+    await wrapper.find('[data-test="items-tags-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(listTags).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-test="items-tags-error"]').exists()).toBe(false);
+
+    await wrapper.find('[data-test="items-tag-filter"]').trigger('click');
+    await flushPromises();
+    const tagLabels = wrapper.findAll('[role="option"]').map((option) => option.text());
+    expect(tagLabels.join(' ')).toContain('Dairy');
+
+    // The locations that loaded before the failure are still offered.
+    await wrapper.find('[data-test="items-location-filter"]').trigger('click');
+    await flushPromises();
+    const labels = wrapper.findAll('[role="option"]').map((option) => option.text());
+    expect(labels.join(' ')).toContain('Fridge');
+  });
+
   it('reads every page of locations for the filter choices', async () => {
     const freezer = location({ id: 'loc-freezer', name: 'Freezer' });
     vi.mocked(listLocations)
