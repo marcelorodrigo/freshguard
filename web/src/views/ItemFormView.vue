@@ -515,6 +515,56 @@ function editedSince(attempt: ItemInput): boolean {
   );
 }
 
+/**
+ * Sends a create and reports it. After an unanswered attempt the original
+ * payload is the only one the server can recognize, and the response describes
+ * that payload — not the edits made since, which stay in the form to be saved.
+ */
+async function createAndReport(): Promise<void> {
+  const generation = formGeneration;
+  const sent: ItemInput = ambiguousAttempt.value ?? {
+    ...buildInput(),
+    id: draftID.value,
+    batch: {
+      location_id: firstBatch.location_id,
+      expires_at: firstBatch.expires_at,
+      quantity: firstBatch.quantity,
+    },
+  };
+
+  let created: ItemDetail;
+  try {
+    created = await createItem(sent);
+  } catch (error) {
+    // A validation refusal wrote nothing, so a corrected create may follow;
+    // anything else may have been written, so its payload must be resent.
+    ambiguousAttempt.value = error instanceof ApiError && error.status < 500 ? null : sent;
+    throw error;
+  }
+
+  // Cancel stays available while the request runs: another draft may own the
+  // form by now, and this response must not navigate away from it.
+  if (generation !== formGeneration) {
+    return;
+  }
+
+  ambiguousAttempt.value = null;
+
+  if (editedSince(sent)) {
+    // The Item holds what the attempt sent; these edits are not in it yet.
+    existingID.value = created.id;
+    draftID.value = created.id;
+    item.value = created;
+    pushToast({ level: 'info', title: t('items.createdWithChanges') });
+    skipNextLoad = true;
+    await router.replace({ name: 'item-edit', params: { id: created.id } });
+    return;
+  }
+
+  pushToast({ level: 'success', title: t('items.created') });
+  await router.push({ name: 'items' });
+}
+
 async function submit(): Promise<void> {
   errors.form = '';
 
@@ -530,44 +580,10 @@ async function submit(): Promise<void> {
   saving.value = true;
 
   const generation = formGeneration;
-  let sent: ItemInput | null = null;
 
   try {
     if (isCreate.value) {
-      // After an unanswered attempt the original payload is the only one the
-      // server can recognize: its id may already exist with those values.
-      sent = ambiguousAttempt.value ?? {
-        ...buildInput(),
-        id: draftID.value,
-        batch: {
-          location_id: firstBatch.location_id,
-          expires_at: firstBatch.expires_at,
-          quantity: firstBatch.quantity,
-        },
-      };
-      const created = await createItem(sent);
-
-      // Cancel stays available while the request runs: another draft may own
-      // the form by now, and this response must not navigate away from it.
-      if (generation !== formGeneration) {
-        return;
-      }
-
-      ambiguousAttempt.value = null;
-
-      if (editedSince(sent)) {
-        // The Item holds what the attempt sent; these edits are not in it.
-        existingID.value = created.id;
-        draftID.value = created.id;
-        item.value = created;
-        pushToast({ level: 'info', title: t('items.createdWithChanges') });
-        skipNextLoad = true;
-        await router.replace({ name: 'item-edit', params: { id: created.id } });
-        return;
-      }
-
-      pushToast({ level: 'success', title: t('items.created') });
-      await router.push({ name: 'items' });
+      await createAndReport();
       return;
     }
 
@@ -590,12 +606,6 @@ async function submit(): Promise<void> {
   } catch (error) {
     if (generation !== formGeneration) {
       return;
-    }
-    if (isCreate.value && sent !== null) {
-      // A validation refusal wrote nothing, so a corrected create may follow;
-      // anything else may have been written, so its payload must be resent.
-      ambiguousAttempt.value =
-        error instanceof ApiError && error.status < 500 ? null : sent;
     }
     if (error instanceof ApiError) {
       applyViolations(error);
