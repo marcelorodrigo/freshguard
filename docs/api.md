@@ -24,7 +24,7 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
 - Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
 - Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`, `invalid` and `format`.
-- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`, plus the exact filters a collection names. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
+- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>` (at most 1000 characters, the longest field a term can match), plus the exact filters a collection names. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
 - Deleting returns `204` with no body.
 - `GET`/`HEAD` are safe; `POST` creates; `PATCH` updates a subset; `PUT` is not used.

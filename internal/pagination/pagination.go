@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -29,9 +30,16 @@ const (
 	DefaultLimit = 10
 	// MaxLimit caps a caller that asks for everything.
 	MaxLimit = 100
-	// maxCursorLength bounds the token the API is willing to decode. Every
-	// legitimate cursor is far shorter; the bound keeps a hostile one cheap.
-	maxCursorLength = 2048
+	// MaxFilterLength bounds ?q=. The longest field a term can match is a
+	// 1000-rune description, and a cursor carries the term, so a longer term
+	// cannot name a row this API stores.
+	MaxFilterLength = 1000
+	// maxCursorLength bounds the token the API is willing to decode. It is the
+	// base64 of the largest cursor an accepted request can build: the search
+	// term, a tag name and a sort-key name at their longest, JSON-escaped at six
+	// bytes per rune, plus the sort keys and the row's id. A smaller bound would
+	// refuse the next link of a page this API had just answered.
+	maxCursorLength = 16384
 	// ruleInvalid is the rule token a collection answers for an unusable query
 	// parameter (docs/adr/0001).
 	ruleInvalid = "invalid"
@@ -241,6 +249,9 @@ func (q Query) Parse(sortable Sortable) (Request, error) {
 	filter, err := resolveFilter(strings.TrimSpace(q.Q), cursor)
 	if err != nil {
 		return Request{}, err
+	}
+	if utf8.RuneCountInString(filter) > MaxFilterLength {
+		return Request{}, &InvalidError{Field: "q"}
 	}
 
 	filters, err := resolveFilters(q.Filters, cursor)

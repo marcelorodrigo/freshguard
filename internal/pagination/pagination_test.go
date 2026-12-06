@@ -89,6 +89,11 @@ func TestParseRejectsAnUnusableQuery(t *testing.T) {
 		{name: "a key carries one prefix", query: pagination.Query{Sort: "--name"}, field: "sort"},
 		{name: "sort names an empty field", query: pagination.Query{Sort: "name,"}, field: "sort"},
 		{name: "cursor is not base64", query: pagination.Query{Cursor: "%%%"}, field: "cursor"},
+		{
+			name:  "a search term longer than any field it matches",
+			query: pagination.Query{Q: strings.Repeat("a", pagination.MaxFilterLength+1)},
+			field: "q",
+		},
 	}
 
 	for _, test := range tests {
@@ -147,6 +152,40 @@ func TestCursorRoundTrip(t *testing.T) {
 	}
 }
 
+// TestCursorAtTheAcceptedBoundStaysDecodable proves the emitted token of the
+// largest accepted request is inside the length Decode enforces: otherwise the
+// API would refuse the next link of a page it had just answered.
+func TestCursorAtTheAcceptedBoundStaysDecodable(t *testing.T) {
+	t.Parallel()
+
+	id := pagination.Text("0190a1b2-0000-7000-8000-000000000001")
+	tests := []struct {
+		name   string
+		filter string
+		tag    string
+	}{
+		{name: "a search term at the bound", filter: strings.Repeat("d", pagination.MaxFilterLength), tag: strings.Repeat("t", 255)},
+		{name: "a term JSON escapes six bytes per rune", filter: strings.Repeat("\x01", pagination.MaxFilterLength), tag: strings.Repeat("\x01", 255)},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			cursor := pagination.Cursor{
+				Sort:    mustSort(t, sortable(), "name"),
+				Values:  []pagination.Value{pagination.Text(strings.Repeat("n", 255)), id},
+				Filter:  test.filter,
+				Filters: map[string]string{"tag": test.tag},
+			}
+
+			if _, err := pagination.Decode(cursor.Encode(), sortable()); err != nil {
+				t.Fatalf("the largest accepted cursor does not decode: %v", err)
+			}
+		})
+	}
+}
+
 func TestDecodeRejectsAMalformedCursor(t *testing.T) {
 	t.Parallel()
 
@@ -194,7 +233,7 @@ func TestDecodeRejectsAMalformedCursor(t *testing.T) {
 			name:   "a NULL for a field a row always has",
 			cursor: token(t, `{"sort":["name"],"backward":false,"values":[null,"id-1"]}`),
 		},
-		{name: "too long", cursor: strings.Repeat("A", 4096)},
+		{name: "too long", cursor: strings.Repeat("A", 20000)},
 	}
 
 	for _, test := range tests {
