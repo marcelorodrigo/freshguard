@@ -742,6 +742,67 @@ describe('ItemFormView one page per intent', () => {
     expect(second?.name).toBe('Milk');
   });
 
+  it('resends the original payload after an ambiguous create and keeps the edits for Save', async () => {
+    await mountCreate();
+    vi.mocked(createItem)
+      .mockRejectedValueOnce(new ApiError(500, '/problems/internal', 'Internal'))
+      .mockResolvedValueOnce({ ...detail([]), id: 'client-1', name: 'Milk' });
+    vi.mocked(updateItem).mockResolvedValue({ ...detail([]), id: 'client-1', name: 'Milk two' });
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    // The response was lost, so the server may already hold `Milk`.
+    await wrapper.find('[data-test="item-name"]').setValue('Milk two');
+    await wrapper.find('[data-test="item-retry"]').trigger('click');
+    await flushPromises();
+
+    const first = vi.mocked(createItem).mock.calls[0]?.[0];
+    const second = vi.mocked(createItem).mock.calls[1]?.[0];
+    expect(second?.id).toBe(first?.id);
+    expect(second?.name).toBe('Milk');
+    expect(pushToast).toHaveBeenCalledWith({ level: 'info', title: en.items.createdWithChanges });
+    expect(router.currentRoute.value.name).toBe('item-edit');
+    expect((wrapper.find('[data-test="item-name"]').element as HTMLInputElement).value).toBe(
+      'Milk two',
+    );
+
+    // The edits are still unsaved, and Save now updates the confirmed Item.
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(updateItem).toHaveBeenCalledWith(
+      'client-1',
+      expect.objectContaining({ name: 'Milk two' }),
+    );
+  });
+
+  it('allows a corrected create after a validation refusal, keeping the same id', async () => {
+    await mountCreate();
+    vi.mocked(createItem)
+      .mockRejectedValueOnce(
+        new ApiError(422, '/problems/validation-failed', 'Invalid', [
+          { field: 'name', rule: 'max' },
+        ]),
+      )
+      .mockResolvedValueOnce({ ...detail([]), id: 'client-1', name: 'Milk two' });
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk two');
+    await wrapper.find('[data-test="item-retry"]').trigger('click');
+    await flushPromises();
+
+    const first = vi.mocked(createItem).mock.calls[0]?.[0];
+    const second = vi.mocked(createItem).mock.calls[1]?.[0];
+    expect(second?.id).toBe(first?.id);
+    expect(second?.name).toBe('Milk two');
+    expect(router.currentRoute.value.name).toBe('items');
+  });
+
   it('does not navigate away from a draft opened while a create is in flight', async () => {
     await mountCreate();
 

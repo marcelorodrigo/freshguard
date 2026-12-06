@@ -38,7 +38,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const isCreate = computed(() => route.name === 'item-new');
+const isCreate = computed(() => route.name === 'item-new' && existingID.value === null);
 const item = ref<ItemDetail | null>(null);
 const suggestions = ref<Tag[]>([]);
 const loading = ref(true);
@@ -76,6 +76,17 @@ const firstBatchErrors = reactive({
 
 /** The client names the Item so a Retry returns the original instead of a second. */
 const draftID = ref('');
+
+/**
+ * The exact payload an unanswered create sent. A retry resends it, because the
+ * server may already hold it and would answer with that Item, not the edits
+ * made since.
+ */
+const ambiguousAttempt = ref<ItemInput | null>(null);
+
+/** Set when an ambiguous create is reconciled: the draft becomes an edit. */
+const existingID = ref<string | null>(null);
+let skipNextLoad = false;
 
 const quantity = computed(() => item.value?.quantity ?? 0);
 
@@ -195,6 +206,8 @@ async function load(): Promise<void> {
       firstBatch.expires_at = defaultExpiresAt();
       firstBatch.quantity = 1;
       draftID.value = newUUIDv7();
+      ambiguousAttempt.value = null;
+      existingID.value = null;
     } else {
       const detail = await getItem(String(route.params.id ?? ''));
       item.value = detail;
@@ -215,6 +228,11 @@ async function load(): Promise<void> {
 }
 
 watch(() => route.fullPath, () => {
+  // Adopting a reconciled create changes the route, not the draft.
+  if (skipNextLoad) {
+    skipNextLoad = false;
+    return;
+  }
   void load();
 }, { immediate: true });
 
@@ -481,6 +499,22 @@ function buildInput(): ItemInput {
   };
 }
 
+/** Whether the form holds values the attempt did not send. */
+function editedSince(attempt: ItemInput): boolean {
+  const tags = [...form.tags].sort().join('\n');
+  const sent = [...attempt.tags].sort().join('\n');
+
+  return (
+    form.name.trim() !== attempt.name ||
+    form.barcode.trim() !== (attempt.barcode ?? '') ||
+    form.description.trim() !== (attempt.description ?? '') ||
+    tags !== sent ||
+    firstBatch.location_id !== (attempt.batch?.location_id ?? '') ||
+    firstBatch.expires_at !== (attempt.batch?.expires_at ?? '') ||
+    firstBatch.quantity !== (attempt.batch?.quantity ?? 1)
+  );
+}
+
 async function submit(): Promise<void> {
   errors.form = '';
 
@@ -496,10 +530,13 @@ async function submit(): Promise<void> {
   saving.value = true;
 
   const generation = formGeneration;
+  let sent: ItemInput | null = null;
 
   try {
     if (isCreate.value) {
-      await createItem({
+      // After an unanswered attempt the original payload is the only one the
+      // server can recognize: its id may already exist with those values.
+      sent = ambiguousAttempt.value ?? {
         ...buildInput(),
         id: draftID.value,
         batch: {
@@ -507,18 +544,37 @@ async function submit(): Promise<void> {
           expires_at: firstBatch.expires_at,
           quantity: firstBatch.quantity,
         },
-      });
+      };
+      const created = await createItem(sent);
+
       // Cancel stays available while the request runs: another draft may own
       // the form by now, and this response must not navigate away from it.
       if (generation !== formGeneration) {
         return;
       }
+
+      ambiguousAttempt.value = null;
+
+      if (editedSince(sent)) {
+        // The Item holds what the attempt sent; these edits are not in it.
+        existingID.value = created.id;
+        draftID.value = created.id;
+        item.value = created;
+        pushToast({ level: 'info', title: t('items.createdWithChanges') });
+        skipNextLoad = true;
+        await router.replace({ name: 'item-edit', params: { id: created.id } });
+        return;
+      }
+
       pushToast({ level: 'success', title: t('items.created') });
       await router.push({ name: 'items' });
       return;
     }
 
-    const updated = await updateItem(String(route.params.id ?? ''), buildInput());
+    const updated = await updateItem(
+      existingID.value ?? String(route.params.id ?? ''),
+      buildInput(),
+    );
     if (generation !== formGeneration) {
       return;
     }
@@ -534,6 +590,12 @@ async function submit(): Promise<void> {
   } catch (error) {
     if (generation !== formGeneration) {
       return;
+    }
+    if (isCreate.value && sent !== null) {
+      // A validation refusal wrote nothing, so a corrected create may follow;
+      // anything else may have been written, so its payload must be resent.
+      ambiguousAttempt.value =
+        error instanceof ApiError && error.status < 500 ? null : sent;
     }
     if (error instanceof ApiError) {
       applyViolations(error);

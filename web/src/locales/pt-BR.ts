@@ -90,6 +90,7 @@ export const ptBR: MessageSchema = {
     deleteBatchConfirm: 'Excluir este lote? A quantidade do item é recalculada.',
     deleted: 'Item excluído',
     created: 'Item criado',
+    createdWithChanges: 'Item criado anteriormente. Pressione Salvar para manter suas alterações mais recentes.',
     updated: 'Item atualizado',
     deleteTitle: 'Excluir item',
     deleteConfirm: 'Excluir este item e todos os seus lotes?',

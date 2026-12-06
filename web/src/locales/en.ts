@@ -97,6 +97,7 @@ export const en = {
     deleteBatchConfirm: 'Delete this batch? The item quantity is recomputed.',
     deleted: 'Item deleted',
     created: 'Item created',
+    createdWithChanges: 'Item created earlier. Press Save to keep your newer changes.',
     updated: 'Item updated',
     deleteTitle: 'Delete item',
     deleteConfirm: 'Delete this item and all its batches?',
