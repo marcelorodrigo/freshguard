@@ -6,7 +6,8 @@ import { RouterLink } from 'vue-router';
 import type { Item } from '../api';
 import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark';
 import { formatDate } from '../format';
-import { addDays, DIGEST_DAYS, localDate } from '../notifications';
+import { useToday } from '../clock';
+import { addDays, DIGEST_DAYS } from '../notifications';
 
 /**
  * One Item as ADR 0004's row: name and tags, quantity, first batch expiry with
@@ -27,21 +28,23 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+/** Recomputed at midnight, so a row open across it does not keep yesterday. */
+const today = useToday();
+
 const state = computed<ExpiryMark>(() => {
   const expiry = props.item.earliest_expiration;
   if (expiry === '' || props.item.batch_count === 0) {
     return 'none';
   }
 
-  const today = localDate();
-  if (expiry < today) {
+  if (expiry < today.value) {
     return 'expired';
   }
-  if (expiry === today) {
+  if (expiry === today.value) {
     return 'today';
   }
 
-  return expiry <= addDays(today, DIGEST_DAYS - 1) ? 'soon' : 'fresh';
+  return expiry <= addDays(today.value, DIGEST_DAYS - 1) ? 'soon' : 'fresh';
 });
 
 const markClass = computed(() => expiryMarkClass(state.value));

@@ -294,6 +294,23 @@ describe('ItemsListView', () => {
     expect(labels.join(' ')).toContain('Fridge');
   });
 
+  it('moves an item from Today to Expired when midnight passes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 6, 12));
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem({ earliest_expiration: '2026-12-06', batch_count: 1, quantity: 1 })]),
+    );
+
+    await mountView();
+    expect(wrapper.find('[data-test="item-state"]').text()).toBe(en.items.stateToday);
+
+    vi.setSystemTime(new Date(2026, 11, 7, 0, 0, 5));
+    await vi.advanceTimersByTimeAsync(13 * 60 * 60 * 1000);
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="item-state"]').text()).toBe(en.items.stateExpired);
+  });
+
   it('reads every page of locations for the filter choices', async () => {
     const freezer = location({ id: 'loc-freezer', name: 'Freezer' });
     vi.mocked(listLocations)
