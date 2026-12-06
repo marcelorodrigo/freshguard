@@ -252,6 +252,12 @@ func (s *Service) Get(ctx context.Context, itemID string) (Item, error) {
 // transaction. It reports whether the item was created: a request naming an id
 // that already exists answers the original item and writes nothing.
 func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, bool, error) {
+	if item, found, err := s.existingItem(ctx, in.ID); err != nil {
+		return Item{}, false, err
+	} else if found {
+		return item, false, nil
+	}
+
 	in, batch, err := prepareCreateInput(in)
 	if err != nil {
 		return Item{}, false, err
@@ -302,6 +308,25 @@ func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, bool, err
 
 	item, err := s.Get(ctx, itemID)
 	return item, true, err
+}
+
+// existingItem finds the item a client-named id already created, so a retried
+// save answers the original before its stale body is validated. A malformed id
+// is left for prepareCreateInput to refuse with `format`.
+func (s *Service) existingItem(ctx context.Context, id string) (Item, bool, error) {
+	if id == "" || !ids.ValidV7(id) {
+		return Item{}, false, nil
+	}
+
+	item, err := s.Get(ctx, id)
+	if errors.Is(err, ErrItemNotFound) {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return Item{}, false, err
+	}
+
+	return item, true, nil
 }
 
 // prepareCreateInput trims the fields, validates them and returns the batch

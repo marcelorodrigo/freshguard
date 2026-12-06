@@ -855,3 +855,33 @@ func TestCreateItemRejectsAnIDThatIsNotUUIDv7(t *testing.T) {
 		t.Errorf("field error = %+v, want id:format", fieldErr)
 	}
 }
+
+func TestCreateItemWithAnExistingIDAnswersTheOriginalEvenWhenTheRetryBodyIsInvalid(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.addLocation(t, "loc-fridge")
+
+	clientID := ids.New()
+	original, _, err := env.service.CreateItem(context.Background(), ItemInput{
+		ID:    clientID,
+		Name:  "Milk",
+		Batch: &BatchInput{LocationID: "loc-fridge", ExpiresAt: "2026-02-01", Quantity: 2},
+	})
+	if err != nil {
+		t.Fatalf("first CreateItem: %v", err)
+	}
+
+	missing := BatchInput{LocationID: "loc-gone", ExpiresAt: "2026-02-01", Quantity: 1}
+	retried, isNew, err := env.service.CreateItem(context.Background(), ItemInput{
+		ID:    clientID,
+		Name:  "",
+		Batch: &missing,
+	})
+	if err != nil {
+		t.Fatalf("retried CreateItem with an invalid body: %v", err)
+	}
+	if isNew || retried.ID != original.ID || retried.Name != "Milk" {
+		t.Errorf("retried item = %+v new=%t, want the original Milk", retried, isNew)
+	}
+}

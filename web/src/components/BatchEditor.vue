@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
 import type { BatchInput, Location } from '../api';
+import { addDaysISO } from '../dates';
+import AppSelect from './AppSelect.vue';
 import QuantityStepper from './QuantityStepper.vue';
 
 /**
- * The batch editor, used inline for a new row and for an existing one
- * (ADR 0005, decision 4): three fields, the same rule tokens as the API, and
- * the expiry shortcuts that only write the date field.
+ * The batch fields, used inline for a new row, for an existing one and for the
+ * first batch of a new Item (ADR 0005): three fields, the same rule tokens as
+ * the API, and the expiry shortcuts that only write the date field.
  */
 const props = defineProps<{
-  initial: BatchInput;
   heading: string;
   errors: {
     location_id: string;
@@ -24,39 +25,34 @@ const props = defineProps<{
   locationsLoading: boolean;
   locationsError: string;
   saving: boolean;
+  hideActions?: boolean;
+  idPrefix?: string;
+  testPrefix?: string;
 }>();
+
+const form = defineModel<BatchInput>({ required: true });
 
 const emit = defineEmits<{
   save: [input: BatchInput];
   cancel: [];
   clear: [field: 'location_id' | 'expires_at' | 'quantity'];
+  blur: [field: 'location_id' | 'expires_at' | 'quantity'];
   'retry-locations': [];
 }>();
 
 const { t } = useI18n();
 
-const form = reactive<BatchInput>({ ...props.initial });
+const idPrefix = computed(() => props.idPrefix ?? 'batch');
+const testPrefix = computed(() => props.testPrefix ?? 'batch');
+const showActions = computed(() => props.hideActions !== true);
 
-function toISODate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+const options = computed(() =>
+  props.locations.map((location) => ({ value: location.id, label: location.name })),
+);
 
 function setExpiry(offset: number): void {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  form.expires_at = toISODate(date);
+  form.value.expires_at = addDaysISO(offset);
   emit('clear', 'expires_at');
-}
-
-function submit(): void {
-  emit('save', {
-    location_id: form.location_id,
-    expires_at: form.expires_at,
-    quantity: Number(form.quantity),
-  });
 }
 </script>
 
@@ -69,37 +65,30 @@ function submit(): void {
     <div class="mt-3 grid gap-4 sm:grid-cols-3">
       <div>
         <label
-          for="batch-location"
+          :for="`${idPrefix}-location`"
           class="block text-sm font-medium text-ink-strong"
         >
           {{ t('common.location') }} <span class="text-danger">*</span>
         </label>
-        <select
-          id="batch-location"
-          v-model="form.location_id"
-          required
-          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
-          :aria-invalid="errors.location_id !== ''"
-          aria-describedby="batch-location-error"
-          data-test="batch-location"
-          @change="emit('clear', 'location_id')"
-        >
-          <option value="">
-            {{ t('items.selectLocation') }}
-          </option>
-          <option
-            v-for="location in locations"
-            :key="location.id"
-            :value="location.id"
-          >
-            {{ location.name }}
-          </option>
-        </select>
+        <div class="mt-1">
+          <AppSelect
+            :model-value="form.location_id"
+            :label="t('common.location')"
+            :options="options"
+            :placeholder="t('items.selectLocation')"
+            :trigger-id="`${idPrefix}-location`"
+            :trigger-test="`${testPrefix}-location`"
+            :invalid="errors.location_id !== ''"
+            :described-by="`${idPrefix}-location-error`"
+            @update:model-value="form.location_id = $event; emit('clear', 'location_id')"
+            @blur="emit('blur', 'location_id')"
+          />
+        </div>
         <p
           v-if="errors.location_id"
-          id="batch-location-error"
+          :id="`${idPrefix}-location-error`"
           class="mt-1 text-sm text-danger"
-          data-test="batch-location-error"
+          :data-test="`${testPrefix}-location-error`"
         >
           {{ errors.location_id }}
         </p>
@@ -107,27 +96,27 @@ function submit(): void {
 
       <div>
         <label
-          for="batch-expires"
+          :for="`${idPrefix}-expires`"
           class="block text-sm font-medium text-ink-strong"
         >
           {{ t('items.expirationDate') }} <span class="text-danger">*</span>
         </label>
         <input
-          id="batch-expires"
+          :id="`${idPrefix}-expires`"
           v-model="form.expires_at"
           type="date"
-          required
           class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
           :aria-invalid="errors.expires_at !== ''"
-          aria-describedby="batch-expires-error"
-          data-test="batch-expires"
+          :aria-describedby="`${idPrefix}-expires-error`"
+          :data-test="`${testPrefix}-expires`"
           @input="emit('clear', 'expires_at')"
+          @blur="emit('blur', 'expires_at')"
         >
         <div class="mt-1 flex flex-wrap gap-1">
           <button
             type="button"
             class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-            data-test="batch-expires-today"
+            :data-test="`${testPrefix}-expires-today`"
             @click="setExpiry(0)"
           >
             {{ t('items.today') }}
@@ -135,7 +124,7 @@ function submit(): void {
           <button
             type="button"
             class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-            data-test="batch-expires-tomorrow"
+            :data-test="`${testPrefix}-expires-tomorrow`"
             @click="setExpiry(1)"
           >
             {{ t('items.tomorrow') }}
@@ -143,7 +132,7 @@ function submit(): void {
           <button
             type="button"
             class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-            data-test="batch-expires-week"
+            :data-test="`${testPrefix}-expires-week`"
             @click="setExpiry(7)"
           >
             {{ t('items.inSevenDays') }}
@@ -151,9 +140,9 @@ function submit(): void {
         </div>
         <p
           v-if="errors.expires_at"
-          id="batch-expires-error"
+          :id="`${idPrefix}-expires-error`"
           class="mt-1 text-sm text-danger"
-          data-test="batch-expires-error"
+          :data-test="`${testPrefix}-expires-error`"
         >
           {{ errors.expires_at }}
         </p>
@@ -161,7 +150,7 @@ function submit(): void {
 
       <div>
         <label
-          for="batch-quantity"
+          :for="`${idPrefix}-quantity`"
           class="block text-sm font-medium text-ink-strong"
         >
           {{ t('common.quantity') }} <span class="text-danger">*</span>
@@ -169,18 +158,19 @@ function submit(): void {
         <div class="mt-1">
           <QuantityStepper
             v-model="form.quantity"
-            input-id="batch-quantity"
-            input-test="batch-quantity-input"
+            :input-id="`${idPrefix}-quantity`"
+            :input-test="`${testPrefix}-quantity`"
             :invalid="errors.quantity !== ''"
-            described-by="batch-quantity-error"
+            :described-by="`${idPrefix}-quantity-error`"
             @update:model-value="emit('clear', 'quantity')"
+            @blur="emit('blur', 'quantity')"
           />
         </div>
         <p
           v-if="errors.quantity"
-          id="batch-quantity-error"
+          :id="`${idPrefix}-quantity-error`"
           class="mt-1 text-sm text-danger"
-          data-test="batch-quantity-error"
+          :data-test="`${testPrefix}-quantity-error`"
         >
           {{ errors.quantity }}
         </p>
@@ -235,7 +225,10 @@ function submit(): void {
       {{ errors.form }}
     </p>
 
-    <div class="mt-3 flex items-center justify-end gap-3">
+    <div
+      v-if="showActions"
+      class="mt-3 flex items-center justify-end gap-3"
+    >
       <button
         type="button"
         class="min-h-11 rounded-control border border-line-strong px-4 text-sm font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
@@ -250,7 +243,7 @@ function submit(): void {
         class="min-h-11 rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="saving || locationsLoading"
         data-test="batch-save"
-        @click="submit"
+        @click="emit('save', { location_id: form.location_id, expires_at: form.expires_at, quantity: Number(form.quantity) })"
       >
         {{ saving ? t('common.saving') : t('common.save') }}
       </button>

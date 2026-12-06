@@ -20,6 +20,7 @@ import {
   type Location,
   type Page,
 } from '../api';
+import AppSelect from '../components/AppSelect.vue';
 import { en } from '../locales/en';
 import { pushToast } from '../toast';
 import ItemFormView from './ItemFormView.vue';
@@ -162,7 +163,7 @@ describe('ItemFormView batches', () => {
     await mountView();
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
-    await wrapper.find('[data-test="batch-quantity-input"]').setValue(0);
+    await wrapper.find('[data-test="batch-quantity"]').setValue(0);
     await wrapper.find('[data-test="batch-save"]').trigger('click');
 
     expect(createBatch).not.toHaveBeenCalled();
@@ -175,8 +176,7 @@ describe('ItemFormView batches', () => {
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
 
-    const select = wrapper.find('[data-test="batch-location"]');
-    expect((select.element as HTMLSelectElement).value).toBe(location.id);
+    expect(wrapper.findComponent(AppSelect).props('modelValue')).toBe(location.id);
 
     const expected = new Date();
     expected.setDate(expected.getDate() + 7);
@@ -189,7 +189,7 @@ describe('ItemFormView batches', () => {
       expectedExpiry,
     );
 
-    await wrapper.find('[data-test="batch-quantity-input"]').setValue(1);
+    await wrapper.find('[data-test="batch-quantity"]').setValue(1);
     vi.mocked(createBatch).mockImplementation(async () => {
       const created = makeBatch('batch-3', '2026-02-20', 1);
       current = detail([...current.batches, created]);
@@ -246,8 +246,8 @@ describe('ItemFormView batches', () => {
     );
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
-    const options = wrapper.findAll('[data-test="batch-location"] option').map((option) => option.text());
-    expect(options).toContain('Freezer');
+    const options = wrapper.findComponent(AppSelect).props('options') as readonly { label: string }[];
+    expect(options.map((option) => option.label)).toContain('Freezer');
   });
 
   it('separates a failed location load from an empty one and retries', async () => {
@@ -279,7 +279,7 @@ describe('ItemFormView batches', () => {
       .mockResolvedValueOnce(detail([...current.batches, created]));
 
     await wrapper.find('[data-test="new-batch"]').trigger('click');
-    await wrapper.find('[data-test="batch-quantity-input"]').setValue(1);
+    await wrapper.find('[data-test="batch-quantity"]').setValue(1);
     await wrapper.find('[data-test="batch-save"]').trigger('click');
     await flushPromises();
 
@@ -399,12 +399,13 @@ describe('ItemFormView batches', () => {
     await mountView();
 
     await wrapper.findAll('[data-test="batch-edit"]')[0]?.trigger('click');
-    expect((wrapper.find('[data-test="batch-quantity-input"]').element as HTMLInputElement).value).toBe('2');
+    expect((wrapper.find('[data-test="batch-quantity"]').element as HTMLInputElement).value).toBe('2');
     expect((wrapper.find('[data-test="batch-expires"]').element as HTMLInputElement).value).toBe(
       '2026-02-01',
     );
+    expect(wrapper.findComponent(AppSelect).props('modelValue')).toBe(location.id);
 
-    await wrapper.find('[data-test="batch-quantity-input"]').setValue(5);
+    await wrapper.find('[data-test="batch-quantity"]').setValue(5);
     vi.mocked(updateBatch).mockResolvedValue(makeBatch('batch-1', '2026-02-01', 5));
 
     await wrapper.find('[data-test="batch-save"]').trigger('click');
@@ -799,6 +800,35 @@ describe('ItemFormView one page per intent', () => {
     expect(
       wrapper.find('[data-test="first-batch-location"]').attributes('aria-invalid'),
     ).toBe('true');
+  });
+
+  it('validates a first-batch field on blur', async () => {
+    await mountCreate();
+
+    const expiry = wrapper.find('[data-test="first-batch-expires"]');
+    await expiry.setValue('');
+    await expiry.trigger('blur');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="first-batch-expires-error"]').text()).toBe(
+      en.errors.required,
+    );
+    expect(expiry.attributes('aria-invalid')).toBe('true');
+  });
+
+  it('draws a tags rule token beside the tags field', async () => {
+    await mountCreate();
+    vi.mocked(createItem).mockRejectedValue(
+      new ApiError(422, '/problems/invalid-input', 'Invalid', [
+        { field: 'tags', rule: 'max' },
+      ]),
+    );
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="item-tags-error"]').text()).toBe(en.errors.max);
   });
 
   it('keeps its actions sticky at the bottom edge', async () => {

@@ -53,7 +53,6 @@ export const ptBR: MessageSchema = {
     required: 'Obrigatório',
     decreaseQuantity: 'Diminuir quantidade',
     increaseQuantity: 'Aumentar quantidade',
-    consumeOne: 'Consumir 1',
   },
   items: {
     title: 'Itens',

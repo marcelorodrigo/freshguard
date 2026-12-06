@@ -27,8 +27,8 @@ import BarcodeScanner from '../components/BarcodeScanner.vue';
 import BatchEditor from '../components/BatchEditor.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import Disclosure from '../components/Disclosure.vue';
-import QuantityStepper from '../components/QuantityStepper.vue';
 import TagInput from '../components/TagInput.vue';
+import { addDaysISO, isISODate } from '../dates';
 import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { formatDate } from '../format';
 import { pushToast } from '../toast';
@@ -57,6 +57,7 @@ const errors = reactive({
   name: '',
   barcode: '',
   description: '',
+  tags: '',
   form: '',
 });
 
@@ -70,6 +71,7 @@ const firstBatchErrors = reactive({
   location_id: '',
   expires_at: '',
   quantity: '',
+  form: '',
 });
 
 /** The client names the Item so a Retry returns the original instead of a second. */
@@ -104,6 +106,17 @@ const batchErrors = reactive({
   form: '',
 });
 
+/** Where a new batch's editor belongs: the row the new expiry sorts before. */
+const newBatchIndex = computed(() => {
+  if (!batchFormOpen.value || editingBatchID.value !== null) {
+    return -1;
+  }
+
+  const index = batches.value.findIndex((batch) => batch.expires_at > batchForm.expires_at);
+
+  return index === -1 ? batches.value.length : index;
+});
+
 /** Batches always read in expiry order, matching the old relation manager. */
 const batches = computed(() =>
   [...(item.value?.batches ?? [])].sort(
@@ -113,39 +126,8 @@ const batches = computed(() =>
   ),
 );
 
-function toISODate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/** The old date picker defaulted to a week from today. */
 function defaultExpiresAt(): string {
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
-  return toISODate(date);
-}
-
-function dateShortcut(offset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return toISODate(date);
-}
-
-function validDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
-
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === (month ?? 1) - 1 &&
-    parsed.getUTCDate() === day
-  );
+  return addDaysISO(7);
 }
 
 async function loadLocations(): Promise<void> {
@@ -185,6 +167,7 @@ async function load(): Promise<void> {
   firstBatchErrors.location_id = '';
   firstBatchErrors.expires_at = '';
   firstBatchErrors.quantity = '';
+  firstBatchErrors.form = '';
   batchFormOpen.value = false;
   editingBatchID.value = null;
   pendingBatchDelete.value = null;
@@ -383,20 +366,30 @@ function validateDescription(): boolean {
   return errors.description === '';
 }
 
-function validateFirstBatch(): boolean {
-  firstBatchErrors.location_id =
-    firstBatch.location_id === '' ? t('errors.required') : '';
-  firstBatchErrors.expires_at =
-    firstBatch.expires_at === ''
-      ? t('errors.required')
-      : validDate(firstBatch.expires_at)
-        ? ''
-        : t('errors.date');
+type BatchField = 'location_id' | 'expires_at' | 'quantity';
 
-  firstBatchErrors.quantity =
-    !Number.isInteger(firstBatch.quantity) || firstBatch.quantity < 1
-      ? t('errors.min')
-      : '';
+function batchFieldError(input: BatchInput, field: BatchField): string {
+  switch (field) {
+    case 'location_id':
+      return input.location_id === '' ? t('errors.required') : '';
+    case 'expires_at':
+      if (input.expires_at === '') {
+        return t('errors.required');
+      }
+      return isISODate(input.expires_at) ? '' : t('errors.date');
+    default:
+      return !Number.isInteger(input.quantity) || input.quantity < 1 ? t('errors.min') : '';
+  }
+}
+
+function validateFirstBatchField(field: BatchField): void {
+  firstBatchErrors[field] = batchFieldError(firstBatch, field);
+}
+
+function validateFirstBatch(): boolean {
+  for (const field of ['location_id', 'expires_at', 'quantity'] as const) {
+    validateFirstBatchField(field);
+  }
 
   return (
     firstBatchErrors.location_id === '' &&
@@ -411,20 +404,22 @@ function focusField(id: string): void {
 
 /** On submit, the first invalid field is the one the form is asking about. */
 function focusFirstInvalid(create: boolean): void {
-  const order: [string, string][] = create
-    ? [
-        ['item-name', errors.name],
-        ['item-barcode', errors.barcode],
-        ['item-description', errors.description],
-        ['first-batch-quantity', firstBatchErrors.quantity],
-        ['first-batch-location', firstBatchErrors.location_id],
-        ['first-batch-expires', firstBatchErrors.expires_at],
-      ]
-    : [
-        ['item-name', errors.name],
-        ['item-barcode', errors.barcode],
-        ['item-description', errors.description],
-      ];
+  const order: [string, string][] = [
+    ['item-barcode', errors.barcode],
+    ['item-name', errors.name],
+  ];
+  if (create) {
+    order.push(
+      ['first-batch-quantity', firstBatchErrors.quantity],
+      ['first-batch-location', firstBatchErrors.location_id],
+      ['first-batch-expires', firstBatchErrors.expires_at],
+    );
+  }
+  // A field inside the closed disclosure cannot take focus; its message
+  // appears when the disclosure opens.
+  if (!create || detailsOpen.value) {
+    order.push(['item-description', errors.description]);
+  }
 
   const first = order.find(([, message]) => message !== '');
   if (first !== undefined) {
@@ -440,6 +435,7 @@ function applyViolations(error: ApiError): void {
       case 'name':
       case 'barcode':
       case 'description':
+      case 'tags':
         errors[field] = message;
         break;
       case 'location_id':
@@ -485,9 +481,7 @@ async function submit(): Promise<void> {
   const validBatch = !isCreate.value || validateFirstBatch();
 
   if (!validItem || !validBatch) {
-    if (!validItem || !validBatch) {
-      errors.form = t('items.checkFields');
-    }
+    errors.form = t('items.checkFields');
     focusFirstInvalid(isCreate.value);
     return;
   }
@@ -631,16 +625,14 @@ function removeBatchLocally(batchID: string): void {
   };
 }
 
+function validateBatchFormField(field: BatchField): void {
+  batchErrors[field] = batchFieldError(batchForm, field);
+}
+
 function validateBatch(input: BatchInput): boolean {
-  batchErrors.location_id = input.location_id === '' ? t('errors.required') : '';
-  batchErrors.expires_at =
-    input.expires_at === ''
-      ? t('errors.required')
-      : validDate(input.expires_at)
-        ? ''
-        : t('errors.date');
-  batchErrors.quantity =
-    !Number.isInteger(input.quantity) || input.quantity < 1 ? t('errors.min') : '';
+  for (const field of ['location_id', 'expires_at', 'quantity'] as const) {
+    batchErrors[field] = batchFieldError(input, field);
+  }
 
   return (
     batchErrors.location_id === '' &&
@@ -810,7 +802,6 @@ async function confirmDeleteBatch(): Promise<void> {
             id="item-name"
             v-model="form.name"
             type="text"
-            required
             maxlength="255"
             class="mt-1 min-h-11 w-full rounded-control border border-line-strong px-3 text-sm focus:border-accent-focus focus:outline-none"
             :aria-invalid="errors.name !== ''"
@@ -881,6 +872,13 @@ async function confirmDeleteBatch(): Promise<void> {
                   input-id="item-tags"
                 />
               </div>
+              <p
+                v-if="errors.tags"
+                class="mt-1 text-sm text-danger"
+                data-test="item-tags-error"
+              >
+                {{ errors.tags }}
+              </p>
             </div>
           </Disclosure>
         </div>
@@ -891,168 +889,21 @@ async function confirmDeleteBatch(): Promise<void> {
         class="rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
         data-test="first-batch"
       >
-        <h2 class="text-lg font-semibold">
-          {{ t('items.firstBatch') }}
-        </h2>
-
-        <div class="mt-4 space-y-4">
-          <div>
-            <label
-              for="first-batch-quantity"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.quantity') }} <span class="text-danger">*</span>
-            </label>
-            <div class="mt-1">
-              <QuantityStepper
-                v-model="firstBatch.quantity"
-                input-id="first-batch-quantity"
-                input-test="first-batch-quantity"
-                :invalid="firstBatchErrors.quantity !== ''"
-                described-by="first-batch-quantity-error"
-                @update:model-value="firstBatchErrors.quantity = ''"
-              />
-            </div>
-            <p
-              v-if="firstBatchErrors.quantity"
-              id="first-batch-quantity-error"
-              class="mt-1 text-sm text-danger"
-              data-test="first-batch-quantity-error"
-            >
-              {{ firstBatchErrors.quantity }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="first-batch-location"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.location') }} <span class="text-danger">*</span>
-            </label>
-            <select
-              id="first-batch-location"
-              v-model="firstBatch.location_id"
-              required
-              class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
-              :aria-invalid="firstBatchErrors.location_id !== ''"
-              aria-describedby="first-batch-location-error"
-              :disabled="locationsLoading"
-              data-test="first-batch-location"
-              @change="firstBatchErrors.location_id = ''"
-            >
-              <option value="">
-                {{ t('items.selectLocation') }}
-              </option>
-              <option
-                v-for="location in locations"
-                :key="location.id"
-                :value="location.id"
-              >
-                {{ location.name }}
-              </option>
-            </select>
-
-            <p
-              v-if="locationsLoading"
-              class="mt-1 text-sm text-ink-muted"
-              data-test="first-batch-locations-loading"
-            >
-              {{ t('common.loading') }}
-            </p>
-            <div
-              v-else-if="locationsError"
-              class="mt-1 flex flex-wrap items-center gap-3 text-sm text-danger-strong"
-              data-test="first-batch-locations-error"
-            >
-              <span>{{ locationsError }}</span>
-              <button
-                type="button"
-                class="min-h-11 font-semibold underline"
-                data-test="first-batch-locations-retry"
-                @click="loadLocations"
-              >
-                {{ t('common.retry') }}
-              </button>
-            </div>
-            <p
-              v-else-if="locations.length === 0"
-              class="mt-1 text-sm text-ink-muted"
-              data-test="first-batch-no-locations"
-            >
-              {{ t('items.noLocations') }}
-              <RouterLink
-                :to="{ name: 'locations' }"
-                class="font-semibold text-accent hover:underline"
-                data-test="first-batch-no-locations-link"
-              >
-                {{ t('items.goToLocations') }}
-              </RouterLink>
-            </p>
-            <p
-              v-if="firstBatchErrors.location_id"
-              id="first-batch-location-error"
-              class="mt-1 text-sm text-danger"
-              data-test="first-batch-location-error"
-            >
-              {{ firstBatchErrors.location_id }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="first-batch-expires"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('items.expirationDate') }} <span class="text-danger">*</span>
-            </label>
-            <input
-              id="first-batch-expires"
-              v-model="firstBatch.expires_at"
-              type="date"
-              required
-              class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
-              :aria-invalid="firstBatchErrors.expires_at !== ''"
-              aria-describedby="first-batch-expires-error"
-              data-test="first-batch-expires"
-              @input="firstBatchErrors.expires_at = ''"
-            >
-            <div class="mt-1 flex flex-wrap gap-1">
-              <button
-                type="button"
-                class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-                data-test="first-batch-expires-today"
-                @click="firstBatch.expires_at = dateShortcut(0); firstBatchErrors.expires_at = ''"
-              >
-                {{ t('items.today') }}
-              </button>
-              <button
-                type="button"
-                class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-                data-test="first-batch-expires-tomorrow"
-                @click="firstBatch.expires_at = dateShortcut(1); firstBatchErrors.expires_at = ''"
-              >
-                {{ t('items.tomorrow') }}
-              </button>
-              <button
-                type="button"
-                class="min-h-9 rounded-control border border-line-strong px-2 text-xs font-medium text-ink-strong hover:bg-surface-muted"
-                data-test="first-batch-expires-week"
-                @click="firstBatch.expires_at = dateShortcut(7); firstBatchErrors.expires_at = ''"
-              >
-                {{ t('items.inSevenDays') }}
-              </button>
-            </div>
-            <p
-              v-if="firstBatchErrors.expires_at"
-              id="first-batch-expires-error"
-              class="mt-1 text-sm text-danger"
-              data-test="first-batch-expires-error"
-            >
-              {{ firstBatchErrors.expires_at }}
-            </p>
-          </div>
-        </div>
+        <BatchEditor
+          v-model="firstBatch"
+          :heading="t('items.firstBatch')"
+          :errors="firstBatchErrors"
+          :locations="locations"
+          :locations-loading="locationsLoading"
+          :locations-error="locationsError"
+          :saving="false"
+          hide-actions
+          id-prefix="first-batch"
+          test-prefix="first-batch"
+          @clear="(field) => { firstBatchErrors[field] = ''; }"
+          @blur="validateFirstBatchField"
+          @retry-locations="loadLocations"
+        />
       </div>
 
       <section
@@ -1118,9 +969,34 @@ async function confirmDeleteBatch(): Promise<void> {
 
             <tbody class="divide-y divide-line-muted">
               <template
-                v-for="batch in batches"
+                v-for="(batch, index) in batches"
                 :key="batch.id"
               >
+                <tr
+                  v-if="batchFormOpen && editingBatchID === null && index === newBatchIndex"
+                  data-test="batch-editor-row"
+                >
+                  <td
+                    colspan="4"
+                    class="bg-surface-sunken px-3 py-4"
+                  >
+                    <BatchEditor
+                      v-model="batchForm"
+                      :heading="t('items.newBatch')"
+                      :errors="batchErrors"
+                      :locations="locations"
+                      :locations-loading="locationsLoading"
+                      :locations-error="locationsError"
+                      :saving="batchSaving"
+                      @save="saveBatch"
+                      @cancel="cancelBatchForm"
+                      @clear="clearBatchError"
+                      @blur="validateBatchFormField"
+                      @retry-locations="loadLocations"
+                    />
+                  </td>
+                </tr>
+
                 <tr
                   v-if="batchFormOpen && editingBatchID === batch.id"
                   data-test="batch-editor-row"
@@ -1130,7 +1006,7 @@ async function confirmDeleteBatch(): Promise<void> {
                     class="bg-surface-sunken px-3 py-4"
                   >
                     <BatchEditor
-                      :initial="batchForm"
+                      v-model="batchForm"
                       :heading="t('items.editBatch')"
                       :errors="batchErrors"
                       :locations="locations"
@@ -1140,6 +1016,7 @@ async function confirmDeleteBatch(): Promise<void> {
                       @save="saveBatch"
                       @cancel="cancelBatchForm"
                       @clear="clearBatchError"
+                      @blur="validateBatchFormField"
                       @retry-locations="loadLocations"
                     />
                   </td>
@@ -1193,7 +1070,7 @@ async function confirmDeleteBatch(): Promise<void> {
               </template>
 
               <tr
-                v-if="batchFormOpen && editingBatchID === null"
+                v-if="batchFormOpen && editingBatchID === null && newBatchIndex === batches.length"
                 data-test="batch-editor-row"
               >
                 <td
@@ -1201,7 +1078,7 @@ async function confirmDeleteBatch(): Promise<void> {
                   class="bg-surface-sunken px-3 py-4"
                 >
                   <BatchEditor
-                    :initial="batchForm"
+                    v-model="batchForm"
                     :heading="t('items.newBatch')"
                     :errors="batchErrors"
                     :locations="locations"
@@ -1211,6 +1088,7 @@ async function confirmDeleteBatch(): Promise<void> {
                     @save="saveBatch"
                     @cancel="cancelBatchForm"
                     @clear="clearBatchError"
+                    @blur="validateBatchFormField"
                     @retry-locations="loadLocations"
                   />
                 </td>

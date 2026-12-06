@@ -65,7 +65,7 @@ While iterating, run the narrow check for what you touched — `go test ./intern
 - Every write path is one transaction through `Store.Writer()`; reads use `Store.Reader()`, which is opened `mode=ro` so a handler cannot write by accident.
 - Migrations are `internal/store/migrations/NNNN_name.sql`, applied in numeric order inside a transaction, bumping `PRAGMA user_version`; an applied file is never edited. They are embedded, so rebuild after adding one.
 - IDs are UUIDv7 text from `internal/ids`; timestamps are RFC3339 UTC; `expires_at` is date-only `YYYY-MM-DD`. Date-only logic follows `FRESHGUARD_TZ`.
-- Validation failures are `FieldError{Field, Rule}` rule tokens (`required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`), never prose.
+- Validation failures are `FieldError{Field, Rule}` rule tokens (`required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`, `invalid`, `format`), never prose.
 - Tests are table-driven where the cases differ only in input, and use `t.TempDir()` for a data directory. `httptest` covers handlers and the Open Food Facts fake; do not mock the database. The `testClock`/`testEnv` helpers are the pattern.
 - Anything that emits a token or a link the API parses back — a cursor, a page link — gets a round-trip property test over a generated collection, not three examples: every link the API hands out decodes, paging visits each row once, and `last` ends at the final row. The Kotlin `WebOriginTest` is the same rule for an origin parser.
 - Serve JSON through `httpapi`'s envelope helpers so `{"error":{"code":…}}` and `Content-Type` stay uniform.

@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
-import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark';
+import { expiryMarkClass, expiryMarkTone } from '../expiryMark';
 import { formatDate } from '../format';
 import type { TodayRow } from '../today';
 
@@ -24,19 +24,8 @@ const { t } = useI18n();
 const confirming = ref(false);
 const confirmButton = ref<{ focus: () => void } | null>(null);
 
-const mark = computed<ExpiryMark>(() => {
-  switch (props.row.kind) {
-    case 'expired':
-      return 'expired';
-    case 'today':
-      return 'today';
-    default:
-      return 'soon';
-  }
-});
-
-const markClass = computed(() => expiryMarkClass(mark.value));
-const statusTone = computed(() => expiryMarkTone(mark.value));
+const markClass = computed(() => expiryMarkClass(props.row.kind));
+const statusTone = computed(() => expiryMarkTone(props.row.kind));
 
 const statusWord = computed(() => {
   if (props.row.kind === 'expired') {

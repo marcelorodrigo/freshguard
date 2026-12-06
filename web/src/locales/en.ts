@@ -59,7 +59,6 @@ export const en = {
     required: 'Required',
     decreaseQuantity: 'Decrease quantity',
     increaseQuantity: 'Increase quantity',
-    consumeOne: 'Consume 1',
   },
   items: {
     title: 'Items',

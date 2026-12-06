@@ -43,9 +43,6 @@ function onInput(event: Event): void {
 }
 
 function onBlur(): void {
-  if (!Number.isInteger(props.modelValue) || props.modelValue < 1) {
-    set(props.modelValue);
-  }
   emit('blur');
 }
 </script>

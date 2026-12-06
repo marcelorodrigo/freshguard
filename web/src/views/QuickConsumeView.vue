@@ -10,10 +10,8 @@ import {
 } from '../api';
 import TodayBatchRow from '../components/TodayBatchRow.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
-import { expiryStatus } from '../format';
-import { localDate } from '../notifications';
 import { pushToast } from '../toast';
-import type { TodayRow } from '../today';
+import { rowKind, type TodayRow } from '../today';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -55,22 +53,14 @@ function cancelDebounce(): void {
 
 /** One row per Batch, in the shape both consume surfaces draw. */
 function rowsFor(result: SearchResult): TodayRow[] {
-  return result.batches.map((batch) => {
-    const status = expiryStatus(batch.expires_at);
-    return {
-      id: batch.id,
-      item: { id: result.id, name: result.name },
-      location: batch.location,
-      expiresAt: batch.expires_at,
-      quantity: batch.quantity,
-      kind:
-        status === 'past'
-          ? 'expired'
-          : batch.expires_at === localDate()
-            ? 'today'
-            : 'soon',
-    };
-  });
+  return result.batches.map((batch) => ({
+    id: batch.id,
+    item: { id: result.id, name: result.name },
+    location: batch.location,
+    expiresAt: batch.expires_at,
+    quantity: batch.quantity,
+    kind: rowKind(batch.expires_at),
+  }));
 }
 
 /** Runs one search and drops the answer when a newer one has started. */
