@@ -279,6 +279,10 @@ export const en = {
     passwordChanged: 'Password changed',
     passwordMismatch: 'The passwords do not match.',
     signingIn: 'Signing in…',
+    cooldown: 'Too many attempts. Try again in {seconds} s.',
+    noSelfServiceReset:
+      'There is no self-service reset: ask an administrator, or run freshguard user password <email> on the server.',
+    signOutHelp: 'Your session ends on this device. You can sign in again at any time.',
   },
   setup: {
     title: 'Welcome to FreshGuard',
@@ -295,7 +299,6 @@ export const en = {
     new: 'New member',
     createTitle: 'New member',
     editTitle: 'Edit member',
-    profileInformation: 'Profile Information',
     password: 'Password',
     passwordKeep: 'Leave empty to keep current password when editing.',
     temporaryPasswordHelp: 'A password set by an administrator is temporary and must be changed at the next sign-in.',
@@ -323,6 +326,10 @@ export const en = {
   },
   profile: {
     title: 'Profile',
+    details: 'Your details',
+    preferences: 'Preferences',
+    storedOnDevice: 'Language and appearance are saved on this device.',
+    signOutSection: 'Sign out',
     language: 'Language',
     appearance: 'Appearance',
     currentPassword: 'Current password',

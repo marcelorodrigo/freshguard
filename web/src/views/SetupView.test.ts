@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
+import { expectAuthFrame } from '../test/authFrame';
 import { ApiError, type Violation } from '../api';
 import { en } from '../locales/en';
 import { createFirstAdmin } from '../session';
@@ -75,6 +76,21 @@ afterEach(() => {
 });
 
 describe('SetupView', () => {
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expectAuthFrame(wrapper, en);
+  });
+
+  it('spends five stops, with the submit fifth (ADR 0007 §9)', async () => {
+    await mountView();
+
+    const stops = wrapper.findAll('input, button, a[href]');
+
+    expect(stops).toHaveLength(5);
+    expect(stops.at(4)?.attributes('type')).toBe('submit');
+  });
+
   const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty name',

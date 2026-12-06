@@ -62,8 +62,8 @@ async function submit(): Promise<void> {
         startCooldown();
       }
     } else if (isProblem(error, '/problems/rate-limited')) {
+      // The disabled submit's reason is the status line, not a second alert.
       startCooldown();
-      failure.value = t('auth.tooManyAttempts');
     } else {
       failure.value = t(errorMessageKey(error));
     }
@@ -93,7 +93,7 @@ async function submit(): Promise<void> {
           required
           maxlength="255"
           autocomplete="email"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
       </div>
 
@@ -110,7 +110,7 @@ async function submit(): Promise<void> {
           type="password"
           required
           autocomplete="current-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
       </div>
 
@@ -125,7 +125,7 @@ async function submit(): Promise<void> {
 
       <button
         type="submit"
-        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
+        class="min-h-11 w-full rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-60"
         :disabled="submitting || coolingDown"
       >
         {{ submitting ? t('auth.signingIn') : t('auth.signIn') }}
@@ -133,11 +133,18 @@ async function submit(): Promise<void> {
 
       <p
         v-if="coolingDown"
-        class="text-center text-sm text-warn-muted"
+        class="text-center text-small text-warn-muted"
+        role="status"
         data-test="login-cooldown"
       >
-        {{ t('auth.tooManyAttempts') }}
+        {{ t('auth.cooldown', { seconds: cooldown }) }}
       </p>
     </form>
+
+    <template #secondary>
+      <p data-test="login-no-self-service-reset">
+        {{ t('auth.noSelfServiceReset') }}
+      </p>
+    </template>
   </AuthLayout>
 </template>

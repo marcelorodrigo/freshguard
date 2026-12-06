@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
+import { expectAuthFrame } from '../test/authFrame';
 import { ApiError, type Violation } from '../api';
 import { en } from '../locales/en';
 import { changePassword, signOut } from '../session';
@@ -85,6 +86,21 @@ afterEach(() => {
 });
 
 describe('ChangePasswordView', () => {
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expectAuthFrame(wrapper, en);
+  });
+
+  it('keeps the sign-out escape, outside the form', async () => {
+    await mountView();
+
+    const escape = wrapper.find('[data-test="change-password-sign-out"]');
+
+    expect(escape.exists()).toBe(true);
+    expect(wrapper.find('form [data-test="change-password-sign-out"]').exists()).toBe(false);
+  });
+
   const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty current password',
