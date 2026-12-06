@@ -12,7 +12,7 @@ order: 50
 
 The redesign of the SPA is measured, not judged. This document is the bar: every screen clears it, and each criterion is either a check CI runs or a step the release checklist walks. It is the answer to [#607](https://github.com/marcelorodrigo/freshguard/issues/607), and the contract the redesign's implementation tickets cite.
 
-The bar applies to **all twelve routes** — the four unauthenticated screens (`/setup`, `/login`, `/password-reset/:token`, `/change-password`) and the eight signed-in ones. There is no tiered version and no named exception: a bar with exceptions is not a bar, and covering a login screen costs one row in a test table.
+The bar applies to **every route the router registers** — the four unauthenticated screens (`/setup`, `/login`, `/password-reset/:token`, `/change-password`), the eight signed-in ones, and the four form routes [`docs/adr/0007`](adr/0007-secondary-and-authentication-screens.md) adds (`/locations/new`, `/locations/:id`, `/users/new`, `/users/:id`). There is no tiered version and no named exception: a bar with exceptions is not a bar, and covering a login screen costs one row in a test table.
 
 Prototypes are judged by the **task scenarios** in [§10](#10-core-task-scenarios) and nothing else. They are decision aids; they are not bound by the gates below and do not ship.
 
@@ -128,7 +128,7 @@ Five, each run at **360 and 1440**, in **both schemes** and **both locales**, wi
 | 4 | Where is it? | Locations tree → Items filtered to one **Location** |
 | 5 | First run on a phone | setup probe → login → Dashboard |
 
-This set is also the literal script the release checklist walks, and the "after" half of each prototype's before/after.
+This set is also the literal script the release checklist walks (and this work's one delivery walks in the merge pull request), and the "after" half of each prototype's before/after.
 
 No sixth. Anything these do not reach is still bound by the automated gate; the set exists to make the manual pass repeatable, not to define scope.
 
@@ -141,9 +141,9 @@ Two halves, deliberately different in cost and frequency.
 - One `web/src/a11y.test.ts` holding a table of `(name, mount)` cases through a shared `expectAccessible()` helper. One file, not an assertion sprinkled through every view test, so the gate is legible and the ruleset changes in one line.
 - The token-pair contrast test of §2, per scheme.
 - The motion source sweep of §5.
-- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth.
+- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth. It arrives with the shell that owns the budget — the shipped shell has ten, so it cannot be a gate before the drawer is gone.
 
-**Gates the redesign's one delivery** — needs a device and a person, recorded in the merge pull request's body rather than blocking feature work:
+**Gates every release** — needs a device and a person, recorded in the release pull request's body rather than blocking feature work:
 
 | Target | Reader |
 | --- | --- |
@@ -152,7 +152,7 @@ Two halves, deliberately different in cost and frequency.
 | Desktop Chrome | NVDA |
 | Desktop Safari | VoiceOver |
 
-The automated gates do not exist in the shipped tree: `web/src/contrast.ts` is the instrument ADR 0002 ships, with no test yet using it. [ADR 0008](adr/0008-delivery-and-verification.md) is where they land — the first slice of the redesign branch adds them, and every slice after it keeps them green.
+The automated gates do not exist in the shipped tree: `web/src/contrast.ts` is the instrument ADR 0002 ships, with no test yet using it. [ADR 0008](adr/0008-delivery-and-verification.md) is where they land — the first slice of the redesign branch adds them, the shell's slice adds the tab-order check, and every slice after keeps them green. Until the merge, that branch carries a `pending` list naming the slice that covers each route still unbuilt; it is a build scaffold rather than an exception, so the merge fails while it is non-empty and the delivered tree owes this bar whole.
 
 ## 12. What this hands to the redesign
 
@@ -162,6 +162,5 @@ The automated gates do not exist in the shipped tree: `web/src/contrast.ts` is t
 - The **add, edit and consume workflows** arrive as [`docs/adr/0005`](adr/0005-add-edit-and-quick-consume.md): one page per intent, the first batch saved with the Item, optional fields behind one disclosure, a batch editor inserted into the list, and consume confirmed in the row rather than in a dialog. It is the record that counts activations as well as tab stops.
 - The **component strategy** arrives as [`docs/adr/0006`](adr/0006-component-and-icon-strategy.md): one behaviour layer (`@ui-sdk/vue`) behind local typed wrappers, its layer stylesheet and never its palette, Lucide icons, and a table naming what each shared control takes on from §4 and §5 — the dialog's trap and focus return, the alert dialog's Cancel-first answer and accessible name, the select's and combobox's arrow and Escape behaviour, the disclosure's `aria-expanded`, and the toast's polite announcement. A shared control is what makes the focus ring and the Enter/Space behaviour checkable rather than reviewed.
 - The **secondary and authentication screens** arrive as [`docs/adr/0007`](adr/0007-secondary-and-authentication-screens.md): three roles for seven screens — management as ADR 0004's row at every width, every form as one page per intent on its own route with sticky actions, and all four auth screens as one frame with no scheme or language switch, because both preferences already apply from storage before the first paint. It is also the record that says which screens were measured at the nine viewport sizes ADRs 0003–0005 use and which at four anchors, so "measured" and "inherited" are not the same word.
-- The **delivery and verification** arrive as [`docs/adr/0008`](adr/0008-delivery-and-verification.md): the redesign replaces the SPA in one move on one branch, the gates above land as an instrument in its first slice and cover all twelve routes by the merge, the API prerequisites ride with the slice that consumes them, and the manual matrix of §11 is walked once, in the merge pull request.
+- The **delivery and verification** arrive as [`docs/adr/0008`](adr/0008-delivery-and-verification.md): the redesign replaces the SPA in one move on one branch, the gates above land as an instrument in its first slice and cover every route by the merge, the API changes ride with the slice that consumes them, and this section's device matrix is walked once, in the merge pull request, since this work has exactly one delivery. A screenshot-diff visual baseline is not part of it.
 - Every **prototype** is judged against §10, at the widths of §3, in the states of §7.
-- **Visual regression** — a pixel diff of the rendered screens — is not adopted: the delivered tree is measured by the gates above and by §11's manual pass, and a baseline image set is a second artefact to keep true for one household and one delivery.
