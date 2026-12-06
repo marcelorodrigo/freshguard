@@ -254,6 +254,27 @@ describe('ItemsListView', () => {
     expect(router.currentRoute.value.query.location).toBeUndefined();
   });
 
+  it('reads every page of locations for the filter choices', async () => {
+    const freezer = location({ id: 'loc-freezer', name: 'Freezer' });
+    vi.mocked(listLocations)
+      .mockResolvedValueOnce(
+        page([location()], {
+          next: 'http://example.com/api/locations?cursor=page2&limit=100&sort=name',
+        }),
+      )
+      .mockResolvedValueOnce(page([freezer]));
+
+    await mountView();
+    await wrapper.find('[data-test="items-filters-toggle"]').trigger('click');
+    await flushPromises();
+    await wrapper.find('[data-test="items-location-filter"]').trigger('click');
+    await flushPromises();
+
+    const labels = wrapper.findAll('[role="option"]').map((option) => option.text());
+    expect(labels.join(' ')).toContain('Freezer');
+    expect(listLocations).toHaveBeenNthCalledWith(2, expect.objectContaining({ cursor: 'page2' }));
+  });
+
   it('names the search and the filters when nothing matches', async () => {
     vi.mocked(listItems).mockResolvedValue(page([]));
     await mountView('/items?q=olive&tag=Dairy');

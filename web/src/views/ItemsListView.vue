@@ -6,6 +6,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   deleteEach,
   deleteItem,
+  listEveryPage,
   listItems,
   listLocations,
   listTags,
@@ -202,8 +203,13 @@ function onWidthChange(event: { matches: boolean }): void {
 /** The two filter selects read endpoints that already exist (ADR 0004 §8). */
 async function loadFilterChoices(): Promise<void> {
   try {
-    const [page, names] = await Promise.all([listLocations({ limit: 100 }), listTags()]);
-    locations.value = page.items;
+    // A household may have more locations than one page, and the select needs
+    // every one of them.
+    const [every, names] = await Promise.all([
+      listEveryPage((cursor) => listLocations({ limit: 100, cursor })),
+      listTags(),
+    ]);
+    locations.value = every;
     tags.value = names;
   } catch {
     // The list is still usable: an applied filter keeps its chip and answers
