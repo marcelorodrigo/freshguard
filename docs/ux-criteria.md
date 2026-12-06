@@ -84,7 +84,7 @@ The 8-Tab budget is what keeps "attention-first" honest: a design that buries Qu
 - `scroll-behavior: smooth` is **banned outright**.
 - No motion carries meaning on its own.
 
-This split is forced by the markup that exists today: `AppShell`'s drawer is `transition-transform duration-200`, and `ModalDialog` mixes `scale` with a plain opacity fade inside one utility string.
+Today the split shows up as `motion-safe:transition-[opacity,scale]` on the dialog panel in `web/src/components/dialogChrome.ts`, an opacity-only fade on its backdrop and on the toast, and `motion-safe:animate-pulse` on the loading skeletons — so a reduced-motion reader gets the same states with no movement at all.
 
 ## 6. Announcement and route changes
 
@@ -122,11 +122,11 @@ Five, each run at **360 and 1440**, in **both schemes** and **both locales**, wi
 
 | # | Scenario | Walks |
 | --- | --- | --- |
-| 1 | What needs my attention today? | Dashboard scan → open the thing that expires |
+| 1 | What needs my attention today? | Today scan → open the thing that expires |
 | 2 | Find it and use it up | tiered search → Quick Consume one **Batch** |
 | 3 | Get it in the door | add an **Item** with **Batches**, barcode prefill where camera and network allow |
 | 4 | Where is it? | Locations tree → Items filtered to one **Location** |
-| 5 | First run on a phone | setup probe → login → Dashboard |
+| 5 | First run on a phone | setup probe → login → Today |
 
 This set is also the literal script the release checklist walks (and this work's one delivery walks in the merge pull request), and the "after" half of each prototype's before/after.
 
@@ -141,7 +141,7 @@ Two halves, deliberately different in cost and frequency.
 - One `web/src/a11y.test.ts` holding a table of `(name, mount)` cases through a shared `expectAccessible()` helper. One file, not an assertion sprinkled through every view test, so the gate is legible and the ruleset changes in one line.
 - The token-pair contrast test of §2, per scheme.
 - The motion source sweep of §5.
-- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth. It arrives with the shell that owns the budget — the shipped shell has ten, so it cannot be a gate before the drawer is gone.
+- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth. It lives with the shell that owns the budget, in `web/src/components/AppShell.test.ts`, and a tenth stop fails the build rather than a review.
 
 **Gates every release** — needs a device and a person, recorded in the release pull request's body rather than blocking feature work:
 
