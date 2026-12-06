@@ -37,6 +37,15 @@ export interface CollectionURLRules<Sort extends string, Filter extends string =
   readonly filters: readonly Filter[];
 }
 
+/** Whether a failure is the API refusing the cursor this read resumed from. */
+function recoverableCursor(error: unknown, resumed: string | undefined): boolean {
+  if (resumed === undefined || !(error instanceof ApiError)) {
+    return false;
+  }
+
+  return error.violations.some((violation) => violation.field === 'cursor');
+}
+
 /** A collection state plus the page it is showing, which is what a URL names. */
 export interface CollectionURLState<Sort extends string, Filter extends string = string>
   extends CollectionState<Sort, Filter> {
@@ -284,15 +293,6 @@ export function createCollection<Row extends { id: string }, Sort extends string
     cursor = previous;
     options.onPage?.(cursor);
     await load();
-  }
-
-  /** Whether a failure is the API refusing the cursor this read resumed from. */
-  function recoverableCursor(error: unknown, resumed: string | undefined): boolean {
-    if (resumed === undefined || !(error instanceof ApiError)) {
-      return false;
-    }
-
-    return error.violations.some((violation) => violation.field === 'cursor');
   }
 
   /** The order as the API spells it: a "-" prefix descends. */

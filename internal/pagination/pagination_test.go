@@ -347,7 +347,7 @@ func TestCursorCarriesTheFiltersItWasBuiltFor(t *testing.T) {
 		t.Fatalf("Decode: %v", err)
 	}
 	if got := decoded.Filters["location"]; got != "loc-fridge" {
-		t.Errorf("filters = %v, want the location it was built for", decoded.Filters)
+		t.Errorf("filters = %v, want the location it was built for", got)
 	}
 }
 

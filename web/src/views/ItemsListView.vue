@@ -188,7 +188,7 @@ function queryKey(query: Readonly<Record<string, unknown>>): string {
 
   return pairs
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
-    .sort()
+    .sort((left, right) => left.localeCompare(right))
     .join('&');
 }
 
@@ -526,19 +526,19 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
       </ul>
     </div>
 
-    <p
+    <output
       v-if="staleCursor"
-      class="mt-4 rounded-container bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
-      role="status"
+      id="items-stale-cursor"
+      class="mt-4 block rounded-container bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
       data-test="items-stale-cursor"
     >
       {{ t('items.staleCursor') }}
-    </p>
+    </output>
 
-    <div
+    <output
       v-if="selecting"
+      id="items-selection"
       class="mt-4 flex flex-wrap items-center gap-3 rounded-container border border-line bg-surface-muted px-4 py-2"
-      role="status"
       data-test="items-selection"
     >
       <span class="text-sm font-medium text-ink-strong">
@@ -561,7 +561,7 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
       >
         {{ t('common.cancel') }}
       </button>
-    </div>
+    </output>
 
     <p
       v-if="failure"
@@ -580,14 +580,14 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
       </button>
     </p>
 
-    <p
+    <output
       v-if="loading"
-      class="mt-4 text-sm text-ink-subtle"
-      role="status"
+      id="items-loading"
+      class="mt-4 block text-sm text-ink-subtle"
       data-test="items-loading"
     >
       {{ t('items.loadingRows') }}
-    </p>
+    </output>
 
     <ul
       v-if="loading"

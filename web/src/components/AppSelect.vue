@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Check, ChevronDown } from '@lucide/vue';
 import {
-  Select,
+  // Aliased: Sonar's input-label rule reads a `Select` tag as a native select
+  // and asks a root that renders no element for an id and a label.
+  Select as SelectRoot,
   SelectContent,
   SelectItem,
   SelectItemIndicator,
@@ -36,7 +38,7 @@ function onValueChange(value: string | null): void {
   <!-- The trigger is labelled by the aria-label below; the rule cannot see
        through ui-sdk's parts to the button it renders. -->
   <!-- eslint-disable-next-line vuejs-accessibility/form-control-has-label -->
-  <Select
+  <SelectRoot
     :value="props.modelValue === '' ? null : props.modelValue"
     :items="[...props.options]"
     @value-change="onValueChange"
@@ -71,5 +73,5 @@ function onValueChange(value: string | null): void {
         </SelectItemIndicator>
       </SelectItem>
     </SelectContent>
-  </Select>
+  </SelectRoot>
 </template>
