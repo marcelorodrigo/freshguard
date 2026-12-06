@@ -742,6 +742,33 @@ describe('ItemFormView one page per intent', () => {
     expect(second?.name).toBe('Milk');
   });
 
+  it('does not navigate away from a draft opened while a create is in flight', async () => {
+    await mountCreate();
+
+    let resolveCreate: (item: ItemDetail) => void = () => {};
+    vi.mocked(createItem).mockImplementation(
+      () =>
+        new Promise<ItemDetail>((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    await wrapper.find('[data-test="item-name"]').setValue('Milk');
+    await wrapper.find('[data-test="item-save"]').trigger('submit');
+    await flushPromises();
+
+    // Cancel, then open Add again while the first request is unanswered.
+    await router.push('/items');
+    await router.push('/items/new');
+    await flushPromises();
+
+    resolveCreate({ ...detail([]), id: 'client-1' });
+    await flushPromises();
+
+    expect(router.currentRoute.value.name).toBe('item-new');
+    expect((wrapper.find('[data-test="item-name"]').element as HTMLInputElement).value).toBe('');
+  });
+
   it('moves focus to the first invalid field on submit', async () => {
     await mountCreate(true);
 

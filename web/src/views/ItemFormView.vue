@@ -84,6 +84,12 @@ const lookupPending = ref(false);
 const lastLookup = ref('');
 let lookupSequence = 0;
 
+/**
+ * Bumped whenever a new form takes over, so a late save cannot steer a draft
+ * that replaced the one it was submitted from.
+ */
+let formGeneration = 0;
+
 const locations = ref<Location[]>([]);
 const locationsLoading = ref(false);
 const locationsError = ref('');
@@ -161,6 +167,7 @@ async function loadSuggestions(): Promise<void> {
 }
 
 async function load(): Promise<void> {
+  formGeneration += 1;
   loading.value = true;
   failure.value = '';
   errors.form = '';
@@ -488,6 +495,8 @@ async function submit(): Promise<void> {
 
   saving.value = true;
 
+  const generation = formGeneration;
+
   try {
     if (isCreate.value) {
       await createItem({
@@ -499,12 +508,20 @@ async function submit(): Promise<void> {
           quantity: firstBatch.quantity,
         },
       });
+      // Cancel stays available while the request runs: another draft may own
+      // the form by now, and this response must not navigate away from it.
+      if (generation !== formGeneration) {
+        return;
+      }
       pushToast({ level: 'success', title: t('items.created') });
       await router.push({ name: 'items' });
       return;
     }
 
     const updated = await updateItem(String(route.params.id ?? ''), buildInput());
+    if (generation !== formGeneration) {
+      return;
+    }
     item.value = updated;
     form.name = updated.name;
     form.barcode = updated.barcode;
@@ -515,13 +532,18 @@ async function submit(): Promise<void> {
     lookupPending.value = false;
     pushToast({ level: 'success', title: t('items.updated') });
   } catch (error) {
+    if (generation !== formGeneration) {
+      return;
+    }
     if (error instanceof ApiError) {
       applyViolations(error);
     }
     errors.form = t(errorMessageKey(error));
     focusFirstInvalid(isCreate.value);
   } finally {
-    saving.value = false;
+    if (generation === formGeneration) {
+      saving.value = false;
+    }
   }
 }
 
