@@ -283,7 +283,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 
 ### Dashboard
 
-`GET /api/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at desc`, then `id`, so the five most recently expired come first. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
+`GET /api/dashboard/recently-expired` → `{"data":[…]}`, the list Today opens with: up to five batches whose `expires_at` is before today, ordered `expires_at desc`, then `id`, so the five most recently expired come first. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
 
 ```json
 {"data":[{"id":"0190…","item_id":"0190…","item":{"id":"0190…","name":"Whole milk"},
@@ -300,7 +300,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
   "location":{"id":"0190…","name":"Fridge"},"expires_at":"2026-02-01","quantity":2}]}
 ```
 
-The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is the dashboard's list. A location with `expiration_notify_days = 0` notifies only on the day the batch expires: the window is `today..today + expiration_notify_days`.
+The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is Today's first list. A location with `expiration_notify_days = 0` notifies only on the day the batch expires: the window is `today..today + expiration_notify_days`.
 
 ### Users (admin)
 

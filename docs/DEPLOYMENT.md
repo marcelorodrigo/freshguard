@@ -143,7 +143,7 @@ The one-off `alpine:3` exists only for the `rm` and `chown`: the FreshGuard imag
 2. Pull the new image and recreate the container: `FRESHGUARD_IMAGE=marcelorodrigo/freshguard:<tag> docker compose up -d`. `<tag>` is a released version such as `v0.0.1`. `latest` is mutable — a published release moves it, and so does a `master` build that touches the image — so anything you want to pin belongs on the version tag; `docs/releases.md` says what each one holds.
 3. Watch the logs. Migrations are embedded in the binary and applied in one transaction on start, bumping `PRAGMA user_version`; the first line after `listening` reports whether the schema changed.
 
-Downgrading an image that has already migrated the database is not supported: the schema moves forward only. Restore the backup to go back.
+Downgrading an image that has already migrated the database is not supported: the schema moves forward only, so restoring the backup is the way back. A release that ran **no migration** needs none of that — repin the previous tag instead: `FRESHGUARD_IMAGE=marcelorodrigo/freshguard:<previous> docker compose up -d`, and the older binary reads the database the newer one wrote. The redesign release is that case, because it changes no schema.
 
 ## Verifying a build
 

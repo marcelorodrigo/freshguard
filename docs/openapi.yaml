@@ -79,7 +79,7 @@ tags:
   - name: Search
     description: Quick Consume, tiered.
   - name: Dashboard
-    description: What expired, for the start screen.
+    description: What already expired, which Today opens with.
   - name: Reminders
     description: What is about to expire inside its own location's window.
   - name: Barcode
