@@ -131,14 +131,14 @@ async function submit(): Promise<void> {
         {{ submitting ? t('auth.signingIn') : t('auth.signIn') }}
       </button>
 
-      <p
+      <output
         v-if="coolingDown"
-        class="text-center text-small text-warn-muted"
-        role="status"
+        id="login-cooldown"
+        class="block text-center text-small text-warn-muted"
         data-test="login-cooldown"
       >
         {{ t('auth.cooldown', { seconds: cooldown }) }}
-      </p>
+      </output>
     </form>
 
     <template #secondary>

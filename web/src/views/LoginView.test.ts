@@ -167,9 +167,11 @@ describe('LoginView', () => {
 
     await submit();
 
-    expect(wrapper.find('[data-test="login-cooldown"]').text()).toBe(
-      en.auth.cooldown.replace('{seconds}', '60'),
-    );
+    const cooldown = wrapper.find('[data-test="login-cooldown"]');
+    expect(cooldown.text()).toBe(en.auth.cooldown.replace('{seconds}', '60'));
+    // <output> carries the status role implicitly; the attribute would duplicate it.
+    expect(cooldown.element.tagName).toBe('OUTPUT');
+    expect(cooldown.attributes('role')).toBeUndefined();
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
 
     vi.advanceTimersByTime(1_000);

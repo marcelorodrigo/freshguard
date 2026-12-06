@@ -159,6 +159,31 @@ describe('the member page', () => {
     );
   });
 
+  it.each(['ana@example..com', 'ana.@example.com', '.ana@example.com'])(
+    'rejects the ambiguous address %s without splitting a dot',
+    async (address) => {
+      await mountForm('/users/new');
+
+      const email = wrapper.find('[data-test="user-email"]');
+      await email.setValue(address);
+      await email.trigger('blur');
+
+      expect(wrapper.find('[data-test="user-email-error"]').text()).toBe(
+        'Enter a valid email address.',
+      );
+    },
+  );
+
+  it('accepts a dotted local part and domain', async () => {
+    await mountForm('/users/new');
+
+    const email = wrapper.find('[data-test="user-email"]');
+    await email.setValue('ana.maria@sub.example.com');
+    await email.trigger('blur');
+
+    expect(wrapper.find('[data-test="user-email-error"]').exists()).toBe(false);
+  });
+
   it('offers exactly Administrator and Member as the role', async () => {
     await mountForm('/users/new');
 

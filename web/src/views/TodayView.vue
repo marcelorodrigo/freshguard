@@ -168,14 +168,14 @@ async function consume(row: TodayRow): Promise<void> {
       </div>
     </div>
 
-    <p
+    <output
       v-if="loading"
-      class="mt-4 text-sm text-ink-subtle"
-      role="status"
+      id="today-loading"
+      class="mt-4 block text-sm text-ink-subtle"
       data-test="today-loading"
     >
       {{ t('today.loading') }}
-    </p>
+    </output>
 
     <div
       v-if="loading"

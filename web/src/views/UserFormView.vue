@@ -119,7 +119,11 @@ function validateEmail(): void {
   } else if (email.length > 255) {
     errors.email = t('errors.max');
   } else {
-    errors.email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : t('errors.email');
+    // Each segment excludes the dot too, so no two quantifiers can split the
+    // same characters and the match stays linear (S5852).
+    errors.email = /^[^\s@.]+(?:\.[^\s@.]+)*@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)
+      ? ''
+      : t('errors.email');
   }
 }
 

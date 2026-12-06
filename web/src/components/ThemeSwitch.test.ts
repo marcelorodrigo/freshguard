@@ -68,6 +68,15 @@ describe('ThemeSwitch', () => {
     expect(wrapper.find('[data-test="theme-dark"]').text()).toBe('');
   });
 
+  it('names each segment on the control, not through a wrapping label', () => {
+    const wrapper = mountSwitch({ labels: true });
+
+    expect(wrapper.findAll('label')).toHaveLength(0);
+    expect(wrapper.find('[data-test="theme-dark"]').attributes('aria-label')).toBe(
+      en.theme.dark,
+    );
+  });
+
   it('draws the names when asked, and honours the test prefix', () => {
     const wrapper = mountSwitch({ labels: true, testPrefix: 'profile-theme' });
 

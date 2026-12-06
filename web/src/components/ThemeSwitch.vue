@@ -36,7 +36,7 @@ function labelKey(option: Theme): 'theme.system' | 'theme.light' | 'theme.dark' 
     :data-test="`${testPrefix}-switch`"
     @value-change="choose($event as Theme)"
   >
-    <label
+    <span
       v-for="option in THEMES"
       :key="option"
       class="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-sm font-medium"
@@ -76,6 +76,6 @@ function labelKey(option: Theme): 'theme.system' | 'theme.light' | 'theme.dark' 
           class="ml-1 py-1 text-sm"
         >{{ t(labelKey(option)) }}</span>
       </Radio>
-    </label>
+    </span>
   </RadioGroup>
 </template>

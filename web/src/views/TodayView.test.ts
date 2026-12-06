@@ -147,6 +147,17 @@ describe('TodayView', () => {
     expect(rows()).toHaveLength(3);
   });
 
+  it('announces loading through <output>, whose implicit role needs no ARIA', async () => {
+    vi.mocked(getRecentlyExpired).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getReminders).mockReturnValue(new Promise(() => undefined));
+
+    await mountView();
+
+    const loading = wrapper.find('[data-test="today-loading"]');
+    expect(loading.element.tagName).toBe('OUTPUT');
+    expect(loading.attributes('role')).toBeUndefined();
+  });
+
   it('shows the empty state when neither read needs attention', async () => {
     vi.mocked(getRecentlyExpired).mockResolvedValue([]);
     vi.mocked(getReminders).mockResolvedValue([]);
