@@ -9,6 +9,10 @@ import { en } from './locales/en';
 import { routes } from './router';
 import ItemsListView from './views/ItemsListView.vue';
 import ItemFormView from './views/ItemFormView.vue';
+import LocationFormView from './views/LocationFormView.vue';
+import LocationsListView from './views/LocationsListView.vue';
+import UserFormView from './views/UserFormView.vue';
+import UsersListView from './views/UsersListView.vue';
 import QuickConsumeView from './views/QuickConsumeView.vue';
 import SetupView from './views/SetupView.vue';
 import TodayView from './views/TodayView.vue';
@@ -72,6 +76,42 @@ vi.mock('./api', async () => {
       ],
     })),
     searchItems: vi.fn(async () => []),
+    listUsers: vi.fn(async () => ({
+      items: [
+        {
+          id: 'user-1',
+          name: 'Marcelo',
+          email: 'm@example.com',
+          is_admin: true,
+          must_reset: false,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      self: 'http://example.com/api/users?limit=10&sort=name',
+      first: 'http://example.com/api/users?limit=10&sort=name',
+      last: 'http://example.com/api/users?limit=10&sort=name',
+      query: { sort: 'name' },
+    })),
+    findLocation: vi.fn(async () => ({
+      id: 'loc-1',
+      name: 'Fridge',
+      description: '',
+      expiration_notify_days: 3,
+      parent: null,
+      batch_count: 0,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    })),
+    findUser: vi.fn(async () => ({
+      id: 'user-1',
+      name: 'Marcelo',
+      email: 'm@example.com',
+      is_admin: true,
+      must_reset: false,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    })),
   };
 });
 
@@ -126,8 +166,6 @@ const pending: Readonly<Record<string, string>> = {
   login: 'slice 6',
   'password-reset': 'slice 6',
   'change-password': 'slice 6',
-  locations: 'slice 5',
-  users: 'slice 5',
   profile: 'slice 6',
 };
 
@@ -222,6 +260,53 @@ async function mountSetup(): Promise<VueWrapper> {
   return wrapper;
 }
 
+async function mountManagement(
+  path: string,
+  component: typeof LocationsListView | typeof UsersListView,
+  form: typeof LocationFormView | typeof UserFormView,
+): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/items', name: 'items', component: { template: '<div />' } },
+      { path: '/locations', name: 'locations', component: { template: '<div />' } },
+      { path: '/locations/new', name: 'location-new', component: { template: '<div />' } },
+      { path: '/locations/:id', name: 'location-edit', component: form },
+      { path: '/users', name: 'users', component: { template: '<div />' } },
+      { path: '/users/new', name: 'user-new', component: { template: '<div />' } },
+      { path: '/users/:id', name: 'user-edit', component: form },
+    ],
+  });
+  await router.push(path);
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(component, {
+    attachTo: document.body,
+    global: { plugins: [router, i18n] },
+  });
+  await flushPromises();
+
+  return wrapper;
+}
+
+/** The collection routes and the four form routes ADR 0007 adds. */
+async function mountLocations(): Promise<VueWrapper> {
+  return mountManagement('/locations', LocationsListView, LocationFormView);
+}
+
+async function mountLocationForm(path: string): Promise<VueWrapper> {
+  return mountManagement(path, LocationFormView, LocationFormView);
+}
+
+async function mountUsers(): Promise<VueWrapper> {
+  return mountManagement('/users', UsersListView, UserFormView);
+}
+
+async function mountUserForm(path: string): Promise<VueWrapper> {
+  return mountManagement(path, UserFormView, UserFormView);
+}
+
 const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   today: mountToday,
   items: mountItems,
@@ -229,6 +314,12 @@ const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   'item-edit': () => mountItemForm('/items/item-1'),
   'quick-consume': mountQuickConsume,
   setup: mountSetup,
+  locations: mountLocations,
+  'location-new': () => mountLocationForm('/locations/new'),
+  'location-edit': () => mountLocationForm('/locations/loc-1'),
+  users: mountUsers,
+  'user-new': () => mountUserForm('/users/new'),
+  'user-edit': () => mountUserForm('/users/user-1'),
 };
 
 let wrapper: VueWrapper | undefined;

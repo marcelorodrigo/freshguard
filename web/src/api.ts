@@ -440,6 +440,15 @@ export function deleteUser(id: string): Promise<void> {
   return request<void>(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/**
+ * One member by id, for the edit page; the collection is read for the reason
+ * `findLocation` reads one, and there is no single-member endpoint to call.
+ */
+export async function findUser(id: string): Promise<User | undefined> {
+  const users = await listEveryPage((cursor) => listUsers({ limit: 100, cursor }));
+  return users.find((user) => user.id === id);
+}
+
 /** Gives a member a temporary password and forces a change at the next sign-in. */
 export function setUserPassword(id: string, password: string): Promise<void> {
   return request<void>(
@@ -627,6 +636,16 @@ export function updateLocation(
 /** Deletes one location; its children become root locations. */
 export function deleteLocation(id: string): Promise<void> {
   return request<void>(locationPath(id), { method: 'DELETE' });
+}
+
+/**
+ * One location by id, for the edit page. The API lists locations rather than
+ * serving one at an id, so the page reads the collection and finds the row: a
+ * household has a handful, and ADR 0007 §15 asks the server for nothing.
+ */
+export async function findLocation(id: string): Promise<Location | undefined> {
+  const locations = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+  return locations.find((location) => location.id === id);
 }
 
 /** Reads the 50 most used tags. */

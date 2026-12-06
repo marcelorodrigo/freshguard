@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
@@ -18,11 +18,10 @@ import {
 } from '../api';
 import {
   createCollection,
-  readCollectionState,
-  writeCollectionState,
   type CollectionState,
   type SortOrder,
 } from '../collection';
+import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import Disclosure from '../components/Disclosure.vue';
@@ -55,9 +54,6 @@ const sortOptions = computed<readonly { value: SortOrder<ItemSort>; label: strin
   { value: '-quantity', label: t('items.sortQuantityDesc') },
 ]);
 
-/** What the URL named when the screen opened: search, order, filters and page. */
-const initial = readCollectionState(route.query, URL_RULES);
-
 const {
   rows,
   loading,
@@ -83,6 +79,14 @@ const {
   onChange: (state) => writeURL(state),
   onPage: (cursor) => writeURL(currentState(), cursor),
 });
+
+/** The URL the screen opened at, adopted and canonicalized on mount (§9). */
+const { write: writeURL, start: startURL } = useCollectionURL(
+  route,
+  router,
+  URL_RULES,
+  applyState,
+);
 
 const locations = ref<Location[]>([]);
 const tags = ref<Tag[]>([]);
@@ -170,70 +174,10 @@ function currentState(): CollectionState<ItemSort, ItemFilterName> {
   };
 }
 
-/** One URL query as a comparable string, with its keys and values ordered. */
-function queryKey(query: Readonly<Record<string, unknown>>): string {
-  const pairs: [string, string][] = [];
-
-  for (const [name, value] of Object.entries(query)) {
-    if (typeof value === 'string') {
-      pairs.push([name, value]);
-    } else if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === 'string') {
-          pairs.push([name, item]);
-        }
-      }
-    }
-  }
-
-  return pairs
-    .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
-    .sort((left, right) => left.localeCompare(right))
-    .join('&');
-}
-
-// The last query this screen wrote, so two state changes in one tick do not
-// queue two identical navigations before the route catches up.
-let lastWritten = '';
-
-/**
- * Puts the collection in the URL. A change to what the collection is — the
- * search, the order, a filter — replaces the entry, so Back does not walk
- * through keystrokes; reading another page pushes one, so Back returns to the
- * page it left (ADR 0004 §9).
- */
-function writeURL(state: CollectionState<ItemSort, ItemFilterName>, cursor?: string): void {
-  const query = writeCollectionState({ ...state, ...(cursor === undefined ? {} : { cursor }) });
-  const key = queryKey(query);
-  if (key === lastWritten || key === queryKey(route.query)) {
-    return;
-  }
-
-  lastWritten = key;
-  void (cursor === undefined
-    ? router.replace({ query })
-    : router.push({ query }));
-}
-
-/** Adopts a URL the browser moved to — Back, Forward or a pasted address. */
-watch(
-  () => route.query,
-  (query) => {
-    // This screen's own write is already in the collection; anything else —
-    // Back, Forward, a pasted address — is a state to adopt.
-    const key = queryKey(query);
-    if (key === lastWritten) {
-      return;
-    }
-
-    lastWritten = '';
-    applyState(readCollectionState(query, URL_RULES));
-  },
-  { deep: true },
-);
-
 onMounted(() => {
-  applyState(initial);
+  // Adopts the URL the screen opened at and folds the legacy `dir` the Android
+  // digest writes into `sort`, never forwarding it to the API.
+  startURL();
 
   // The one set of controls is inline from 1024 px; below it the disclosure
   // owns whether it is open.
@@ -241,14 +185,6 @@ onMounted(() => {
     widthQuery = window.matchMedia('(min-width: 1024px)');
     wide.value = widthQuery.matches;
     widthQuery.addEventListener('change', onWidthChange);
-  }
-
-  // The URL is canonicalized once: the legacy `dir` the Android digest writes
-  // is folded into `sort`, and never forwarded to the API.
-  const canonical = writeCollectionState(initial);
-  if (queryKey(route.query) !== queryKey(canonical)) {
-    lastWritten = queryKey(canonical);
-    void router.replace({ query: canonical });
   }
 
   void loadFilterChoices();
