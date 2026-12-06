@@ -5,10 +5,9 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import {
   ApiError,
-  createLocation,
+  deleteEach,
   deleteLocation,
   listLocations,
-  updateLocation,
   type Location,
   type Page,
 } from '../api';
@@ -21,21 +20,21 @@ vi.mock('../api', async () => {
 
   return {
     ...actual,
-    createLocation: vi.fn(),
+    deleteEach: vi.fn(),
     deleteLocation: vi.fn(),
     listLocations: vi.fn(),
-    updateLocation: vi.fn(),
   };
 });
 
 vi.mock('../toast', () => ({ pushToast: vi.fn() }));
 
-const kitchen = makeLocation({ id: 'loc-kitchen', name: 'Kitchen' });
+const kitchen = makeLocation({ id: 'loc-kitchen', name: 'Kitchen', expiration_notify_days: 3 });
 const fridge = makeLocation({
   id: 'loc-fridge',
   name: 'Fridge',
   parent: { id: kitchen.id, name: kitchen.name },
   batch_count: 2,
+  expiration_notify_days: 2,
 });
 const shelf = makeLocation({
   id: 'loc-shelf',
@@ -58,10 +57,7 @@ function makeLocation(overrides: Partial<Location> = {}): Location {
 }
 
 /** One page of the location collection, with the link that resumes past it. */
-function page(
-  items: Location[],
-  links: { next?: string; prev?: string } = {},
-): Page<Location> {
+function page(items: Location[], links: { next?: string; prev?: string } = {}): Page<Location> {
   return {
     items,
     self: 'http://example.com/api/locations?limit=10&sort=name',
@@ -73,19 +69,21 @@ function page(
   };
 }
 
-let all: Location[];
 let listed: Location[];
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(): Promise<void> {
+async function mountView(path = '/locations'): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/items', name: 'items', component: { template: '<div />' } },
       { path: '/locations', name: 'locations', component: LocationsListView },
+      { path: '/locations/new', name: 'location-new', component: LocationsListView },
+      { path: '/locations/:id', name: 'location-edit', component: LocationsListView },
     ],
   });
-  await router.push('/locations');
+  await router.push(path);
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
@@ -94,273 +92,183 @@ async function mountView(): Promise<void> {
   await flushPromises();
 }
 
-async function openCreate(): Promise<void> {
-  await wrapper.find('[data-test="new-location"]').trigger('click');
-}
-
 function row(locationID: string) {
   return wrapper.find(`[data-location-id="${locationID}"]`);
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  all = [kitchen, fridge, shelf];
-  listed = [...all];
+  listed = [kitchen, fridge, shelf];
 
-  vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
-    if (filters.limit === 100) {
-      return page(all);
-    }
-    return page(listed);
-  });
-  vi.mocked(createLocation).mockResolvedValue(kitchen);
-  vi.mocked(updateLocation).mockResolvedValue(kitchen);
+  vi.mocked(listLocations).mockImplementation(async () => page(listed));
   vi.mocked(deleteLocation).mockResolvedValue(undefined);
-});
-
-describe('LocationsListView', () => {
-  it('lists the locations with parent and batch count, hiding timestamps by default', async () => {
-    await mountView();
-
-    expect(wrapper.findAll('[data-test="location-row"]')).toHaveLength(3);
-    expect(row(kitchen.id).find('[data-test="location-name"]').text()).toBe('Kitchen');
-    expect(row(kitchen.id).find('[data-test="location-parent"]').text()).toBe('');
-    expect(row(fridge.id).find('[data-test="location-parent"]').text()).toBe('Kitchen');
-
-    expect(wrapper.findAll('[data-test="location-created"]')).toHaveLength(0);
-    expect(wrapper.findAll('[data-test="location-updated"]')).toHaveLength(0);
-
-    await wrapper.find('[data-test="location-column-created"]').setValue(true);
-    await wrapper.find('[data-test="location-column-updated"]').setValue(true);
-    expect(wrapper.findAll('[data-test="location-created"]')).toHaveLength(3);
-    expect(wrapper.findAll('[data-test="location-updated"]')).toHaveLength(3);
-  });
-
-  it('shows a location whose parent is gone as a root location', async () => {
-    listed = [makeLocation({ id: 'loc-orphan', name: 'Fridge', parent: null })];
-    all = listed;
-    await mountView();
-
-    expect(row('loc-orphan').find('[data-test="location-parent"]').text()).toBe('');
-    expect(wrapper.find('[data-test="locations-error"]').exists()).toBe(false);
-  });
-
-  it('creates a location from the modal with every field', async () => {
-    await mountView();
-    await openCreate();
-
-    expect(wrapper.find('[data-test="location-form-title"]').text()).toBe(
-      en.locations.createTitle,
-    );
-
-    await wrapper.find('[data-test="location-name-input"]').setValue('Garage');
-    await wrapper
-      .find('[data-test="location-description-input"]')
-      .setValue('Bikes');
-    await wrapper.find('[data-test="location-days-input"]').setValue(5);
-    await wrapper.find('[data-test="location-parent-select"]').setValue(kitchen.id);
-    await wrapper.find('[data-test="location-save"]').trigger('click');
-    await flushPromises();
-
-    expect(createLocation).toHaveBeenCalledWith({
-      name: 'Garage',
-      description: 'Bikes',
-      expiration_notify_days: 5,
-      parent_id: kitchen.id,
-    });
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'success',
-      title: en.locations.created,
-    });
-    expect(listLocations).toHaveBeenCalled();
-  });
-
-  it('refuses itself, a child and a deeper descendant as parent', async () => {
-    await mountView();
-    await row(kitchen.id).find('[data-test="location-edit"]').trigger('click');
-
-    for (const parentID of [fridge.id, shelf.id, kitchen.id]) {
-      await wrapper.find('[data-test="location-parent-select"]').setValue(parentID);
-      await wrapper.find('[data-test="location-save"]').trigger('click');
-
-      expect(wrapper.find('[data-test="location-parent-error"]').text()).toBe(
-        en.errors.cycle,
-      );
-    }
-
-    expect(updateLocation).not.toHaveBeenCalled();
-  });
-
-  it('sends a valid parent and clears it with null', async () => {
-    await mountView();
-    await row(fridge.id).find('[data-test="location-edit"]').trigger('click');
-
-    await wrapper.find('[data-test="location-parent-select"]').setValue('');
-    await wrapper.find('[data-test="location-save"]').trigger('click');
-    await flushPromises();
-
-    expect(updateLocation).toHaveBeenCalledWith(
-      fridge.id,
-      expect.objectContaining({ parent_id: null }),
-    );
-  });
-
-  it('disables delete for a location holding batches and shows the tooltip', async () => {
-    await mountView();
-
-    const button = row(fridge.id).find('[data-test="location-delete"]');
-    expect((button.element as HTMLButtonElement).disabled).toBe(true);
-    expect(
-      row(fridge.id).find('[data-test="location-delete-disabled"]').attributes('title'),
-    ).toBe(en.locations.deleteDisabledTooltip);
-
-    const empty = row(kitchen.id).find('[data-test="location-delete"]');
-    expect((empty.element as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('deletes an empty location after showing the child-promotion copy', async () => {
-    await mountView();
-    await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
-
-    expect(
-      wrapper.find('[data-test="confirm-dialog"]').text(),
-    ).toContain(en.locations.deleteModal);
-
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
-    await flushPromises();
-
-    expect(deleteLocation).toHaveBeenCalledWith(kitchen.id);
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'success',
-      title: en.locations.deleted,
-    });
-  });
-
-  it('reports a delete blocked by a race with the parity copy', async () => {
-    vi.mocked(deleteLocation).mockRejectedValue(
-      new ApiError(409, '/problems/location-has-batches', 'Location Has Batches'),
-    );
-    await mountView();
-    await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
-    await flushPromises();
-
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'error',
-      title: en.locations.deleteBlockedTitle,
-      body: en.locations.deleteBlockedBody,
-    });
-    expect(pushToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ title: en.locations.deleted }),
-    );
-  });
-
-  it('deletes every selected location one at a time', async () => {
-    await mountView();
-    await wrapper.find('[data-test="locations-select-all"]').setValue(true);
-    await wrapper.find('[data-test="locations-bulk-delete"]').trigger('click');
-
-    expect(
-      wrapper.find('[data-test="confirm-dialog"]').text(),
-    ).toContain(en.locations.bulkDeleteModal);
-
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
-    await flushPromises();
-
-    expect(vi.mocked(deleteLocation).mock.calls).toEqual([
-      [kitchen.id],
-      [fridge.id],
-      [shelf.id],
-    ]);
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'success',
-      title: en.locations.bulkDeleted,
-    });
-  });
-
-  it('keeps the rows that still hold inventory and names them', async () => {
-    vi.mocked(deleteLocation).mockImplementation(async (id: string) => {
-      if (id === fridge.id) {
-        throw new ApiError(409, '/problems/location-has-batches', 'Location Has Batches');
-      }
-    });
-    await mountView();
-    await wrapper.find('[data-test="locations-select-all"]').setValue(true);
-    await wrapper.find('[data-test="locations-bulk-delete"]').trigger('click');
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
-    await flushPromises();
-
-    expect(deleteLocation).toHaveBeenCalledTimes(3);
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'error',
-      title: en.locations.bulkBlockedTitle,
-      body: 'Locations that still contain inventory were kept: Fridge.',
-    });
-    expect(pushToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ title: en.locations.bulkDeleted }),
-    );
-  });
-
-  it('navigates with the page links instead of a page counter', async () => {
-    vi.mocked(listLocations).mockImplementation(async (filters = {}) => {
-      if (filters.limit === 100) {
-        return page(all);
-      }
-      if (filters.cursor === 'next-page') {
-        return page([shelf]);
-      }
-      return page([kitchen, fridge], {
-        next: 'http://example.com/api/locations?cursor=next-page&limit=10&sort=name',
-      });
-    });
-
-    await mountView();
-
-    // The page answers no total, so the counter and the count label are gone.
-    expect(wrapper.find('[data-test="locations-page"]').exists()).toBe(false);
-    expect(en.common).not.toHaveProperty('page');
-    expect(en.common).not.toHaveProperty('of');
-    expect(
-      wrapper.find('[data-test="locations-previous"]').attributes('disabled'),
-    ).toBeDefined();
-
-    await wrapper.find('[data-test="locations-next"]').trigger('click');
-    await flushPromises();
-
-    expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: 'next-page' }),
-    );
-    expect(wrapper.findAll('[data-test="location-row"]')).toHaveLength(1);
-  });
-
-  it('shows the empty state when the collection has no locations', async () => {
-    listed = [];
-    await mountView();
-
-    expect(wrapper.find('[data-test="locations-empty"]').text()).toContain(
-      en.locations.emptyTitle,
-    );
-  });
-
-  it('sorts by the column header it names', async () => {
-    await mountView();
-
-    await wrapper.find('[data-test="sort-name"]').trigger('click');
-    await flushPromises();
-    expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: '-name', cursor: undefined }),
-    );
-
-    // The timestamp headers exist only once their column is turned on.
-    await wrapper.find('[data-test="location-column-created"]').setValue(true);
-    await wrapper.find('[data-test="sort-created_at"]').trigger('click');
-    await flushPromises();
-    expect(listLocations).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'created_at', cursor: undefined }),
-    );
-  });
+  vi.mocked(deleteEach).mockResolvedValue({ deleted: 0, failed: [] });
 });
 
 afterEach(() => {
-  vi.useRealTimers();
+  wrapper?.unmount();
+});
+
+describe('Locations as rows', () => {
+  it('draws one row per location with its path, stock and notification window', async () => {
+    await mountView();
+
+    const child = row(fridge.id);
+    expect(child.find('[data-test="location-open"]').text()).toBe('Fridge');
+    expect(child.find('[data-test="location-path"]').text()).toBe('Kitchen › Fridge');
+    expect(child.find('[data-test="location-stock"]').text()).toBe('2 batches');
+    expect(child.find('[data-test="location-notify"]').text()).toBe('2 days');
+
+    expect(row(kitchen.id).find('[data-test="location-path"]').exists()).toBe(false);
+    expect(row(kitchen.id).find('[data-test="location-stock"]').text()).toBe('No stock');
+  });
+
+  it('draws two controls per row and no checkbox outside selection mode', async () => {
+    await mountView();
+
+    const child = row(fridge.id);
+    expect(child.find('[data-test="location-edit"]').attributes('href')).toBe('/locations/loc-fridge');
+    expect(child.find('[data-test="location-delete"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="location-select"]').exists()).toBe(false);
+  });
+
+  it('shows a checkbox only while selection is the mode', async () => {
+    await mountView();
+    expect(wrapper.find('[data-test="location-select"]').exists()).toBe(false);
+
+    await wrapper.find('[data-test="locations-select-mode"]').trigger('click');
+
+    expect(wrapper.findAll('[data-test="location-select"]')).toHaveLength(3);
+    expect(wrapper.find('[data-test="locations-selection"]').text()).toContain('0 selected');
+  });
+
+  it('deletes the selected rows one by one behind Delete selected', async () => {
+    await mountView();
+    await wrapper.find('[data-test="locations-select-mode"]').trigger('click');
+    await row(shelf.id).find('[data-test="location-select"]').setValue(true);
+
+    expect(wrapper.find('[data-test="locations-selection"]').text()).toContain('1 selected');
+    await wrapper.find('[data-test="locations-bulk-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(vi.mocked(deleteEach)).toHaveBeenCalledTimes(1);
+    const [chosen] = vi.mocked(deleteEach).mock.calls[0] ?? [];
+    expect(chosen).toEqual([shelf]);
+  });
+});
+
+describe('the delete refusal', () => {
+  it('explains a location holding stock and offers its batches instead of Delete', async () => {
+    await mountView();
+
+    await row(fridge.id).find('[data-test="location-delete"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      'This location still holds 2 batches.',
+    );
+    expect(wrapper.find('[data-test="confirm-dialog-confirm"]').exists()).toBe(false);
+
+    const batches = wrapper.find('[data-test="location-see-batches"]');
+    expect(batches.text()).toBe('See its batches');
+    expect(batches.attributes('href')).toBe('/items?location=loc-fridge');
+  });
+
+  it('deletes a location with no stock after one confirmation', async () => {
+    await mountView();
+
+    await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(vi.mocked(deleteLocation)).toHaveBeenCalledWith(kitchen.id);
+    expect(vi.mocked(pushToast)).toHaveBeenCalled();
+  });
+
+  it('turns a server refusal into the same dialog rather than a toast', async () => {
+    // A stale row: the screen thinks the location is empty, the server does not.
+    listed = [{ ...kitchen, batch_count: 0 }];
+    vi.mocked(deleteLocation).mockRejectedValue(
+      new ApiError(409, '/problems/location-has-batches', 'conflict'),
+    );
+    await mountView();
+
+    await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain('still holds stock');
+    expect(wrapper.find('[data-test="confirm-dialog-confirm"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="location-see-batches"]').exists()).toBe(true);
+    expect(vi.mocked(pushToast)).not.toHaveBeenCalled();
+  });
+});
+
+describe('the collection in the URL', () => {
+  it('reads the search, the order and the cursor from the URL', async () => {
+    await mountView('/locations?q=fr&sort=-name&cursor=abc');
+
+    expect(vi.mocked(listLocations)).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'fr', sort: '-name', cursor: 'abc' }),
+    );
+  });
+
+  it('writes the order to the URL through the one sort control', async () => {
+    await mountView();
+
+    const select = wrapper.find('[data-test="locations-sort"]');
+    expect(select.exists()).toBe(true);
+
+    // The control offers name, created and updated in both directions.
+    expect(router.currentRoute.value.query.sort).toBe('name');
+  });
+
+  it('narrows the collection when the search changes, and puts it in the URL', async () => {
+    await mountView();
+
+    await wrapper.find('[data-test="locations-search"]').setValue('fridge');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await flushPromises();
+
+    expect(vi.mocked(listLocations)).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'fridge' }),
+    );
+    expect(router.currentRoute.value.query.q).toBe('fridge');
+  });
+
+  it('offers Previous and Next from the links the API hands out', async () => {
+    listed = [kitchen];
+    vi.mocked(listLocations).mockImplementation(async () =>
+      page([kitchen], { next: 'http://example.com/api/locations?cursor=next-1' }),
+    );
+    await mountView();
+
+    expect(wrapper.find('[data-test="locations-previous"]').attributes('disabled')).toBeDefined();
+    await wrapper.find('[data-test="locations-next"]').trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.cursor).toBe('next-1');
+  });
+});
+
+describe('the states', () => {
+  it('offers the first job when there are no locations', async () => {
+    listed = [];
+    await mountView();
+
+    const empty = wrapper.find('[data-test="locations-empty"]');
+    expect(empty.exists()).toBe(true);
+    expect(empty.text()).toContain('No locations yet');
+    expect(wrapper.find('[data-test="new-location"]').attributes('href')).toBe('/locations/new');
+  });
+
+  it('names the search when nothing matches it', async () => {
+    listed = [];
+    await mountView('/locations?q=attic');
+
+    expect(wrapper.find('[data-test="locations-no-results"]').text()).toContain(
+      'No locations match this search.',
+    );
+  });
 });

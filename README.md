@@ -37,9 +37,11 @@ Nothing needs to be installed on the host: the image contains the binary and not
 | Today | The signed-in home: what already expired, then what expires inside the seven-day horizon, each batch with its Consume action. |
 | Items | Search, filter by location and tags, create, edit, delete. |
 | Item form | Identity and the first batch on one page with one Save; batch list on edit; barcode prefill from Open Food Facts. |
-| Locations | A tree you can edit; delete is refused while stock lives there. |
+| Locations | One row per location with its path, stock and reminder window; a location that still holds stock explains why it cannot go, and links to its batches. |
+| Locations form | Create or edit a location on its own page: name, description, reminder window and a searchable parent, with the cycle rule enforced. |
 | Quick Consume | Tiered search that consumes a batch in one step. |
-| Members | Administrators create accounts and set temporary passwords. |
+| Members | Administrators create accounts, set a role and a temporary password; a member's deletion is refused for yourself and the last administrator. |
+| Member form | Create or edit a member on its own page with one Save, a role Select and a temporary password. |
 | Profile | Name, email, password, language, theme; the header carries the same theme switch. |
 
 ## Configuration

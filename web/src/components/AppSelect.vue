@@ -26,6 +26,7 @@ const props = defineProps<{
   triggerId?: string;
   invalid?: boolean;
   describedBy?: string;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -45,6 +46,7 @@ function onValueChange(value: string | null): void {
   <SelectRoot
     :value="props.modelValue === '' ? null : props.modelValue"
     :items="[...props.options]"
+    :disabled="props.disabled === true"
     @value-change="onValueChange"
   >
     <SelectTrigger
@@ -53,7 +55,8 @@ function onValueChange(value: string | null): void {
       :aria-label="props.label"
       :aria-invalid="props.invalid === true"
       :aria-describedby="props.describedBy"
-      class="inline-flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-raised px-3 text-sm text-ink-strong hover:bg-surface-muted"
+      :disabled="props.disabled === true"
+      class="inline-flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-control border border-line-strong bg-surface-raised px-3 text-sm text-ink-strong hover:bg-surface-muted disabled:opacity-60"
       @blur="emit('blur')"
     >
       <SelectValue :placeholder="props.placeholder ?? ''" />
