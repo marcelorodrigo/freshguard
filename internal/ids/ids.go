@@ -27,3 +27,16 @@ func Valid(s string) bool {
 
 	return err == nil
 }
+
+// ValidV7 reports whether s is a canonical UUIDv7. It is the shape
+// POST /api/items accepts as a client-generated id: the keys this app writes,
+// so text order still means creation order.
+func ValidV7(s string) bool {
+	if !Valid(s) {
+		return false
+	}
+
+	parsed, err := uuid.Parse(s)
+
+	return err == nil && parsed.Version() == 7
+}

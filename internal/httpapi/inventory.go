@@ -124,11 +124,19 @@ func (s *server) getItem(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	writeJSON(w, http.StatusOK, newItemDetailResponse(item))
 }
 
+type createBatchRequest struct {
+	LocationID string `json:"location_id"`
+	ExpiresAt  string `json:"expires_at"`
+	Quantity   int    `json:"quantity"`
+}
+
 type createItemRequest struct {
-	Name        string   `json:"name"`
-	Barcode     string   `json:"barcode"`
-	Description string   `json:"description"`
-	Tags        []string `json:"tags"`
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	Barcode     string              `json:"barcode"`
+	Description string              `json:"description"`
+	Tags        []string            `json:"tags"`
+	Batch       *createBatchRequest `json:"batch"`
 }
 
 func (s *server) createItem(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -137,17 +145,34 @@ func (s *server) createItem(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 
-	item, err := s.inventory.CreateItem(r.Context(), inventory.ItemInput{
+	input := inventory.ItemInput{
+		ID:          req.ID,
 		Name:        req.Name,
 		Barcode:     req.Barcode,
 		Description: req.Description,
 		Tags:        req.Tags,
-	})
+	}
+	if req.Batch != nil {
+		input.Batch = &inventory.BatchInput{
+			LocationID: req.Batch.LocationID,
+			ExpiresAt:  req.Batch.ExpiresAt,
+			Quantity:   req.Batch.Quantity,
+		}
+	}
+
+	item, created, err := s.inventory.CreateItem(r.Context(), input)
 	if err != nil {
 		if writeInventoryError(w, r, err) {
 			return
 		}
 		s.internal(w, r, "create item", err)
+		return
+	}
+
+	if !created {
+		// A repeated client id answers the original item and writes nothing;
+		// nothing was created, so there is no Location to point at.
+		writeJSON(w, http.StatusOK, newItemDetailResponse(item))
 		return
 	}
 

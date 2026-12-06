@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/marcelorodrigo/freshguard/internal/ids"
 )
 
 var itemOrigin = map[string]string{"Origin": "http://example.com"}
@@ -384,5 +386,142 @@ func TestItemsFilterTravelsWithTheCursor(t *testing.T) {
 	}
 	if got := ruleFor(decodeProblem(t, swapped), "cursor"); got != "invalid" {
 		t.Errorf("violation = %q, want invalid for cursor", got)
+	}
+}
+
+func TestCreateItemWithFirstBatch(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+	env.insertLocation(t, "loc-fridge", "Fridge", "")
+
+	clientID := ids.New()
+	rec := env.send(t, request{
+		method: http.MethodPost,
+		path:   "/api/items",
+		body: map[string]any{
+			"id":   clientID,
+			"name": "Whole milk",
+			"batch": map[string]any{
+				"location_id": "loc-fridge",
+				"expires_at":  "2026-02-01",
+				"quantity":    2,
+			},
+		},
+		cookie:  cookie,
+		headers: itemOrigin,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /items = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Location"); got != "/api/items/"+clientID {
+		t.Errorf("Location = %q, want the created item", got)
+	}
+
+	created := decodeBody[itemDetailResponse](t, rec)
+	if created.ID != clientID || created.Quantity != 2 || created.BatchCount != 1 {
+		t.Errorf("created = %+v, want id %s, quantity 2 and one batch", created, clientID)
+	}
+	if len(created.Batches) != 1 || created.Batches[0].Location.Name != "Fridge" {
+		t.Fatalf("batches = %+v, want the first batch at Fridge", created.Batches)
+	}
+
+	// The same client id is a retry: 200 with the original item, no Location.
+	retried := env.send(t, request{
+		method: http.MethodPost,
+		path:   "/api/items",
+		body: map[string]any{
+			"id":   clientID,
+			"name": "Two litres",
+		},
+		cookie:  cookie,
+		headers: itemOrigin,
+	})
+	if retried.Code != http.StatusOK {
+		t.Fatalf("retried POST /items = %d, want 200: %s", retried.Code, retried.Body.String())
+	}
+	if got := retried.Header().Get("Location"); got != "" {
+		t.Errorf("Location on a retry = %q, want none", got)
+	}
+	original := decodeBody[itemDetailResponse](t, retried)
+	if original.ID != clientID || original.Name != "Whole milk" || len(original.Batches) != 1 {
+		t.Errorf("retried item = %+v, want the original with its batch", original)
+	}
+
+	var count int
+	if err := env.db.Reader().QueryRowContext(t.Context(),
+		"SELECT COUNT(*) FROM items").Scan(&count); err != nil {
+		t.Fatalf("count items: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("items = %d, want 1 after a retry", count)
+	}
+}
+
+func TestCreateItemRejectsABadBatchWithoutWritingTheItem(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	rec := env.send(t, request{
+		method: http.MethodPost,
+		path:   "/api/items",
+		body: map[string]any{
+			"name": "Whole milk",
+			"batch": map[string]any{
+				"location_id": "loc-missing",
+				"expires_at":  "2026-02-01",
+				"quantity":    1,
+			},
+		},
+		cookie:  cookie,
+		headers: itemOrigin,
+	})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /items = %d, want 422: %s", rec.Code, rec.Body.String())
+	}
+
+	body := decodeProblem(t, rec)
+	if body.Type != problemInvalidInput.uri() {
+		t.Errorf("type = %q, want %q", body.Type, problemInvalidInput.uri())
+	}
+	if len(body.Violations) != 1 ||
+		body.Violations[0].Field != "location_id" ||
+		body.Violations[0].Rule != "exists" {
+		t.Errorf("violations = %+v, want location_id:exists", body.Violations)
+	}
+
+	var count int
+	if err := env.db.Reader().QueryRowContext(t.Context(),
+		"SELECT COUNT(*) FROM items").Scan(&count); err != nil {
+		t.Fatalf("count items: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("items = %d, want 0 after a refused create", count)
+	}
+}
+
+func TestCreateItemRejectsAnIDThatIsNotUUIDv7(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	rec := env.send(t, request{
+		method:  http.MethodPost,
+		path:    "/api/items",
+		body:    map[string]any{"id": "not-a-uuid", "name": "Whole milk"},
+		cookie:  cookie,
+		headers: itemOrigin,
+	})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST /items = %d, want 422: %s", rec.Code, rec.Body.String())
+	}
+
+	body := decodeProblem(t, rec)
+	if len(body.Violations) != 1 || body.Violations[0].Field != "id" || body.Violations[0].Rule != "format" {
+		t.Errorf("violations = %+v, want id:format", body.Violations)
 	}
 }

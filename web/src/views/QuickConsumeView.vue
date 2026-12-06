@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import {
   consumeBatch,
   searchItems,
-  type SearchBatch,
   type SearchResult,
 } from '../api';
-import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TodayBatchRow from '../components/TodayBatchRow.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
-import { expiryStatus, formatDateSlashed, type ExpiryStatus } from '../format';
+import { expiryStatus } from '../format';
+import { localDate } from '../notifications';
 import { pushToast } from '../toast';
+import type { TodayRow } from '../today';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -28,24 +29,18 @@ function characters(term: string): number {
   return Array.from(term).length;
 }
 
+const heading = ref<{ focus: () => void } | null>(null);
 const search = ref(queryTerm(route.query.search));
 const results = ref<SearchResult[]>([]);
 const loading = ref(false);
 const failure = ref('');
-const pendingConsume = ref<{ batch: SearchBatch; itemName: string } | null>(null);
+const consuming = ref<string | null>(null);
 
 const trimmed = computed(() => search.value.trim());
 const canSearch = computed(() => characters(trimmed.value) >= 2);
 const showEmpty = computed(
   () => canSearch.value && !loading.value && results.value.length === 0 && failure.value === '',
 );
-
-const expiryClasses: Record<ExpiryStatus, string> = {
-  none: 'text-ink-faint',
-  past: 'text-danger',
-  soon: 'text-warn-ink-soft',
-  later: 'text-accent-muted',
-};
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let requestID = 0;
@@ -56,6 +51,26 @@ function cancelDebounce(): void {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
+}
+
+/** One row per Batch, in the shape both consume surfaces draw. */
+function rowsFor(result: SearchResult): TodayRow[] {
+  return result.batches.map((batch) => {
+    const status = expiryStatus(batch.expires_at);
+    return {
+      id: batch.id,
+      item: { id: result.id, name: result.name },
+      location: batch.location,
+      expiresAt: batch.expires_at,
+      quantity: batch.quantity,
+      kind:
+        status === 'past'
+          ? 'expired'
+          : batch.expires_at === localDate()
+            ? 'today'
+            : 'soon',
+    };
+  });
 }
 
 /** Runs one search and drops the answer when a newer one has started. */
@@ -125,23 +140,18 @@ function applyRouteTerm(value: unknown): void {
   void runSearch(term);
 }
 
-function askConsume(item: SearchResult, batch: SearchBatch): void {
-  pendingConsume.value = { batch, itemName: item.name };
-}
-
-async function confirmConsume(): Promise<void> {
-  const pending = pendingConsume.value;
-  if (pending === null) {
-    return;
-  }
-  pendingConsume.value = null;
+async function consume(row: TodayRow): Promise<void> {
+  consuming.value = row.id;
 
   try {
-    await consumeBatch(pending.batch.id);
+    await consumeBatch(row.id);
     pushToast({
       level: 'success',
       title: t('quickConsume.consumedTitle'),
-      body: t('quickConsume.consumedBody', { item: pending.itemName }),
+      body: t('quickConsume.consumedBody', {
+        item: row.item.name,
+        location: row.location.name,
+      }),
     });
   } catch (error) {
     if (isProblem(error, '/problems/batch-unavailable')) {
@@ -153,6 +163,8 @@ async function confirmConsume(): Promise<void> {
     } else {
       pushToast({ level: 'error', title: t(errorMessageKey(error)) });
     }
+  } finally {
+    consuming.value = null;
   }
 
   await runSearch(trimmed.value);
@@ -169,6 +181,9 @@ watch(search, () => {
 watch(() => route.query.search, applyRouteTerm);
 
 onMounted(() => {
+  // §6: a route change announces the heading, never silently a search field.
+  void nextTick(() => heading.value?.focus());
+
   if (canSearch.value) {
     void runSearch(trimmed.value);
     return;
@@ -181,7 +196,11 @@ onBeforeUnmount(cancelDebounce);
 
 <template>
   <section>
-    <h1 class="text-2xl font-semibold tracking-tight">
+    <h1
+      ref="heading"
+      tabindex="-1"
+      class="text-2xl font-semibold tracking-tight focus:outline-none"
+    >
       {{ t('quickConsume.title') }}
     </h1>
 
@@ -285,148 +304,26 @@ onBeforeUnmount(cancelDebounce);
           {{ result.name }}
         </h2>
 
-        <div class="mt-2 overflow-x-auto">
-          <table class="min-w-full divide-y divide-line text-sm">
-            <thead class="bg-surface-sunken">
-              <tr>
-                <th
-                  scope="col"
-                  class="px-4 py-2 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('quickConsume.location') }}
-                </th>
-                <th
-                  scope="col"
-                  class="px-4 py-2 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('quickConsume.expires') }}
-                </th>
-                <th
-                  scope="col"
-                  class="px-4 py-2 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('quickConsume.qty') }}
-                </th>
-                <th
-                  scope="col"
-                  class="px-4 py-2 text-right font-semibold text-ink-muted"
-                >
-                  <span class="sr-only">{{ t('common.actions') }}</span>
-                </th>
-              </tr>
-            </thead>
+        <p
+          v-if="result.batches.length === 0"
+          class="px-4 py-3 text-sm text-ink-subtle"
+        >
+          {{ t('quickConsume.noBatches') }}
+        </p>
 
-            <tbody class="divide-y divide-line-muted">
-              <tr
-                v-for="batch in result.batches"
-                :key="batch.id"
-                data-test="batch-row"
-              >
-                <td
-                  class="px-4 py-2 whitespace-nowrap"
-                  data-test="batch-location"
-                >
-                  {{ batch.location.name }}
-                </td>
-                <td class="px-4 py-2 whitespace-nowrap">
-                  <span class="inline-flex items-center gap-1.5">
-                    <span
-                      class="inline-flex"
-                      data-test="expiry-icon"
-                      :data-status="expiryStatus(batch.expires_at)"
-                      aria-hidden="true"
-                    >
-                      <svg
-                        v-if="expiryStatus(batch.expires_at) === 'past'"
-                        class="size-4"
-                        :class="expiryClasses.past"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                      <svg
-                        v-else-if="expiryStatus(batch.expires_at) === 'soon'"
-                        class="size-4"
-                        :class="expiryClasses.soon"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                      <svg
-                        v-else-if="expiryStatus(batch.expires_at) === 'later'"
-                        class="size-4"
-                        :class="expiryClasses.later"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                      <svg
-                        v-else
-                        class="size-4"
-                        :class="expiryClasses.none"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fill-rule="evenodd"
-                          d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.94 6.94a.75.75 0 1 1 1.061-1.061 4.5 4.5 0 0 1 1.28 3.182c0 1.09-.52 1.832-1.122 2.31-.168.134-.328.28-.468.408a.75.75 0 0 1-1.002-1.116c.178-.16.369-.333.559-.485.394-.313.533-.604.533-.963a3 3 0 0 0-.84-2.121ZM10 15a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
-                          clip-rule="evenodd"
-                        />
-                      </svg>
-                    </span>
-                    <time
-                      class="tabular-nums"
-                      data-test="batch-expires"
-                      :datetime="batch.expires_at"
-                    >{{ formatDateSlashed(batch.expires_at) }}</time>
-                  </span>
-                </td>
-                <td
-                  class="px-4 py-2 tabular-nums"
-                  data-test="batch-quantity"
-                >
-                  {{ batch.quantity }}
-                </td>
-                <td class="px-4 py-2 text-right">
-                  <button
-                    type="button"
-                    class="rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-on-danger hover:bg-danger-strong"
-                    data-test="consume-batch"
-                    @click="askConsume(result, batch)"
-                  >
-                    {{ t('quickConsume.consume') }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ul
+          v-else
+          class="mt-2 divide-y divide-line"
+        >
+          <TodayBatchRow
+            v-for="row in rowsFor(result)"
+            :key="row.id"
+            :row="row"
+            :consuming="consuming === row.id"
+            @consume="consume"
+          />
+        </ul>
       </li>
     </ul>
-
-    <ConfirmDialog
-      :open="pendingConsume !== null"
-      :title="t('quickConsume.confirmTitle')"
-      :body="t('quickConsume.confirmBody')"
-      :confirm-label="t('quickConsume.consume')"
-      :cancel-label="t('common.cancel')"
-      @confirm="confirmConsume"
-      @cancel="pendingConsume = null"
-    />
   </section>
 </template>

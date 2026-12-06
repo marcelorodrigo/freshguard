@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/marcelorodrigo/freshguard/internal/ids"
 	"github.com/marcelorodrigo/freshguard/internal/pagination"
@@ -247,46 +248,138 @@ func (s *Service) Get(ctx context.Context, itemID string) (Item, error) {
 	return item, nil
 }
 
-// CreateItem inserts an item and its tags in one transaction.
-func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
-	in.Name = strings.TrimSpace(in.Name)
-	in.Barcode = strings.TrimSpace(in.Barcode)
-	in.Description = strings.TrimSpace(in.Description)
-
-	if err := validateItem(in.Name, in.Barcode, in.Description); err != nil {
-		return Item{}, err
+// CreateItem inserts an item, its optional first batch and its tags in one
+// transaction. It reports whether the item was created: a request naming an id
+// that already exists answers the original item and writes nothing.
+func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, bool, error) {
+	in, batch, err := prepareCreateInput(in)
+	if err != nil {
+		return Item{}, false, err
 	}
 
 	tags := normalizeTags(in.Tags)
 	now := s.now().UTC()
-	itemID := ids.New()
+	itemID := in.ID
+	if itemID == "" {
+		itemID = ids.New()
+	}
 
 	tx, err := s.db.Writer().BeginTx(ctx, nil)
 	if err != nil {
-		return Item{}, fmt.Errorf("begin create item: %w", err)
+		return Item{}, false, fmt.Errorf("begin create item: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `INSERT INTO items
-		(id, name, barcode, description, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		itemID, in.Name, nullable(in.Barcode), nullable(in.Description),
-		formatTime(now), formatTime(now)); err != nil {
-		return Item{}, fmt.Errorf("insert item: %w", err)
+	created, err := insertItemRow(ctx, tx, in, itemID, now)
+	if err != nil {
+		return Item{}, false, err
+	}
+	if !created {
+		if err := tx.Rollback(); err != nil {
+			return Item{}, false, fmt.Errorf("close create item: %w", err)
+		}
+
+		item, err := s.Get(ctx, itemID)
+		return item, false, err
+	}
+
+	if batch != nil {
+		if err := insertFirstBatch(ctx, tx, itemID, *batch, now); err != nil {
+			return Item{}, false, err
+		}
 	}
 
 	if err := replaceTags(ctx, tx, itemID, tags); err != nil {
-		return Item{}, err
+		return Item{}, false, err
 	}
 	if err := sweepUnusedTags(ctx, tx); err != nil {
-		return Item{}, err
+		return Item{}, false, err
 	}
 
 	if err := tx.Commit(); err != nil {
-		return Item{}, fmt.Errorf("commit create item: %w", err)
+		return Item{}, false, fmt.Errorf("commit create item: %w", err)
 	}
 
-	return s.Get(ctx, itemID)
+	item, err := s.Get(ctx, itemID)
+	return item, true, err
+}
+
+// prepareCreateInput trims the fields, validates them and returns the batch
+// the create carries, if any.
+func prepareCreateInput(in ItemInput) (ItemInput, *BatchInput, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Barcode = strings.TrimSpace(in.Barcode)
+	in.Description = strings.TrimSpace(in.Description)
+
+	if in.ID != "" && !ids.ValidV7(in.ID) {
+		return in, nil, fieldError("id", "format")
+	}
+	if err := validateItem(in.Name, in.Barcode, in.Description); err != nil {
+		return in, nil, err
+	}
+
+	if in.Batch == nil {
+		return in, nil, nil
+	}
+
+	batch := BatchInput{
+		LocationID: strings.TrimSpace(in.Batch.LocationID),
+		ExpiresAt:  strings.TrimSpace(in.Batch.ExpiresAt),
+		Quantity:   in.Batch.Quantity,
+	}
+	if err := validateBatch(batch.LocationID, batch.ExpiresAt, batch.Quantity); err != nil {
+		return in, nil, err
+	}
+
+	return in, &batch, nil
+}
+
+// insertItemRow writes the item and reports whether it was new. A client-named
+// id is inserted with one statement, so two concurrent retries cannot both
+// create.
+func insertItemRow(ctx context.Context, tx *sql.Tx, in ItemInput, itemID string, now time.Time) (bool, error) {
+	statement := `INSERT INTO items
+		(id, name, barcode, description, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`
+	if in.ID != "" {
+		statement += " ON CONFLICT (id) DO NOTHING"
+	}
+
+	result, err := tx.ExecContext(ctx, statement,
+		itemID, in.Name, nullable(in.Barcode), nullable(in.Description),
+		formatTime(now), formatTime(now))
+	if err != nil {
+		return false, fmt.Errorf("insert item: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read insert result: %w", err)
+	}
+
+	return affected > 0, nil
+}
+
+// insertFirstBatch writes the batch a create carries, validating the location
+// in the same transaction as the item it belongs to.
+func insertFirstBatch(ctx context.Context, tx *sql.Tx, itemID string, in BatchInput, now time.Time) error {
+	found, err := rowExists(ctx, tx, "locations", in.LocationID)
+	if err != nil {
+		return fmt.Errorf("read location %s: %w", in.LocationID, err)
+	}
+	if !found {
+		return fieldError("location_id", "exists")
+	}
+
+	if _, err := tx.ExecContext(ctx, `INSERT INTO batches
+		(id, item_id, location_id, expires_at, quantity, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ids.New(), itemID, in.LocationID, in.ExpiresAt, in.Quantity,
+		formatTime(now), formatTime(now)); err != nil {
+		return fmt.Errorf("insert first batch: %w", err)
+	}
+
+	return nil
 }
 
 // UpdateItem changes the submitted fields, replaces tags when present and

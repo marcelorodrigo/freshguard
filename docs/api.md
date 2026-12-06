@@ -23,7 +23,7 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
 - A bucket that refuses a request answers `429` with `Retry-After` in seconds, not with a rate-limit header family (`#153`).
 - Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
-- Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
+- Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`, `invalid` and `format`.
 - Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`, plus the exact filters a collection names. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
 - Deleting returns `204` with no body.
@@ -197,10 +197,15 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 `POST /api/items`
 
 ```json
-{"name":"Whole milk","barcode":"7891000100103","description":"1 L","tags":["dairy"]}
+{"id":"0190a1b2-7c3d-7e4f-8a5b-6c7d8e9f0a1b","name":"Whole milk","barcode":"7891000100103","description":"1 L","tags":["dairy"],
+ "batch":{"location_id":"0190…","expires_at":"2026-02-01","quantity":2}}
 ```
 
-`201` with the detail object (empty `batches`). `name` required, ≤ 255; `barcode` ≤ 255; `description` ≤ 1000; tags are trimmed, emptied ones dropped, duplicates merged case-insensitively.
+`201` with the detail object, including the one batch when `batch` is sent. `name` required, ≤ 255; `barcode` ≤ 255; `description` ≤ 1000; tags are trimmed, emptied ones dropped, duplicates merged case-insensitively.
+
+`batch` is optional and is the Item's first batch: it is validated with the same tokens as `POST /api/items/{id}/batches` (`location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`) and written in the same transaction as the Item. A refused batch creates no Item. The response's `quantity`, `batch_count` and `earliest_expiration` include it. Omitting `batch` keeps the empty-`batches` behaviour.
+
+`id` is an optional client-generated UUIDv7. It makes the create idempotent: a repeated `id` writes nothing and answers `200` with the original Item detail, its batches included, and no `Location` header; a value that is not that shape is `422` with `{"field":"id","rule":"format"}`. An absent `id` is generated server-side, and the first create keeps its `201` and `Location`.
 
 `PATCH /api/items/{id}` accepts the same fields, `tags` replaces the whole set.
 

@@ -8,6 +8,8 @@ import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
 import { routes } from './router';
 import ItemsListView from './views/ItemsListView.vue';
+import ItemFormView from './views/ItemFormView.vue';
+import QuickConsumeView from './views/QuickConsumeView.vue';
 import SetupView from './views/SetupView.vue';
 import TodayView from './views/TodayView.vue';
 
@@ -46,6 +48,30 @@ vi.mock('./api', async () => {
       query: { sort: 'name' },
     })),
     listTags: vi.fn(async () => []),
+    getItem: vi.fn(async () => ({
+      id: 'item-1',
+      name: 'Whole milk',
+      barcode: '',
+      description: '',
+      tags: ['dairy'],
+      quantity: 2,
+      earliest_expiration: '2026-02-01',
+      batch_count: 1,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      batches: [
+        {
+          id: 'batch-1',
+          item_id: 'item-1',
+          location: { id: 'loc-1', name: 'Fridge' },
+          expires_at: '2026-02-01',
+          quantity: 2,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    })),
+    searchItems: vi.fn(async () => []),
   };
 });
 
@@ -100,9 +126,6 @@ const pending: Readonly<Record<string, string>> = {
   login: 'slice 6',
   'password-reset': 'slice 6',
   'change-password': 'slice 6',
-  'item-new': 'slice 4',
-  'item-edit': 'slice 4',
-  'quick-consume': 'slice 4',
   locations: 'slice 5',
   users: 'slice 5',
   profile: 'slice 6',
@@ -146,6 +169,44 @@ async function mountItems(): Promise<VueWrapper> {
   return wrapper;
 }
 
+async function mountItemForm(path: string): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/items', name: 'items', component: ItemsListView },
+      { path: '/items/new', name: 'item-new', component: ItemFormView },
+      { path: '/items/:id', name: 'item-edit', component: ItemFormView },
+      { path: '/locations', name: 'locations', component: { template: '<div />' } },
+    ],
+  });
+  await router.push(path);
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(ItemFormView, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  await flushPromises();
+
+  return wrapper;
+}
+
+async function mountQuickConsume(): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/quick-consume', name: 'quick-consume', component: QuickConsumeView },
+      { path: '/items/:id', name: 'item-edit', component: ItemFormView },
+    ],
+  });
+  await router.push('/quick-consume');
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(QuickConsumeView, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  await flushPromises();
+
+  return wrapper;
+}
+
 async function mountSetup(): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -164,6 +225,9 @@ async function mountSetup(): Promise<VueWrapper> {
 const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   today: mountToday,
   items: mountItems,
+  'item-new': () => mountItemForm('/items/new'),
+  'item-edit': () => mountItemForm('/items/item-1'),
+  'quick-consume': mountQuickConsume,
   setup: mountSetup,
 };
 

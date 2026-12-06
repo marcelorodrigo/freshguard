@@ -39,7 +39,7 @@ func seedExpiredBatches(t *testing.T, env *testEnv) inventory.Location {
 		"2026-01-22", "2026-01-23", "2026-01-24", "2026-01-25",
 	}
 	for i, date := range dates {
-		item, err := env.inventory.CreateItem(ctx, inventory.ItemInput{Name: "Item " + date})
+		item, _, err := env.inventory.CreateItem(ctx, inventory.ItemInput{Name: "Item " + date})
 		if err != nil {
 			t.Fatalf("CreateItem(%s): %v", date, err)
 		}

@@ -36,7 +36,7 @@ Nothing needs to be installed on the host: the image contains the binary and not
 | --- | --- |
 | Today | The signed-in home: what already expired, then what expires inside the seven-day horizon, each batch with its Consume action. |
 | Items | Search, filter by location and tags, create, edit, delete. |
-| Item form | Batches with expiry dates and quantities; barcode prefill from Open Food Facts. |
+| Item form | Identity and the first batch on one page with one Save; batch list on edit; barcode prefill from Open Food Facts. |
 | Locations | A tree you can edit; delete is refused while stock lives there. |
 | Quick Consume | Tiered search that consumes a batch in one step. |
 | Members | Administrators create accounts and set temporary passwords. |

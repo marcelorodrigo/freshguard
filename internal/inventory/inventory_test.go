@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marcelorodrigo/freshguard/internal/ids"
 	"github.com/marcelorodrigo/freshguard/internal/pagination"
 	"github.com/marcelorodrigo/freshguard/internal/store"
 )
@@ -68,7 +69,7 @@ func (e *testEnv) addBatch(t *testing.T, batchID, itemID, locationID, expiresAt 
 func createItem(t *testing.T, env *testEnv, input ItemInput) Item {
 	t.Helper()
 
-	item, err := env.service.CreateItem(context.Background(), input)
+	item, _, err := env.service.CreateItem(context.Background(), input)
 	if err != nil {
 		t.Fatalf("CreateItem(%q): %v", input.Name, err)
 	}
@@ -181,7 +182,7 @@ func TestCreateItemValidation(t *testing.T) {
 			t.Parallel()
 
 			env := newTestEnv(t)
-			_, err := env.service.CreateItem(context.Background(), tc.input)
+			_, _, err := env.service.CreateItem(context.Background(), tc.input)
 
 			var fieldErr *FieldError
 			if !errors.As(err, &fieldErr) {
@@ -722,5 +723,135 @@ func TestUpdateUnknownItem(t *testing.T) {
 	}
 	if err := env.service.DeleteItem(context.Background(), "missing"); !errors.Is(err, ErrItemNotFound) {
 		t.Errorf("DeleteItem error = %v, want ErrItemNotFound", err)
+	}
+}
+
+func TestCreateItemWithFirstBatchIsOneWrite(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.addLocation(t, "loc-fridge")
+
+	created, isNew, err := env.service.CreateItem(context.Background(), ItemInput{
+		Name:  "Milk",
+		Batch: &BatchInput{LocationID: "loc-fridge", ExpiresAt: "2026-02-01", Quantity: 2},
+	})
+	if err != nil {
+		t.Fatalf("CreateItem: %v", err)
+	}
+	if !isNew {
+		t.Error("isNew = false, want a first create")
+	}
+	if created.Quantity != 2 || created.BatchCount != 1 || created.EarliestExpiration != "2026-02-01" {
+		t.Errorf("item = %+v, want quantity 2, one batch expiring 2026-02-01", created)
+	}
+	if len(created.Batches) != 1 || created.Batches[0].LocationName != "Fridge" {
+		t.Fatalf("batches = %+v, want the first batch at Fridge", created.Batches)
+	}
+}
+
+func TestCreateItemRejectsABadFirstBatchWithoutWritingTheItem(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.addLocation(t, "loc-fridge")
+
+	cases := []struct {
+		name  string
+		batch BatchInput
+		field string
+		rule  string
+	}{
+		{"missing location", BatchInput{LocationID: "loc-missing", ExpiresAt: "2026-02-01", Quantity: 1}, "location_id", "exists"},
+		{"missing expiry", BatchInput{LocationID: "loc-fridge", Quantity: 1}, "expires_at", "required"},
+		{"bad expiry", BatchInput{LocationID: "loc-fridge", ExpiresAt: "02/01/2026", Quantity: 1}, "expires_at", "date"},
+		{"zero quantity", BatchInput{LocationID: "loc-fridge", ExpiresAt: "2026-02-01", Quantity: 0}, "quantity", "min"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			batch := tc.batch
+			var fieldErr *FieldError
+			_, _, err := env.service.CreateItem(context.Background(), ItemInput{Name: "Milk", Batch: &batch})
+			if !errors.As(err, &fieldErr) {
+				t.Fatalf("CreateItem error = %v, want a FieldError", err)
+			}
+			if fieldErr.Field != tc.field || fieldErr.Rule != tc.rule {
+				t.Errorf("field error = %+v, want %s:%s", fieldErr, tc.field, tc.rule)
+			}
+		})
+	}
+
+	var count int
+	if err := env.db.Reader().QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM items").Scan(&count); err != nil {
+		t.Fatalf("count items: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("items = %d, want 0 after a refused create", count)
+	}
+}
+
+func TestCreateItemWithARepeatedClientIDWritesNothing(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	env.addLocation(t, "loc-fridge")
+
+	clientID := ids.New()
+	first, isNew, err := env.service.CreateItem(context.Background(), ItemInput{
+		ID:    clientID,
+		Name:  "Milk",
+		Batch: &BatchInput{LocationID: "loc-fridge", ExpiresAt: "2026-02-01", Quantity: 2},
+	})
+	if err != nil {
+		t.Fatalf("first CreateItem: %v", err)
+	}
+	if !isNew || first.ID != clientID {
+		t.Fatalf("first create = %+v new=%t, want id %s and new", first, isNew, clientID)
+	}
+
+	retried, isNew, err := env.service.CreateItem(context.Background(), ItemInput{
+		ID:   clientID,
+		Name: "Two litres",
+	})
+	if err != nil {
+		t.Fatalf("retried CreateItem: %v", err)
+	}
+	if isNew {
+		t.Error("retried create reported a new item")
+	}
+	if retried.ID != clientID || retried.Name != "Milk" {
+		t.Errorf("retried item = %+v, want the original Milk", retried)
+	}
+	if retried.Quantity != 2 || len(retried.Batches) != 1 {
+		t.Errorf("retried item lost its batch: %+v", retried)
+	}
+
+	var count int
+	if err := env.db.Reader().QueryRowContext(context.Background(),
+		"SELECT COUNT(*) FROM items").Scan(&count); err != nil {
+		t.Fatalf("count items: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("items = %d, want 1 after a retry", count)
+	}
+}
+
+func TestCreateItemRejectsAnIDThatIsNotUUIDv7(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+
+	var fieldErr *FieldError
+	_, _, err := env.service.CreateItem(context.Background(), ItemInput{
+		ID:   "not-a-uuid",
+		Name: "Milk",
+	})
+	if !errors.As(err, &fieldErr) {
+		t.Fatalf("CreateItem error = %v, want a FieldError", err)
+	}
+	if fieldErr.Field != "id" || fieldErr.Rule != "format" {
+		t.Errorf("field error = %+v, want id:format", fieldErr)
 	}
 }

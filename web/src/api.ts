@@ -157,10 +157,14 @@ export type ItemFilterName = 'location' | 'tag';
 export type ItemFilters = CollectionQuery<ItemSort, ItemFilterName>;
 
 export interface ItemInput {
+  /** A client-generated UUIDv7 makes a retried create return the original Item. */
+  id?: string;
   name: string;
   barcode?: string;
   description?: string;
   tags: string[];
+  /** The optional first batch, written with the Item in one transaction. */
+  batch?: BatchInput;
 }
 
 export interface ItemPatch {
