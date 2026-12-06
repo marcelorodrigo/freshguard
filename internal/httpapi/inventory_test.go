@@ -338,6 +338,45 @@ func TestItemsFilterByExactLocationAndTag(t *testing.T) {
 	}
 }
 
+// TestTagFilterFoldsUnicode proves the exact tag filter compares names outside
+// ASCII: SQLite's LOWER leaves "ÓLEO" and "óleo" different, so the match is
+// resolved against the stored spellings in Go.
+func TestTagFilterFoldsUnicode(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	env.insertLocation(t, "loc-fridge", "Fridge", "")
+	item := createItemHTTP(t, env, cookie, map[string]any{
+		"name": "Olive oil",
+		"tags": []string{"ÓLEO"},
+	})
+	createBatchHTTP(t, env, cookie, item.ID, map[string]any{
+		"location_id": "loc-fridge", "expires_at": "2026-02-01", "quantity": 1,
+	})
+
+	tests := []struct {
+		name string
+		path string
+		want []string
+	}{
+		{name: "accented lower case matches the stored upper case", path: "/api/items?tag=óleo", want: []string{"Olive oil"}},
+		{name: "the stored spelling matches", path: "/api/items?tag=ÓLEO", want: []string{"Olive oil"}},
+		{name: "a different word does not", path: "/api/items?tag=óleos", want: []string{}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := filteredItems(t, env, cookie, test.path); !slices.Equal(got, test.want) {
+				t.Errorf("GET %s = %v, want %v", test.path, got, test.want)
+			}
+		})
+	}
+}
+
 // TestItemsFilterTravelsWithTheCursor proves the filter slot over HTTP: the
 // page echoes it, every link repeats it, a cursor alone resumes it, and a
 // request that swaps it is refused.

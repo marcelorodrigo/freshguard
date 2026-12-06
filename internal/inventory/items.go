@@ -83,12 +83,17 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 		return ItemPage{}, err
 	}
 
-	items, span, err := s.itemPage(ctx, request)
+	tagNames, err := s.storedTagNames(ctx, request.Filters)
 	if err != nil {
 		return ItemPage{}, err
 	}
 
-	final, err := s.itemTail(ctx, request, span)
+	items, span, err := s.itemPage(ctx, request, tagNames)
+	if err != nil {
+		return ItemPage{}, err
+	}
+
+	final, err := s.itemTail(ctx, request, span, tagNames)
 	if err != nil {
 		return ItemPage{}, err
 	}
@@ -109,8 +114,8 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 }
 
 // itemPage reads one page of items in the direction the request travels.
-func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]Item, pagination.Span, error) {
-	where, filterArgs := itemFilter(request.Filter, request.Filters)
+func (s *Service) itemPage(ctx context.Context, request pagination.Request, tagNames []string) ([]Item, pagination.Span, error) {
+	where, filterArgs := itemFilter(request.Filter, request.Filters, tagNames)
 	predicate, predicateArgs := pagination.Where(request.Cursor, itemSortable().ID)
 
 	statement := itemSelect + " " + where + " GROUP BY i.id"
@@ -140,12 +145,12 @@ func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]I
 // itemTail reads the collection from its end to find where its final page
 // starts, which is what the `last` link points at. It runs only when a page
 // follows the one being answered, so the result always has a row to name.
-func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
+func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span, tagNames []string) ([]pagination.Value, error) {
 	if span.Ends() {
 		return nil, nil
 	}
 
-	where, filterArgs := itemFilter(request.Filter, request.Filters)
+	where, filterArgs := itemFilter(request.Filter, request.Filters, tagNames)
 	statement := itemSelect + " " + where + " GROUP BY i.id ORDER BY " +
 		pagination.Order(request.Sort, itemSortable().ID, true) + " LIMIT ?"
 
@@ -625,9 +630,43 @@ func scanItem(row rowScanner) (Item, error) {
 	return item, nil
 }
 
+// storedTagNames resolves the tag filter against the spellings the tags table
+// holds. The comparison happens in Go because SQLite's LOWER folds ASCII only,
+// so a stored "ÓLEO" would never equal a query of "óleo" in SQL. It returns nil
+// when the request names no tag, and an empty slice when it names one the
+// household does not have.
+func (s *Service) storedTagNames(ctx context.Context, filters map[string]string) ([]string, error) {
+	tag := strings.TrimSpace(filters["tag"])
+	if tag == "" {
+		return nil, nil
+	}
+
+	rows, err := s.db.Reader().QueryContext(ctx, "SELECT name FROM tags")
+	if err != nil {
+		return nil, fmt.Errorf("read tag names: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan tag name: %w", err)
+		}
+		if strings.EqualFold(name, tag) {
+			names = append(names, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read tag names: %w", err)
+	}
+
+	return names, nil
+}
+
 // itemFilter renders the WHERE of the item collection: the substring search
 // and the exact filters, each narrowing the last.
-func itemFilter(term string, filters map[string]string) (string, []any) {
+func itemFilter(term string, filters map[string]string, tagNames []string) (string, []any) {
 	conditions := []string{}
 	args := []any{}
 
@@ -656,13 +695,22 @@ func itemFilter(term string, filters map[string]string) (string, []any) {
 		args = append(args, location)
 	}
 
-	if tag := strings.TrimSpace(filters["tag"]); tag != "" {
-		conditions = append(conditions, `EXISTS (
-			SELECT 1 FROM item_tags its
-			JOIN tags ts ON ts.id = its.tag_id
-			WHERE its.item_id = i.id AND LOWER(ts.name) = LOWER(?)
-		)`)
-		args = append(args, tag)
+	// tagNames is nil when the request names no tag, and empty when it names a
+	// tag the household does not have, which matches no row.
+	if tagNames != nil {
+		if len(tagNames) == 0 {
+			conditions = append(conditions, "1 = 0")
+		} else {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(tagNames)), ",")
+			conditions = append(conditions, `EXISTS (
+				SELECT 1 FROM item_tags its
+				JOIN tags ts ON ts.id = its.tag_id
+				WHERE its.item_id = i.id AND ts.name IN (`+placeholders+`)
+			)`)
+			for _, name := range tagNames {
+				args = append(args, name)
+			}
+		}
 	}
 
 	if len(conditions) == 0 {
