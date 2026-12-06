@@ -196,6 +196,7 @@ export const en = {
     deleteBlockedBatches: 'This location still holds {count} batches. Remove or move them before deleting it.',
     deleteBlockedStock: 'This location still holds stock. Remove or move its batches before deleting it.',
     seeItsBatches: 'See its batches',
+    stillHasBatches: 'That location still holds inventory and was not deleted.',
     backToLocations: 'Back to locations',
     bulkDelete: 'Delete selected',
     bulkDeleteTitle: 'Delete selected locations',

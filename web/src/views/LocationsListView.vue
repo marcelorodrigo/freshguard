@@ -229,8 +229,13 @@ async function confirmDelete(): Promise<void> {
       await deleteLocation(open.location.id);
       pushToast({ level: 'success', title: t('locations.deleted') });
     } catch (error) {
-      if (isProblem(error, '/problems/location-has-batches')) {
+      // A confirmation the user opened while this request ran owns the dialog
+      // now, and a refusal for the row before it must not replace it.
+      if (isProblem(error, '/problems/location-has-batches') && dialog.value === null) {
         dialog.value = { kind: 'blocked', location: open.location };
+      } else if (isProblem(error, '/problems/location-has-batches')) {
+        // The user is looking at another confirmation; say it without taking it.
+        pushToast({ level: 'error', title: t('locations.stillHasBatches') });
       } else {
         pushToast({ level: 'error', title: t(errorMessageKey(error)) });
       }

@@ -189,6 +189,7 @@ export const ptBR: MessageSchema = {
     deleteBlockedBatches: 'Este local ainda contém {count} lotes. Remova ou mova os lotes antes de excluí-lo.',
     deleteBlockedStock: 'Este local ainda contém estoque. Remova ou mova os lotes antes de excluí-lo.',
     seeItsBatches: 'Ver seus lotes',
+    stillHasBatches: 'Esse local ainda tem estoque e não foi excluído.',
     backToLocations: 'Voltar para locais',
     bulkDelete: 'Excluir selecionados',
     bulkDeleteTitle: 'Excluir locais selecionados',

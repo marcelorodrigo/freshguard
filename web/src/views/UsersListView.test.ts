@@ -170,6 +170,34 @@ describe('the delete refusal', () => {
     expect(vi.mocked(pushToast)).not.toHaveBeenCalled();
   });
 
+  it('keeps a newer confirmation when an earlier delete is refused', async () => {
+    let refuseAna: (error: Error) => void = () => {};
+    vi.mocked(deleteUser).mockImplementation((id) =>
+      id === ana.id
+        ? new Promise<void>((_, reject) => {
+            refuseAna = reject;
+          })
+        : Promise.resolve(),
+    );
+    await mountView();
+
+    await row(ana.id).find('[data-test="user-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    // The user opens the self refusal while the first request still waits.
+    await row(admin.id).find('[data-test="user-delete"]').trigger('click');
+    await flushPromises();
+
+    refuseAna(new ApiError(409, '/problems/last-admin', 'conflict'));
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      'You cannot delete your own account.',
+    );
+    expect(vi.mocked(pushToast)).toHaveBeenCalled();
+  });
+
   it('deletes another member after one confirmation', async () => {
     await mountView();
 

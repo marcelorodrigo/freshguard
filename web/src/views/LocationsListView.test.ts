@@ -186,6 +186,39 @@ describe('the delete refusal', () => {
     expect(vi.mocked(pushToast)).toHaveBeenCalled();
   });
 
+  it('keeps a newer confirmation when an earlier delete is refused', async () => {
+    listed = [
+      { ...kitchen, batch_count: 0 },
+      { ...fridge, batch_count: 0 },
+    ];
+    let refuseKitchen: (error: Error) => void = () => {};
+    vi.mocked(deleteLocation).mockImplementation((id) =>
+      id === kitchen.id
+        ? new Promise<void>((_, reject) => {
+            refuseKitchen = reject;
+          })
+        : Promise.resolve(),
+    );
+    await mountView();
+
+    await row(kitchen.id).find('[data-test="location-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    // The user opens another row's confirmation while the first request waits.
+    await row(fridge.id).find('[data-test="location-delete"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain('Fridge');
+
+    refuseKitchen(new ApiError(409, '/problems/location-has-batches', 'conflict'));
+    await flushPromises();
+
+    // The refusal is said, but the dialog still belongs to the newer request.
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain('Fridge');
+    expect(wrapper.find('[data-test="confirm-dialog-confirm"]').exists()).toBe(true);
+    expect(vi.mocked(pushToast)).toHaveBeenCalled();
+  });
+
   it('turns a server refusal into the same dialog rather than a toast', async () => {
     // A stale row: the screen thinks the location is empty, the server does not.
     listed = [{ ...kitchen, batch_count: 0 }];

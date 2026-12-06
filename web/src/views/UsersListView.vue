@@ -157,7 +157,10 @@ async function confirmDelete(): Promise<void> {
     await deleteUser(open.user.id);
     pushToast({ level: 'success', title: t('users.deleted') });
   } catch (error) {
-    if (isProblem(error, '/problems/last-admin')) {
+    if (dialog.value !== null) {
+      // A newer confirmation owns the dialog; name the refusal without it.
+      pushToast({ level: 'error', title: t(errorMessageKey(error)) });
+    } else if (isProblem(error, '/problems/last-admin')) {
       dialog.value = { kind: 'blocked', rule: 'lastAdmin', user: open.user };
     } else if (isProblem(error, '/problems/cannot-delete-self')) {
       dialog.value = { kind: 'blocked', rule: 'self', user: open.user };
