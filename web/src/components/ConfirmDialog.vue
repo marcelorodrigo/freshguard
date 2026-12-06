@@ -27,7 +27,8 @@ const props = defineProps<{
   open: boolean;
   title: string;
   body: string;
-  confirmLabel: string;
+  /** The confirming answer; absent when the dialog only has a way out. */
+  confirmLabel?: string;
   cancelLabel: string;
 }>();
 
@@ -70,6 +71,7 @@ function onOpenChange(next: boolean, details: CloseDetails): void {
         </AlertDialogTitle>
         <AlertDialogDescription class="mt-2 text-sm text-ink-muted">
           {{ body }}
+          <slot name="body" />
         </AlertDialogDescription>
       </div>
 
@@ -82,11 +84,12 @@ function onOpenChange(next: boolean, details: CloseDetails): void {
             {{ cancelLabel }}
           </AlertDialogClose>
           <AlertDialogClose
+            v-if="props.confirmLabel !== undefined && props.confirmLabel !== ''"
             class="rounded-lg bg-danger px-4 py-2 text-sm font-medium text-on-danger hover:bg-danger-strong"
             value="confirm"
             data-test="confirm-dialog-confirm"
           >
-            {{ confirmLabel }}
+            {{ props.confirmLabel }}
           </AlertDialogClose>
         </div>
       </footer>

@@ -79,7 +79,7 @@ tags:
   - name: Search
     description: Quick Consume, tiered.
   - name: Dashboard
-    description: What expired, for the start screen.
+    description: What already expired, which Today opens with.
   - name: Reminders
     description: What is about to expire inside its own location's window.
   - name: Barcode
@@ -242,6 +242,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Q'
         - $ref: '#/components/parameters/ItemSort'
+        - $ref: '#/components/parameters/LocationFilter'
+        - $ref: '#/components/parameters/TagFilter'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -265,8 +267,13 @@ paths:
           application/x.freshguard+json:
             schema: {$ref: '#/components/schemas/ItemCreate'}
       responses:
+        '200':
+          description: The original item when a client `id` already exists; nothing was written, so there is no `Location`.
+          content:
+            application/x.freshguard+json:
+              schema: {$ref: '#/components/schemas/ItemDetail'}
         '201':
-          description: The item, with an empty `batches`.
+          description: The item, with its first batch when one was sent.
           headers:
             Location: {$ref: '#/components/headers/Location'}
           content:
@@ -548,8 +555,8 @@ paths:
     get:
       operationId: listRecentlyExpired
       tags: [Dashboard]
-      summary: Up to five batches that expired before today.
-      description: Ordered by expiration, then id. A batch expiring today is not expired yet.
+      summary: Up to five batches that expired before today, most recently expired first.
+      description: Ordered by expiration descending, then id. A batch expiring today is not expired yet.
       responses:
         '200':
           description: The expired batches.
@@ -771,6 +778,18 @@ components:
       required: false
       description: A substring filter, case-insensitive.
       schema: {type: string}
+    LocationFilter:
+      name: location
+      in: query
+      required: false
+      description: Exactly one location's id; the page lists the items with at least one batch there. Composes with `q`, `sort` and `tag`. An unknown id is an empty page, not `422`.
+      schema: {type: string}
+    TagFilter:
+      name: tag
+      in: query
+      required: false
+      description: Exactly one tag's name, case-insensitive. Composes with `q`, `sort` and `location`. An unknown name is an empty page, not `422`.
+      schema: {type: string}
     Limit:
       name: limit
       in: query
@@ -781,7 +800,7 @@ components:
       name: cursor
       in: query
       required: false
-      description: The opaque token a link carries. It names the sort, the filter, the direction and the row it resumes **after**, so a request may send only the cursor. A cursor built for another sort is refused.
+      description: The opaque token a link carries. It names the sort, the search, the exact filters, the direction and the row it resumes **after**, so a request may send only the cursor. A cursor built for another sort, search or filter is refused.
       schema: {type: string}
     ItemSort:
       name: sort
@@ -1117,6 +1136,10 @@ components:
         sort:
           type: string
           description: The order the page was read in.
+        filters:
+          type: object
+          additionalProperties: {type: string}
+          description: The exact filters the page answered, keyed by the query parameter that spells them; absent when the collection names none.
 
     ItemPage:
       type: object
@@ -1390,6 +1413,9 @@ components:
       additionalProperties: false
       required: [name]
       properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+          description: Optional client-generated UUIDv7. A repeated id answers the original item with `200` and writes nothing.
         name: {type: string, maxLength: 255}
         barcode: {type: string, maxLength: 255}
         description: {type: string, maxLength: 1000}
@@ -1397,6 +1423,9 @@ components:
           type: array
           description: Trimmed, emptied entries dropped, duplicates merged case-insensitively.
           items: {type: string}
+        batch:
+          $ref: '#/components/schemas/BatchCreate'
+          description: Optional first batch, written in the same transaction as the item.
 
     ItemUpdate:
       type: object

@@ -10,18 +10,20 @@ import AppShell from './components/AppShell.vue';
 import { resolveNavigation } from './navigation';
 import { ensureSession, session } from './session';
 import ChangePasswordView from './views/ChangePasswordView.vue';
-import DashboardView from './views/DashboardView.vue';
+import TodayView from './views/TodayView.vue';
 import ItemFormView from './views/ItemFormView.vue';
 import ItemsListView from './views/ItemsListView.vue';
+import LocationFormView from './views/LocationFormView.vue';
 import LocationsListView from './views/LocationsListView.vue';
 import LoginView from './views/LoginView.vue';
 import PasswordResetView from './views/PasswordResetView.vue';
 import ProfileView from './views/ProfileView.vue';
 import QuickConsumeView from './views/QuickConsumeView.vue';
 import SetupView from './views/SetupView.vue';
+import UserFormView from './views/UserFormView.vue';
 import UsersListView from './views/UsersListView.vue';
 
-const routes: RouteRecordRaw[] = [
+export const routes: RouteRecordRaw[] = [
   {
     path: '/setup',
     name: 'setup',
@@ -53,8 +55,8 @@ const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        name: 'dashboard',
-        component: DashboardView,
+        name: 'today',
+        component: TodayView,
       },
       {
         path: 'items',
@@ -82,9 +84,31 @@ const routes: RouteRecordRaw[] = [
         component: LocationsListView,
       },
       {
+        path: 'locations/new',
+        name: 'location-new',
+        component: LocationFormView,
+      },
+      {
+        path: 'locations/:id',
+        name: 'location-edit',
+        component: LocationFormView,
+      },
+      {
         path: 'users',
         name: 'users',
         component: UsersListView,
+        meta: { adminOnly: true },
+      },
+      {
+        path: 'users/new',
+        name: 'user-new',
+        component: UserFormView,
+        meta: { adminOnly: true },
+      },
+      {
+        path: 'users/:id',
+        name: 'user-edit',
+        component: UserFormView,
         meta: { adminOnly: true },
       },
       {
@@ -96,7 +120,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/items',
+    redirect: '/',
   },
 ];
 

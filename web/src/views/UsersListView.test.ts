@@ -6,10 +6,8 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import {
   ApiError,
-  createUser,
   deleteUser,
   listUsers,
-  updateUser,
   type Page,
   type User,
 } from '../api';
@@ -23,10 +21,8 @@ vi.mock('../api', async () => {
 
   return {
     ...actual,
-    createUser: vi.fn(),
     deleteUser: vi.fn(),
     listUsers: vi.fn(),
-    updateUser: vi.fn(),
   };
 });
 
@@ -63,7 +59,7 @@ function makeUser(overrides: Partial<User> = {}): User {
   };
 }
 
-/** One page of the account collection, with the link that resumes past it. */
+/** One page of the member collection, with the link that resumes past it. */
 function page(items: User[], links: { next?: string; prev?: string } = {}): Page<User> {
   return {
     items,
@@ -80,12 +76,16 @@ let listed: User[];
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(): Promise<void> {
+async function mountView(path = '/users'): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/users', name: 'users', component: UsersListView }],
+    routes: [
+      { path: '/users', name: 'users', component: UsersListView },
+      { path: '/users/new', name: 'user-new', component: UsersListView },
+      { path: '/users/:id', name: 'user-edit', component: UsersListView },
+    ],
   });
-  await router.push('/users');
+  await router.push(path);
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
@@ -98,18 +98,12 @@ function row(userID: string) {
   return wrapper.find(`[data-user-id="${userID}"]`);
 }
 
-async function openCreate(): Promise<void> {
-  await wrapper.find('[data-test="new-user"]').trigger('click');
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
-  session.user = admin;
   listed = [admin, ana];
+  session.user = admin;
 
   vi.mocked(listUsers).mockImplementation(async () => page(listed));
-  vi.mocked(createUser).mockResolvedValue(ana);
-  vi.mocked(updateUser).mockResolvedValue(admin);
   vi.mocked(deleteUser).mockResolvedValue(undefined);
 });
 
@@ -117,134 +111,51 @@ afterEach(() => {
   wrapper?.unmount();
 });
 
-describe('UsersListView', () => {
-  it('lists name, email and admin, hiding timestamps by default', async () => {
+describe('Members as rows', () => {
+  it('calls the screen Members while the route stays /users', async () => {
     await mountView();
 
-    expect(wrapper.findAll('[data-test="user-row"]')).toHaveLength(2);
-    expect(row(admin.id).find('[data-test="user-name"]').text()).toBe('Marcelo');
-    expect(row(admin.id).find('[data-test="user-email"]').text()).toBe('m@example.com');
-    expect(row(admin.id).find('[data-test="user-admin"]').text()).toBe(en.common.admin);
-    expect(row(ana.id).find('[data-test="user-admin"]').text()).toBe(en.users.member);
-
-    expect(wrapper.findAll('[data-test="user-created"]')).toHaveLength(0);
-    expect(wrapper.findAll('[data-test="user-updated"]')).toHaveLength(0);
-
-    // The admin list draws no checkboxes: it has no bulk action to select for.
-    expect(wrapper.findAll('input[type="checkbox"][data-test^="user-select"]')).toHaveLength(0);
-
-    await wrapper.find('[data-test="user-column-created"]').setValue(true);
-    await wrapper.find('[data-test="user-column-updated"]').setValue(true);
-    expect(wrapper.findAll('[data-test="user-created"]')).toHaveLength(2);
-    expect(wrapper.findAll('[data-test="user-updated"]')).toHaveLength(2);
+    expect(wrapper.find('h1').text()).toBe('Members');
+    expect(router.currentRoute.value.path).toBe('/users');
   });
 
-  it('creates a member from the modal with every field', async () => {
+  it('draws name, email and role with two controls and no selection', async () => {
     await mountView();
-    await openCreate();
 
-    expect(wrapper.find('[data-test="user-form-title"]').text()).toBe(
-      en.users.createTitle,
+    const member = row(ana.id);
+    expect(member.find('[data-test="user-open"]').text()).toBe('Ana');
+    expect(member.find('[data-test="user-email"]').text()).toBe('ana@example.com');
+    expect(member.find('[data-test="user-role"]').text()).toBe('Member');
+    expect(member.find('[data-test="user-edit"]').attributes('href')).toBe('/users/user-ana');
+    expect(member.find('[data-test="user-delete"]').exists()).toBe(true);
+
+    expect(row(admin.id).find('[data-test="user-role"]').text()).toBe('Administrator');
+    expect(row(admin.id).find('[data-test="user-you"]').exists()).toBe(true);
+
+    // Members keeps no selection mode and no checkbox.
+    expect(wrapper.find('[data-test="users-select-mode"]').exists()).toBe(false);
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+});
+
+describe('the delete refusal', () => {
+  it('names the self rule without asking the server', async () => {
+    await mountView();
+
+    await row(admin.id).find('[data-test="user-delete"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      'You cannot delete your own account.',
     );
-
-    await wrapper.find('[data-test="user-name-input"]').setValue('Ana');
-    await wrapper.find('[data-test="user-email-input"]').setValue('ana@example.com');
-    await wrapper.find('[data-test="user-password-input"]').setValue('a good password');
-    await wrapper.find('[data-test="user-admin-input"]').setValue(true);
-    await wrapper.find('[data-test="user-save"]').trigger('click');
-    await flushPromises();
-    expect(createUser).toHaveBeenCalledWith({
-      name: 'Ana',
-      email: 'ana@example.com',
-      password: 'a good password',
-      is_admin: true,
-    });
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'success',
-      title: en.users.created,
-    });
-    expect(listUsers).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-test="confirm-dialog-confirm"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="confirm-dialog-cancel"]').exists()).toBe(true);
+    expect(vi.mocked(deleteUser)).not.toHaveBeenCalled();
   });
 
-  it('edits a member and sends a password only when one was typed', async () => {
-    await mountView();
-
-    await row(ana.id).find('[data-test="user-edit"]').trigger('click');
-    expect(wrapper.find('[data-test="user-form-title"]').text()).toBe(en.users.editTitle);
-    expect(
-      (wrapper.find('[data-test="user-password-input"]').element as HTMLInputElement).value,
-    ).toBe('');
-    expect(wrapper.text()).toContain(en.users.passwordKeep);
-    expect(wrapper.text()).toContain(en.users.temporaryPasswordHelp);
-
-    await wrapper.find('[data-test="user-name-input"]').setValue('Ana Maria');
-    await wrapper.find('[data-test="user-save"]').trigger('click');
-    await flushPromises();
-
-    expect(updateUser).toHaveBeenCalledWith(ana.id, {
-      name: 'Ana Maria',
-      email: 'ana@example.com',
-      is_admin: false,
-    });
-
-    vi.mocked(updateUser).mockClear();
-    await row(ana.id).find('[data-test="user-edit"]').trigger('click');
-    await wrapper.find('[data-test="user-password-input"]').setValue('temporary password');
-    await wrapper.find('[data-test="user-save"]').trigger('click');
-    await flushPromises();
-
-    expect(updateUser).toHaveBeenCalledWith(ana.id, expect.objectContaining({
-      password: 'temporary password',
-    }));
-  });
-
-  it('disables the administrator toggle when an admin edits themselves', async () => {
-    vi.mocked(updateUser).mockResolvedValue({
-      ...admin,
-      name: 'Marcelo Renamed',
-    });
-    await mountView();
-
-    await row(admin.id).find('[data-test="user-edit"]').trigger('click');
-    const toggle = wrapper.find('[data-test="user-admin-input"]');
-    expect((toggle.element as HTMLInputElement).disabled).toBe(true);
-    expect((toggle.element as HTMLInputElement).checked).toBe(true);
-    expect(wrapper.text()).not.toContain(en.users.temporaryPasswordHelp);
-
-    await wrapper.find('[data-test="user-name-input"]').setValue('Marcelo Renamed');
-    await wrapper.find('[data-test="user-save"]').trigger('click');
-    await flushPromises();
-
-    expect(updateUser).toHaveBeenCalledWith(admin.id, {
-      name: 'Marcelo Renamed',
-      email: 'm@example.com',
-      is_admin: true,
-    });
-    expect(session.user?.name).toBe('Marcelo Renamed');
-  });
-
-  it('deletes another member after confirming and refuses to delete yourself', async () => {
-    await mountView();
-
-    expect(row(admin.id).find('[data-test="user-delete"]').exists()).toBe(false);
-    expect(
-      row(admin.id).find('[data-test="user-delete-disabled"]').attributes('title'),
-    ).toBe(en.users.selfDeleteTooltip);
-
-    await row(ana.id).find('[data-test="user-delete"]').trigger('click');
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
-    await flushPromises();
-
-    expect(deleteUser).toHaveBeenCalledWith(ana.id);
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'success',
-      title: en.users.deleted,
-    });
-  });
-
-  it('reports the last-administrator rule with the ported copy', async () => {
+  it('names the last-administrator rule when the API refuses', async () => {
     vi.mocked(deleteUser).mockRejectedValue(
-      new ApiError(409, '/problems/last-admin', 'Last Administrator'),
+      new ApiError(409, '/problems/last-admin', 'conflict'),
     );
     await mountView();
 
@@ -252,82 +163,104 @@ describe('UsersListView', () => {
     await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
-    expect(pushToast).toHaveBeenCalledWith({
-      level: 'error',
-      title: en.users.deleteBlockedTitle,
-      body: en.users.lastAdminBody,
-    });
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      'The last administrator cannot be deleted.',
+    );
+    expect(wrapper.find('[data-test="confirm-dialog-confirm"]').exists()).toBe(false);
+    expect(vi.mocked(pushToast)).not.toHaveBeenCalled();
   });
 
-  it('searches through the collection query', async () => {
+  it('keeps a newer confirmation when an earlier delete is refused', async () => {
+    let refuseAna: (error: Error) => void = () => {};
+    vi.mocked(deleteUser).mockImplementation((id) =>
+      id === ana.id
+        ? new Promise<void>((_, reject) => {
+            refuseAna = reject;
+          })
+        : Promise.resolve(),
+    );
     await mountView();
-    vi.useFakeTimers();
+
+    await row(ana.id).find('[data-test="user-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    // The user opens the self refusal while the first request still waits.
+    await row(admin.id).find('[data-test="user-delete"]').trigger('click');
+    await flushPromises();
+
+    refuseAna(new ApiError(409, '/problems/last-admin', 'conflict'));
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      'You cannot delete your own account.',
+    );
+    expect(vi.mocked(pushToast)).toHaveBeenCalled();
+  });
+
+  it('deletes another member after one confirmation', async () => {
+    await mountView();
+
+    await row(ana.id).find('[data-test="user-delete"]').trigger('click');
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(vi.mocked(deleteUser)).toHaveBeenCalledWith(ana.id);
+    expect(vi.mocked(pushToast)).toHaveBeenCalled();
+  });
+});
+
+describe('the collection in the URL', () => {
+  it('reads the search, the order and the cursor from the URL', async () => {
+    await mountView('/users?q=ana&sort=-is_admin&cursor=abc');
+
+    expect(vi.mocked(listUsers)).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'ana', sort: '-is_admin', cursor: 'abc' }),
+    );
+  });
+
+  it('puts the search in the URL', async () => {
+    await mountView();
 
     await wrapper.find('[data-test="users-search"]').setValue('ana');
-    await vi.advanceTimersByTimeAsync(300);
+    await new Promise((resolve) => setTimeout(resolve, 300));
     await flushPromises();
 
-    expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ q: 'ana', cursor: undefined }),
-    );
-
-    vi.useRealTimers();
+    expect(vi.mocked(listUsers)).toHaveBeenCalledWith(expect.objectContaining({ q: 'ana' }));
+    expect(router.currentRoute.value.query.q).toBe('ana');
   });
 
-  it('navigates with the page links instead of a page counter', async () => {
-    vi.mocked(listUsers).mockImplementation(async (filters = {}) => {
-      if (filters.cursor === 'next-page') {
-        return page([ana], {
-          prev: 'http://example.com/api/users?cursor=back&limit=10&sort=name',
-        });
-      }
-      return page([admin], {
-        next: 'http://example.com/api/users?cursor=next-page&limit=10&sort=name',
-      });
-    });
-
+  it('offers Previous and Next from the links the API hands out', async () => {
+    vi.mocked(listUsers).mockImplementation(async () =>
+      page([admin], { next: 'http://example.com/api/users?cursor=next-1' }),
+    );
     await mountView();
 
-    // The page answers no total, so the counter and the count label are gone.
-    expect(wrapper.find('[data-test="users-page"]').exists()).toBe(false);
-    expect(en.common).not.toHaveProperty('page');
-    expect(en.common).not.toHaveProperty('of');
-    expect(
-      wrapper.find('[data-test="users-previous"]').attributes('disabled'),
-    ).toBeDefined();
-
+    expect(wrapper.find('[data-test="users-previous"]').attributes('disabled')).toBeDefined();
     await wrapper.find('[data-test="users-next"]').trigger('click');
     await flushPromises();
 
-    expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: 'next-page' }),
-    );
-    expect(wrapper.findAll('[data-test="user-row"]')).toHaveLength(1);
-
-    await wrapper.find('[data-test="users-previous"]').trigger('click');
-    await flushPromises();
-
-    expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor: 'back' }),
-    );
+    expect(router.currentRoute.value.query.cursor).toBe('next-1');
   });
+});
 
-  it('sorts by the column header it names', async () => {
-    await mountView();
-
-    await wrapper.find('[data-test="sort-email"]').trigger('click');
-    await flushPromises();
-    expect(listUsers).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: 'email' }),
-    );
-  });
-
-  it('shows the empty state for an empty search result', async () => {
+describe('the states', () => {
+  it('offers the first job when there are no members', async () => {
     listed = [];
     await mountView();
 
-    expect(wrapper.find('[data-test="users-empty"]').text()).toContain(
-      en.users.emptyTitle,
+    const empty = wrapper.find('[data-test="users-empty"]');
+    expect(empty.exists()).toBe(true);
+    expect(empty.text()).toContain('No members yet');
+    expect(wrapper.find('[data-test="new-user"]').attributes('href')).toBe('/users/new');
+  });
+
+  it('names the search when nothing matches it', async () => {
+    listed = [];
+    await mountView('/users?q=zoe');
+
+    expect(wrapper.find('[data-test="users-no-results"]').text()).toContain(
+      'No members match this search.',
     );
   });
 });

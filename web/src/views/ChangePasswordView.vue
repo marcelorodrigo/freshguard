@@ -57,7 +57,7 @@ async function submit(): Promise<void> {
   try {
     await changePassword(form.current_password, form.password);
     pushToast({ level: 'success', title: t('auth.passwordChanged') });
-    await router.replace('/items');
+    await router.replace('/');
   } catch (error) {
     if (error instanceof ApiError) {
       for (const { field, rule } of error.violations) {
@@ -106,7 +106,7 @@ async function handleSignOut(): Promise<void> {
           type="password"
           required
           autocomplete="current-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.current_password"
@@ -132,7 +132,7 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password"
@@ -158,7 +158,7 @@ async function handleSignOut(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
         >
         <p
           v-if="errors.password_confirmation"
@@ -180,20 +180,23 @@ async function handleSignOut(): Promise<void> {
 
       <button
         type="submit"
-        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+        class="min-h-11 w-full rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="submitting"
       >
         {{ submitting ? t('common.saving') : t('auth.changePassword') }}
       </button>
+    </form>
 
+    <template #secondary>
+      <p>{{ t('auth.signOutHelp') }}</p>
       <button
         type="button"
-        class="w-full rounded-lg border border-line-strong px-4 py-2.5 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
+        class="mt-2 min-h-11 rounded-control border border-line-strong px-4 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
         data-test="change-password-sign-out"
         @click="handleSignOut"
       >
         {{ t('auth.signOut') }}
       </button>
-    </form>
+    </template>
   </AuthLayout>
 </template>

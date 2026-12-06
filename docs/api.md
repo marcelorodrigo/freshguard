@@ -23,8 +23,8 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
 - A bucket that refuses a request answers `429` with `Retry-After` in seconds, not with a rate-limit header family (`#153`).
 - Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
-- Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
-- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
+- Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle`, `invalid` and `format`.
+- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>` (at most 1000 characters, the longest field a term can match), plus the exact filters a collection names. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
 - Deleting returns `204` with no body.
 - `GET`/`HEAD` are safe; `POST` creates; `PATCH` updates a subset; `PUT` is not used.
@@ -41,13 +41,14 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
   "prev": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
   "next": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
   "last": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
-  "query": { "q": "milk", "sort": "name" }
+  "query": { "q": "milk", "sort": "name", "filters": { "location": "0190…", "tag": "dairy" } }
 }
 ```
 
 - `limit` defaults to 10 and is capped at 100; `limit=0`, a negative or a non-numeric value is `422` `/problems/invalid-input` with `violations: [{"field":"limit","rule":"invalid"}]`.
 - `sort` is a comma list, each key prefixed `+` (ascending, the default) or `-` (descending): `?sort=-quantity,name`. An unknown field, an empty key, or the removed `dir` parameter is `422` with `{"field":"sort","rule":"invalid"}`. The default is `name`.
-- `cursor` is opaque: the base64url token a `prev`, `next`, `last` or `self` link carries. It names the sort, the filter, the direction and the row it resumes at, so a request may send only the cursor; `limit` is the request's own, and every link repeats it. An unusable cursor is `422` with `{"field":"cursor","rule":"invalid"}`, never a silent first page; a cursor built for another sort is refused the same way.
+- `cursor` is opaque: the base64url token a `prev`, `next`, `last` or `self` link carries. It names the sort, the search, the exact filters, the direction and the row it resumes at, so a request may send only the cursor; `limit` is the request's own, and every link repeats it. An unusable cursor is `422` with `{"field":"cursor","rule":"invalid"}`, never a silent first page; a cursor built for another sort, search or filter is refused the same way.
+- `query` echoes the collection the page answered: `q` when there was a search, the resolved `sort`, and the exact `filters` under the parameter names the collection spells, omitted when it names none. Every link repeats them, so a filtered page resumes the filtered collection.
 - Paging is keyset, not offset: a page is the rows after a boundary, ordered by the sort keys and then by row id. A row sharing a sort key therefore has one fixed place, and a page boundary whose row has since been deleted still resumes where that row was.
 - `prev` and `next` are **absent** when there is no such page; `first` and `last` always exist. `last` lands on the page that ends the collection.
 - Links are absolute, built from `FRESHGUARD_BASE_URL` when the deployment sets one and from the request's own host and scheme otherwise. `X-Forwarded-*` is never read: a reverse proxy in front must set the base URL.
@@ -93,7 +94,7 @@ Rate limits: login is 10 per 15 min per IP+email; every other API route except h
 | DELETE | `/api/locations/{id}` | session | Delete, `409` when it holds batches. |
 | GET | `/api/tags` | session | Tag suggestions. |
 | GET | `/api/search` | session | Quick Consume tiered search. |
-| GET | `/api/dashboard/recently-expired` | session | Five most expired batches. |
+| GET | `/api/dashboard/recently-expired` | session | The five most recently expired batches. |
 | GET | `/api/reminders` | session | Up to 50 batches inside their location's notify window. |
 | GET | `/api/users` | admin | Paginated list. |
 | POST | `/api/users` | admin | Create a member. |
@@ -186,18 +187,25 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 ### Items
 
-`GET /api/items?q=milk&sort=-quantity&limit=10`
+`GET /api/items?q=milk&sort=-quantity&location=0190…&tag=dairy&limit=10`
 
 - `q` matches `name`, `description`, `barcode` and tag names (substring, case-insensitive).
+- `location` is exactly that location's id: the item has at least one batch there. `tag` is exactly that tag's name, case-insensitive. Both compose with `q` and with each other, and neither reshapes the numbers on the row: the item's `quantity` and `earliest_expiration` stay its own totals.
+- An unknown `location` or `tag` answers `200` with an empty page, never `422`: the filter is a view, and a stale one still has to render what it asked for.
 - `sort` ∈ `name`, `quantity`, `earliest_expiration`, `created_at`, `updated_at` (default `name`). `quantity` and `earliest_expiration` order the computed values; an item with no batch has no earliest expiration and sorts after the ones that have, in both directions.
 
 `POST /api/items`
 
 ```json
-{"name":"Whole milk","barcode":"7891000100103","description":"1 L","tags":["dairy"]}
+{"id":"0190a1b2-7c3d-7e4f-8a5b-6c7d8e9f0a1b","name":"Whole milk","barcode":"7891000100103","description":"1 L","tags":["dairy"],
+ "batch":{"location_id":"0190…","expires_at":"2026-02-01","quantity":2}}
 ```
 
-`201` with the detail object (empty `batches`). `name` required, ≤ 255; `barcode` ≤ 255; `description` ≤ 1000; tags are trimmed, emptied ones dropped, duplicates merged case-insensitively.
+`201` with the detail object, including the one batch when `batch` is sent. `name` required, ≤ 255; `barcode` ≤ 255; `description` ≤ 1000; tags are trimmed, emptied ones dropped, duplicates merged case-insensitively.
+
+`batch` is optional and is the Item's first batch: it is validated with the same tokens as `POST /api/items/{id}/batches` (`location_id: required|exists`, `expires_at: required|date`, `quantity: min|max`) and written in the same transaction as the Item. A refused batch creates no Item. The response's `quantity`, `batch_count` and `earliest_expiration` include it. Omitting `batch` keeps the empty-`batches` behaviour.
+
+`id` is an optional client-generated UUIDv7. It makes the create idempotent: a repeated `id` writes nothing and answers `200` with the original Item detail, its batches included, and no `Location` header; a value that is not that shape is `422` with `{"field":"id","rule":"format"}`. An absent `id` is generated server-side, and the first create keeps its `201` and `Location`.
 
 `PATCH /api/items/{id}` accepts the same fields, `tags` replaces the whole set.
 
@@ -275,7 +283,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
 
 ### Dashboard
 
-`GET /api/dashboard/recently-expired` → `{"data":[…]}` with up to five batches whose `expires_at` is before today, ordered `expires_at asc`, then `id`. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
+`GET /api/dashboard/recently-expired` → `{"data":[…]}`, the list Today opens with: up to five batches whose `expires_at` is before today, ordered `expires_at desc`, then `id`, so the five most recently expired come first. Each row is the batch shape plus an `item`, both `location` and `item` carrying `id` and `name`. A batch expiring today is not expired yet.
 
 ```json
 {"data":[{"id":"0190…","item_id":"0190…","item":{"id":"0190…","name":"Whole milk"},
@@ -292,7 +300,7 @@ Batches inside a result are only those with quantity > 0, ordered by `expires_at
   "location":{"id":"0190…","name":"Fridge"},"expires_at":"2026-02-01","quantity":2}]}
 ```
 
-The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is the dashboard's list. A location with `expiration_notify_days = 0` notifies only on the day the batch expires: the window is `today..today + expiration_notify_days`.
+The window is per location, so the same date can appear for a location that notifies fourteen days ahead and be absent for one that notifies two. "Today" is the current date in `FRESHGUARD_TZ`. A batch expiring today counts; one that expired yesterday does not — that is Today's first list. A location with `expiration_notify_days = 0` notifies only on the day the batch expires: the window is `today..today + expiration_notify_days`.
 
 ### Users (admin)
 

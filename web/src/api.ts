@@ -100,8 +100,10 @@ export type SortKey<Sort extends string> = Sort | `+${Sort}` | `-${Sort}`;
 export type SortSpec<Sort extends string> = SortKey<Sort> | `${SortKey<Sort>},${string}`;
 
 /** One collection query: the filter, the order, the page size and where to resume. */
-export interface CollectionQuery<Sort extends string> {
+export interface CollectionQuery<Sort extends string, Filter extends string = string> {
   q?: string;
+  /** The exact filters the collection names, keyed by the query parameter that spells them. */
+  filters?: Readonly<Partial<Record<Filter, string>>>;
   /** Keys in priority order; a "+" ascends (the default) and a "-" descends. */
   sort?: SortSpec<Sort>;
   /** Page size; the API defaults to 10 and caps at 100. */
@@ -123,6 +125,8 @@ export interface Tag {
 export interface PageQuery {
   q?: string;
   sort: string;
+  /** The exact filters the page answered, keyed by the query parameter that spells them. */
+  filters?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -147,13 +151,20 @@ export type ItemSort =
   | 'created_at'
   | 'updated_at';
 
-export type ItemFilters = CollectionQuery<ItemSort>;
+/** The exact filters `GET /api/items` accepts, beside the search and the order. */
+export type ItemFilterName = 'location' | 'tag';
+
+export type ItemFilters = CollectionQuery<ItemSort, ItemFilterName>;
 
 export interface ItemInput {
+  /** A client-generated UUIDv7 makes a retried create return the original Item. */
+  id?: string;
   name: string;
   barcode?: string;
   description?: string;
   tags: string[];
+  /** The optional first batch, written with the Item in one transaction. */
+  batch?: BatchInput;
 }
 
 export interface ItemPatch {
@@ -348,6 +359,11 @@ function collectionParams(filters: CollectionQuery<string>): URLSearchParams {
   if (filters.q !== undefined && filters.q !== '') {
     params.set('q', filters.q);
   }
+  for (const [name, value] of Object.entries(filters.filters ?? {})) {
+    if (value !== undefined && value !== '') {
+      params.set(name, value);
+    }
+  }
   if (filters.sort !== undefined) {
     params.set('sort', filters.sort);
   }
@@ -422,6 +438,15 @@ export function updateUser(id: string, patch: UserPatch): Promise<User> {
 /** Deletes one account; the caller and the last admin are refused. */
 export function deleteUser(id: string): Promise<void> {
   return request<void>(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/**
+ * One member by id, for the edit page; the collection is read for the reason
+ * `findLocation` reads one, and there is no single-member endpoint to call.
+ */
+export async function findUser(id: string): Promise<User | undefined> {
+  const users = await listEveryPage((cursor) => listUsers({ limit: 100, cursor }));
+  return users.find((user) => user.id === id);
 }
 
 /** Gives a member a temporary password and forces a change at the next sign-in. */
@@ -611,6 +636,16 @@ export function updateLocation(
 /** Deletes one location; its children become root locations. */
 export function deleteLocation(id: string): Promise<void> {
   return request<void>(locationPath(id), { method: 'DELETE' });
+}
+
+/**
+ * One location by id, for the edit page. The API lists locations rather than
+ * serving one at an id, so the page reads the collection and finds the row: a
+ * household has a handful, and ADR 0007 §15 asks the server for nothing.
+ */
+export async function findLocation(id: string): Promise<Location | undefined> {
+  const locations = await listEveryPage((cursor) => listLocations({ limit: 100, cursor }));
+  return locations.find((location) => location.id === id);
 }
 
 /** Reads the 50 most used tags. */

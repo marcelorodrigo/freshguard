@@ -83,6 +83,20 @@ describe('router auth gate', () => {
     expect(router.currentRoute.value.name).toBe('items');
   });
 
+  it('makes Today the signed-in home and the catch-all target', async () => {
+    session.user = user();
+    const router = createAppRouter(createMemoryHistory());
+
+    await router.push('/');
+    await router.isReady();
+    expect(router.currentRoute.value.name).toBe('today');
+
+    await router.push('/nowhere');
+    await router.isReady();
+    expect(router.currentRoute.value.name).toBe('today');
+    expect(router.currentRoute.value.fullPath).toBe('/');
+  });
+
   it('sends a non-admin away from the users screen', async () => {
     session.user = user();
     const router = createAppRouter(createMemoryHistory());
@@ -90,7 +104,7 @@ describe('router auth gate', () => {
     await router.push('/users');
     await router.isReady();
 
-    expect(router.currentRoute.value.name).toBe('items');
+    expect(router.currentRoute.value.name).toBe('today');
   });
 
   it('sends the deleted setup import path back to setup', async () => {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/marcelorodrigo/freshguard/internal/ids"
 	"github.com/marcelorodrigo/freshguard/internal/pagination"
@@ -82,12 +83,17 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 		return ItemPage{}, err
 	}
 
-	items, span, err := s.itemPage(ctx, request)
+	tagNames, err := s.storedTagNames(ctx, request.Filters)
 	if err != nil {
 		return ItemPage{}, err
 	}
 
-	final, err := s.itemTail(ctx, request, span)
+	items, span, err := s.itemPage(ctx, request, tagNames)
+	if err != nil {
+		return ItemPage{}, err
+	}
+
+	final, err := s.itemTail(ctx, request, span, tagNames)
 	if err != nil {
 		return ItemPage{}, err
 	}
@@ -97,8 +103,9 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 	}
 
 	return ItemPage{
-		Items: items,
-		Q:     request.Filter,
+		Items:   items,
+		Q:       request.Filter,
+		Filters: request.Filters,
 		Page: span.Page(request,
 			itemKeys(request.Sort, items, 0),
 			itemKeys(request.Sort, items, len(items)-1),
@@ -107,8 +114,8 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 }
 
 // itemPage reads one page of items in the direction the request travels.
-func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]Item, pagination.Span, error) {
-	where, filterArgs := itemFilter(request.Filter)
+func (s *Service) itemPage(ctx context.Context, request pagination.Request, tagNames []string) ([]Item, pagination.Span, error) {
+	where, filterArgs := itemFilter(request.Filter, request.Filters, tagNames)
 	predicate, predicateArgs := pagination.Where(request.Cursor, itemSortable().ID)
 
 	statement := itemSelect + " " + where + " GROUP BY i.id"
@@ -138,12 +145,12 @@ func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]I
 // itemTail reads the collection from its end to find where its final page
 // starts, which is what the `last` link points at. It runs only when a page
 // follows the one being answered, so the result always has a row to name.
-func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span) ([]pagination.Value, error) {
+func (s *Service) itemTail(ctx context.Context, request pagination.Request, span pagination.Span, tagNames []string) ([]pagination.Value, error) {
 	if span.Ends() {
 		return nil, nil
 	}
 
-	where, filterArgs := itemFilter(request.Filter)
+	where, filterArgs := itemFilter(request.Filter, request.Filters, tagNames)
 	statement := itemSelect + " " + where + " GROUP BY i.id ORDER BY " +
 		pagination.Order(request.Sort, itemSortable().ID, true) + " LIMIT ?"
 
@@ -246,46 +253,163 @@ func (s *Service) Get(ctx context.Context, itemID string) (Item, error) {
 	return item, nil
 }
 
-// CreateItem inserts an item and its tags in one transaction.
-func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, error) {
-	in.Name = strings.TrimSpace(in.Name)
-	in.Barcode = strings.TrimSpace(in.Barcode)
-	in.Description = strings.TrimSpace(in.Description)
+// CreateItem inserts an item, its optional first batch and its tags in one
+// transaction. It reports whether the item was created: a request naming an id
+// that already exists answers the original item and writes nothing.
+func (s *Service) CreateItem(ctx context.Context, in ItemInput) (Item, bool, error) {
+	if item, found, err := s.existingItem(ctx, in.ID); err != nil {
+		return Item{}, false, err
+	} else if found {
+		return item, false, nil
+	}
 
-	if err := validateItem(in.Name, in.Barcode, in.Description); err != nil {
-		return Item{}, err
+	in, batch, err := prepareCreateInput(in)
+	if err != nil {
+		return Item{}, false, err
 	}
 
 	tags := normalizeTags(in.Tags)
 	now := s.now().UTC()
-	itemID := ids.New()
+	itemID := in.ID
+	if itemID == "" {
+		itemID = ids.New()
+	}
 
 	tx, err := s.db.Writer().BeginTx(ctx, nil)
 	if err != nil {
-		return Item{}, fmt.Errorf("begin create item: %w", err)
+		return Item{}, false, fmt.Errorf("begin create item: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `INSERT INTO items
-		(id, name, barcode, description, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		itemID, in.Name, nullable(in.Barcode), nullable(in.Description),
-		formatTime(now), formatTime(now)); err != nil {
-		return Item{}, fmt.Errorf("insert item: %w", err)
+	created, err := insertItemRow(ctx, tx, in, itemID, now)
+	if err != nil {
+		return Item{}, false, err
+	}
+	if !created {
+		if err := tx.Rollback(); err != nil {
+			return Item{}, false, fmt.Errorf("close create item: %w", err)
+		}
+
+		item, err := s.Get(ctx, itemID)
+		return item, false, err
+	}
+
+	if batch != nil {
+		if err := insertFirstBatch(ctx, tx, itemID, *batch, now); err != nil {
+			return Item{}, false, err
+		}
 	}
 
 	if err := replaceTags(ctx, tx, itemID, tags); err != nil {
-		return Item{}, err
+		return Item{}, false, err
 	}
 	if err := sweepUnusedTags(ctx, tx); err != nil {
-		return Item{}, err
+		return Item{}, false, err
 	}
 
 	if err := tx.Commit(); err != nil {
-		return Item{}, fmt.Errorf("commit create item: %w", err)
+		return Item{}, false, fmt.Errorf("commit create item: %w", err)
 	}
 
-	return s.Get(ctx, itemID)
+	item, err := s.Get(ctx, itemID)
+	return item, true, err
+}
+
+// existingItem finds the item a client-named id already created, so a retried
+// save answers the original before its stale body is validated. A malformed id
+// is left for prepareCreateInput to refuse with `format`.
+func (s *Service) existingItem(ctx context.Context, id string) (Item, bool, error) {
+	if id == "" || !ids.ValidV7(id) {
+		return Item{}, false, nil
+	}
+
+	item, err := s.Get(ctx, id)
+	if errors.Is(err, ErrItemNotFound) {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return Item{}, false, err
+	}
+
+	return item, true, nil
+}
+
+// prepareCreateInput trims the fields, validates them and returns the batch
+// the create carries, if any.
+func prepareCreateInput(in ItemInput) (ItemInput, *BatchInput, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.Barcode = strings.TrimSpace(in.Barcode)
+	in.Description = strings.TrimSpace(in.Description)
+
+	if in.ID != "" && !ids.ValidV7(in.ID) {
+		return in, nil, fieldError("id", "format")
+	}
+	if err := validateItem(in.Name, in.Barcode, in.Description); err != nil {
+		return in, nil, err
+	}
+
+	if in.Batch == nil {
+		return in, nil, nil
+	}
+
+	batch := BatchInput{
+		LocationID: strings.TrimSpace(in.Batch.LocationID),
+		ExpiresAt:  strings.TrimSpace(in.Batch.ExpiresAt),
+		Quantity:   in.Batch.Quantity,
+	}
+	if err := validateBatch(batch.LocationID, batch.ExpiresAt, batch.Quantity); err != nil {
+		return in, nil, err
+	}
+
+	return in, &batch, nil
+}
+
+// insertItemRow writes the item and reports whether it was new. A client-named
+// id is inserted with one statement, so two concurrent retries cannot both
+// create.
+func insertItemRow(ctx context.Context, tx *sql.Tx, in ItemInput, itemID string, now time.Time) (bool, error) {
+	statement := `INSERT INTO items
+		(id, name, barcode, description, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`
+	if in.ID != "" {
+		statement += " ON CONFLICT (id) DO NOTHING"
+	}
+
+	result, err := tx.ExecContext(ctx, statement,
+		itemID, in.Name, nullable(in.Barcode), nullable(in.Description),
+		formatTime(now), formatTime(now))
+	if err != nil {
+		return false, fmt.Errorf("insert item: %w", err)
+	}
+
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("read insert result: %w", err)
+	}
+
+	return affected > 0, nil
+}
+
+// insertFirstBatch writes the batch a create carries, validating the location
+// in the same transaction as the item it belongs to.
+func insertFirstBatch(ctx context.Context, tx *sql.Tx, itemID string, in BatchInput, now time.Time) error {
+	found, err := rowExists(ctx, tx, "locations", in.LocationID)
+	if err != nil {
+		return fmt.Errorf("read location %s: %w", in.LocationID, err)
+	}
+	if !found {
+		return fieldError("location_id", "exists")
+	}
+
+	if _, err := tx.ExecContext(ctx, `INSERT INTO batches
+		(id, item_id, location_id, expires_at, quantity, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		ids.New(), itemID, in.LocationID, in.ExpiresAt, in.Quantity,
+		formatTime(now), formatTime(now)); err != nil {
+		return fmt.Errorf("insert first batch: %w", err)
+	}
+
+	return nil
 }
 
 // UpdateItem changes the submitted fields, replaces tags when present and
@@ -506,14 +630,49 @@ func scanItem(row rowScanner) (Item, error) {
 	return item, nil
 }
 
-func itemFilter(term string) (string, []any) {
-	term = strings.TrimSpace(term)
-	if term == "" {
-		return "", nil
+// storedTagNames resolves the tag filter against the spellings the tags table
+// holds. The comparison happens in Go because SQLite's LOWER folds ASCII only,
+// so a stored "ÓLEO" would never equal a query of "óleo" in SQL. It returns nil
+// when the request names no tag, and an empty slice when it names one the
+// household does not have.
+func (s *Service) storedTagNames(ctx context.Context, filters map[string]string) ([]string, error) {
+	tag := strings.TrimSpace(filters["tag"])
+	if tag == "" {
+		return nil, nil
 	}
 
-	pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
-	where := `WHERE (
+	rows, err := s.db.Reader().QueryContext(ctx, "SELECT name FROM tags")
+	if err != nil {
+		return nil, fmt.Errorf("read tag names: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("scan tag name: %w", err)
+		}
+		if strings.EqualFold(name, tag) {
+			names = append(names, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read tag names: %w", err)
+	}
+
+	return names, nil
+}
+
+// itemFilter renders the WHERE of the item collection: the substring search
+// and the exact filters, each narrowing the last.
+func itemFilter(term string, filters map[string]string, tagNames []string) (string, []any) {
+	conditions := []string{}
+	args := []any{}
+
+	if term = strings.TrimSpace(term); term != "" {
+		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
+		conditions = append(conditions, `(
 		LOWER(i.name) LIKE ? ESCAPE '\'
 		OR LOWER(COALESCE(i.description, '')) LIKE ? ESCAPE '\'
 		OR LOWER(COALESCE(i.barcode, '')) LIKE ? ESCAPE '\'
@@ -522,9 +681,43 @@ func itemFilter(term string) (string, []any) {
 			JOIN tags t ON t.id = it.tag_id
 			WHERE it.item_id = i.id AND LOWER(t.name) LIKE ? ESCAPE '\'
 		)
-	)`
+	)`)
+		args = append(args, pattern, pattern, pattern, pattern)
+	}
 
-	return where, []any{pattern, pattern, pattern, pattern}
+	// Both filters are exact: a location is the id of a batch's location, and a
+	// tag is a name. An unknown value matches no row, which is the empty page a
+	// stale view asked for.
+	if location := strings.TrimSpace(filters["location"]); location != "" {
+		conditions = append(conditions, `EXISTS (
+			SELECT 1 FROM batches bs WHERE bs.item_id = i.id AND bs.location_id = ?
+		)`)
+		args = append(args, location)
+	}
+
+	// tagNames is nil when the request names no tag, and empty when it names a
+	// tag the household does not have, which matches no row.
+	if tagNames != nil {
+		if len(tagNames) == 0 {
+			conditions = append(conditions, "1 = 0")
+		} else {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(tagNames)), ",")
+			conditions = append(conditions, `EXISTS (
+				SELECT 1 FROM item_tags its
+				JOIN tags ts ON ts.id = its.tag_id
+				WHERE its.item_id = i.id AND ts.name IN (`+placeholders+`)
+			)`)
+			for _, name := range tagNames {
+				args = append(args, name)
+			}
+		}
+	}
+
+	if len(conditions) == 0 {
+		return "", nil
+	}
+
+	return "WHERE (" + strings.Join(conditions, " AND ") + ")", args
 }
 
 func escapeLike(value string) string {

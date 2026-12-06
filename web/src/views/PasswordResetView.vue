@@ -102,30 +102,19 @@ async function submit(): Promise<void> {
     <p
       v-if="loading"
       class="text-sm text-ink-subtle"
-      data-test="reset-loading"
+      data-test="reset-checking"
     >
       {{ t('reset.loading') }}
     </p>
 
+    <!-- Invalid and done are the same answer: one primary action, no form. -->
     <div
-      v-else-if="invalid"
-      data-test="reset-invalid"
+      v-else-if="invalid || done"
+      :data-test="invalid ? 'reset-invalid' : 'reset-done'"
     >
       <RouterLink
         to="/login"
-        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
-      >
-        {{ t('reset.signIn') }}
-      </RouterLink>
-    </div>
-
-    <div
-      v-else-if="done"
-      data-test="reset-done"
-    >
-      <RouterLink
-        to="/login"
-        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+        class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="reset-sign-in"
       >
         {{ t('reset.signIn') }}
@@ -154,7 +143,7 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
           data-test="reset-password"
         >
         <p
@@ -180,7 +169,7 @@ async function submit(): Promise<void> {
           minlength="8"
           maxlength="255"
           autocomplete="new-password"
-          class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+          class="mt-1 min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none"
           data-test="reset-password-confirmation"
         >
         <p
@@ -202,7 +191,7 @@ async function submit(): Promise<void> {
 
       <button
         type="button"
-        class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+        class="min-h-11 w-full rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
         :disabled="submitting"
         data-test="reset-submit"
         @click="submit"

@@ -29,7 +29,7 @@ func (s *server) listUsers(w http.ResponseWriter, r *http.Request, _ auth.User) 
 
 	writeJSON(w, http.StatusOK, usersResponse{
 		Items:     users,
-		pageLinks: s.newPageLinks(r, page.Page, page.Q),
+		pageLinks: s.newPageLinks(r, page.Page, page.Q, nil),
 	})
 }
 

@@ -1,308 +1,194 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import {
-  ApiError,
-  createLocation,
   deleteEach,
   deleteLocation,
-  listEveryPage,
   listLocations,
-  updateLocation,
   type DeleteOutcome,
   type Location,
-  type LocationInput,
   type LocationSort,
 } from '../api';
-import { createCollection } from '../collection';
+import {
+  createCollection,
+  type CollectionState,
+  type SortOrder,
+} from '../collection';
+import { useCollectionURL } from '../collectionURL';
+import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
-import ModalDialog from '../components/ModalDialog.vue';
-import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
-import { formatDate } from '../format';
+import { errorMessageKey, isProblem } from '../errorMessages';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
-/**
- * The paged collection: the rows, the cursors either side, the debounced
- * filter, the sort and the selection. The screen keeps its markup and rules.
- */
+/** The three keys the one sort control offers, both directions (ADR 0007 §2). */
+const SCREEN_SORTS: readonly LocationSort[] = ['name', 'created_at', 'updated_at'];
+
+const URL_RULES = {
+  sorts: SCREEN_SORTS,
+  initialSort: 'name' as const,
+  filters: [] as const,
+};
+
+const sortOptions = computed<readonly { value: SortOrder<LocationSort>; label: string }[]>(() => [
+  { value: 'name', label: t('sort.nameAsc') },
+  { value: '-name', label: t('sort.nameDesc') },
+  { value: 'created_at', label: t('sort.createdAsc') },
+  { value: '-created_at', label: t('sort.createdDesc') },
+  { value: 'updated_at', label: t('sort.updatedAsc') },
+  { value: '-updated_at', label: t('sort.updatedDesc') },
+]);
+
 const {
   rows,
   loading,
   failure,
   cursors,
   search,
+  sort,
+  descending,
+  staleCursor,
   selected,
-  allSelected,
   load,
-  sortBy,
-  sortMark,
+  setSort,
+  applyState,
   goTo,
-  toggleAll,
   toggleOne,
   dispose,
 } = createCollection<Location, LocationSort>({
   read: listLocations,
   initialSort: 'name',
   messageOf: (cause) => t(errorMessageKey(cause)),
+  onChange: (state) => writeURL(state),
+  onPage: (cursor) => writeURL(currentState(), cursor),
 });
 
-const allLocations = ref<Location[]>([]);
-
-const columns = reactive({
-  created: false,
-  updated: false,
-});
-
-const optionsLoading = ref(false);
-const optionsError = ref('');
-
-const formOpen = ref(false);
-const saving = ref(false);
-const editingID = ref<string | null>(null);
-const parentSearch = ref('');
-
-const form = reactive({
-  name: '',
-  description: '',
-  expiration_notify_days: 0,
-  parent_id: '',
-});
-
-const formErrors = reactive({
-  name: '',
-  description: '',
-  expiration_notify_days: '',
-  parent_id: '',
-  form: '',
-});
-
-type PendingDelete = { kind: 'single'; location: Location } | { kind: 'bulk' };
-const pendingDelete = ref<PendingDelete | null>(null);
-
-/** The parent search filters the select's options; the selected one stays. */
-const parentOptions = computed(() => {
-  const term = parentSearch.value.trim().toLowerCase();
-  const options = allLocations.value.filter(
-    (location) => term === '' || location.name.toLowerCase().includes(term),
-  );
-
-  if (form.parent_id !== '' && !options.some((location) => location.id === form.parent_id)) {
-    const chosen = allLocations.value.find((location) => location.id === form.parent_id);
-    if (chosen !== undefined) {
-      options.unshift(chosen);
-    }
-  }
-
-  return options;
-});
-
-const deleteTitle = computed(() =>
-  pendingDelete.value?.kind === 'bulk'
-    ? t('locations.bulkDeleteTitle')
-    : t('locations.deleteTitle'),
+/** The URL the screen opened at, adopted and canonicalized on mount. */
+const { write: writeURL, start: startURL } = useCollectionURL(
+  route,
+  router,
+  URL_RULES,
+  applyState,
 );
 
-const deleteBody = computed(() =>
-  pendingDelete.value?.kind === 'bulk'
-    ? t('locations.bulkDeleteModal')
-    : t('locations.deleteModal'),
-);
-
-/** The parent select needs every location, not just the visible page. */
-async function loadAllLocations(): Promise<void> {
-  optionsLoading.value = true;
-  optionsError.value = '';
-
-  try {
-    allLocations.value = await listEveryPage((cursor) =>
-      listLocations({ limit: 100, cursor }),
-    );
-  } catch (error) {
-    allLocations.value = [];
-    optionsError.value = t(errorMessageKey(error));
-  } finally {
-    optionsLoading.value = false;
-  }
+/** The collection this screen is showing, without its cursor. */
+function currentState(): CollectionState<LocationSort> {
+  return {
+    q: search.value.trim(),
+    sort: sort.value,
+    desc: descending.value,
+    filters: {},
+  };
 }
 
+/** The order the one control shows, in the API's spelling. */
+const order = computed<SortOrder<LocationSort>>(() =>
+  descending.value ? `-${sort.value}` : sort.value,
+);
+
+const selecting = ref(false);
+const selectionCount = computed(() => selected.value.length);
+
 onMounted(() => {
-  void load();
-  void loadAllLocations();
+  startURL();
 });
 onBeforeUnmount(dispose);
 
-function resetFormErrors(): void {
-  formErrors.name = '';
-  formErrors.description = '';
-  formErrors.expiration_notify_days = '';
-  formErrors.parent_id = '';
-  formErrors.form = '';
-}
-
-function openCreate(): void {
-  if (saving.value) {
-    return;
-  }
-  resetFormErrors();
-  editingID.value = null;
-  form.name = '';
-  form.description = '';
-  form.expiration_notify_days = 0;
-  form.parent_id = '';
-  parentSearch.value = '';
-  formOpen.value = true;
-}
-
-function openEdit(location: Location): void {
-  if (saving.value) {
-    return;
-  }
-  resetFormErrors();
-  editingID.value = location.id;
-  form.name = location.name;
-  form.description = location.description;
-  form.expiration_notify_days = location.expiration_notify_days;
-  form.parent_id = location.parent?.id ?? '';
-  parentSearch.value = '';
-  formOpen.value = true;
-}
-
-function closeForm(): void {
-  if (saving.value) {
-    return;
-  }
-  formOpen.value = false;
-  editingID.value = null;
-  resetFormErrors();
-}
-
-function handleFormClose(): void {
-  if (formOpen.value) {
-    closeForm();
+function onSort(value: string): void {
+  const option = sortOptions.value.find((candidate) => candidate.value === value);
+  if (option !== undefined) {
+    setSort(option.value);
   }
 }
 
-/** Walks the candidate's ancestors; the edited location must not appear. */
-function isSelfOrDescendant(candidateID: string, locationID: string): boolean {
-  const parents = new Map(
-    allLocations.value.map((location) => [location.id, location.parent?.id ?? '']),
-  );
-  const seen = new Set<string>();
-
-  for (let current = candidateID; current !== ''; ) {
-    if (current === locationID || seen.has(current)) {
-      return true;
-    }
-    seen.add(current);
-    current = parents.get(current) ?? '';
+function toggleMode(): void {
+  selecting.value = !selecting.value;
+  if (!selecting.value) {
+    selected.value = [];
   }
-
-  return false;
 }
 
-function validateForm(): boolean {
-  const name = form.name.trim();
-  const description = form.description.trim();
-  const days = Number(form.expiration_notify_days);
-
-  if (name === '') {
-    formErrors.name = t('errors.required');
-  } else if (name.length > 255) {
-    formErrors.name = t('errors.max');
-  } else {
-    formErrors.name = '';
-  }
-
-  formErrors.description = description.length > 255 ? t('errors.max') : '';
-
-  if (!Number.isInteger(days)) {
-    formErrors.expiration_notify_days = t('errors.integer');
-  } else if (days < 0) {
-    formErrors.expiration_notify_days = t('errors.min');
-  } else {
-    formErrors.expiration_notify_days = '';
-  }
-
-  if (form.parent_id === '') {
-    formErrors.parent_id = '';
-  } else if (
-    editingID.value !== null &&
-    isSelfOrDescendant(form.parent_id, editingID.value)
-  ) {
-    formErrors.parent_id = t('errors.cycle');
-  } else if (!allLocations.value.some((location) => location.id === form.parent_id)) {
-    formErrors.parent_id = t('errors.exists');
-  } else {
-    formErrors.parent_id = '';
-  }
-
-  formErrors.form = '';
-
-  return (
-    formErrors.name === '' &&
-    formErrors.description === '' &&
-    formErrors.expiration_notify_days === '' &&
-    formErrors.parent_id === ''
-  );
+/** A location's stock, in words: "No stock", "1 batch", "3 batches". */
+function stockWord(location: Location): string {
+  return t('locations.stock', location.batch_count);
 }
 
-async function submit(): Promise<void> {
-  if (saving.value) {
-    return;
-  }
-  if (!validateForm()) {
-    return;
-  }
-
-  const input: LocationInput = {
-    name: form.name.trim(),
-    description: form.description.trim(),
-    expiration_notify_days: Number(form.expiration_notify_days),
-    parent_id: form.parent_id === '' ? null : form.parent_id,
-  };
-  const editing = editingID.value;
-
-  saving.value = true;
-  try {
-    if (editing === null) {
-      await createLocation(input);
-      pushToast({ level: 'success', title: t('locations.created') });
-    } else {
-      await updateLocation(editing, input);
-      pushToast({ level: 'success', title: t('locations.updated') });
-    }
-  } catch (error) {
-    if (error instanceof ApiError) {
-      for (const { field, rule } of error.violations) {
-        if (field in formErrors) {
-          formErrors[field as keyof typeof formErrors] = t(fieldErrorKey(rule));
-        }
-      }
-    }
-    formErrors.form = t(errorMessageKey(error));
-    return;
-  } finally {
-    saving.value = false;
-  }
-
-  formOpen.value = false;
-  editingID.value = null;
-  await load();
-  await loadAllLocations();
+/** Its notification window, in words: "No reminder", "1 day", "3 days". */
+function notifyWord(location: Location): string {
+  return t('locations.notify', location.expiration_notify_days);
 }
+
+/**
+ * What the confirm is asking. A location that still holds stock never gets a
+ * Delete answer — the refusal names the way out (ADR 0007 §6) — and a server
+ * that refuses anyway reopens the same dialog instead of raising a toast.
+ */
+type Dialog =
+  | { kind: 'delete'; location: Location }
+  | { kind: 'blocked'; location: Location }
+  | { kind: 'bulk' };
+
+const dialog = ref<Dialog | null>(null);
+
+const pendingLocation = computed<Location | undefined>(() => {
+  const open = dialog.value;
+  if (open === null || open.kind === 'bulk') {
+    return undefined;
+  }
+
+  return open.location;
+});
+
+const blocked = computed(() => dialog.value?.kind === 'blocked');
+
+const dialogTitle = computed(() => {
+  const open = dialog.value;
+  if (open === null) {
+    return '';
+  }
+  if (open.kind === 'bulk') {
+    return t('locations.bulkDeleteTitle');
+  }
+  if (open.kind === 'blocked') {
+    return t('locations.deleteBlockedTitle');
+  }
+
+  return t('locations.deleteTitleName', { name: open.location.name });
+});
+
+const dialogBody = computed(() => {
+  const open = dialog.value;
+  if (open === null) {
+    return '';
+  }
+  if (open.kind === 'bulk') {
+    return t('locations.bulkDeleteModal');
+  }
+  if (open.kind === 'blocked') {
+    return open.location.batch_count > 0
+      ? t('locations.deleteBlockedBatches', { count: open.location.batch_count })
+      : t('locations.deleteBlockedStock');
+  }
+
+  return t('locations.deleteConfirmName', { name: open.location.name });
+});
 
 function askDelete(location: Location): void {
-  if (location.batch_count > 0) {
-    return;
-  }
-  pendingDelete.value = { kind: 'single', location };
+  dialog.value = location.batch_count > 0
+    ? { kind: 'blocked', location }
+    : { kind: 'delete', location };
 }
 
 function askBulkDelete(): void {
-  pendingDelete.value = { kind: 'bulk' };
+  if (selectionCount.value === 0) {
+    return;
+  }
+  dialog.value = { kind: 'bulk' };
 }
 
 /**
@@ -331,75 +217,67 @@ function reportBulkOutcome(outcome: DeleteOutcome): void {
   });
 }
 
-function reportDeleteFailure(error: unknown): void {
-  if (isProblem(error, '/problems/location-has-batches')) {
-    pushToast({
-      level: 'error',
-      title: t('locations.deleteBlockedTitle'),
-      body: t('locations.deleteBlockedBody'),
-    });
-    return;
-  }
-
-  pushToast({ level: 'error', title: t(errorMessageKey(error)) });
-}
-
 async function confirmDelete(): Promise<void> {
-  const pending = pendingDelete.value;
-  if (pending === null) {
+  const open = dialog.value;
+  if (open === null || open.kind === 'blocked') {
     return;
   }
-  pendingDelete.value = null;
+  dialog.value = null;
 
-  if (pending.kind === 'single') {
+  if (open.kind === 'delete') {
     try {
-      await deleteLocation(pending.location.id);
+      await deleteLocation(open.location.id);
       pushToast({ level: 'success', title: t('locations.deleted') });
     } catch (error) {
-      reportDeleteFailure(error);
+      // A confirmation the user opened while this request ran owns the dialog
+      // now, and a refusal for the row before it must not replace it.
+      if (isProblem(error, '/problems/location-has-batches') && dialog.value === null) {
+        dialog.value = { kind: 'blocked', location: open.location };
+      } else if (isProblem(error, '/problems/location-has-batches')) {
+        // The user is looking at another confirmation; say it without taking it.
+        pushToast({ level: 'error', title: t('locations.stillHasBatches') });
+      } else {
+        pushToast({ level: 'error', title: t(errorMessageKey(error)) });
+      }
     }
   } else {
-    const chosen = rows.value.filter((location) =>
-      selected.value.includes(location.id),
-    );
+    const chosen = rows.value.filter((location) => selected.value.includes(location.id));
     selected.value = [];
+    selecting.value = false;
     if (chosen.length > 0) {
       reportBulkOutcome(await deleteEach(chosen, deleteLocation));
     }
   }
 
   await load();
-  await loadAllLocations();
 }
+
+const hasSearch = computed(() => search.value.trim() !== '');
+const isNoResults = computed(
+  () => !loading.value && failure.value === '' && rows.value.length === 0 && hasSearch.value,
+);
+const isEmpty = computed(
+  () => !loading.value && failure.value === '' && rows.value.length === 0 && !isNoResults.value,
+);
 </script>
 
 <template>
   <section>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold tracking-tight">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <h1 class="text-h1 font-[var(--weight-heading)] tracking-[var(--tracking-heading)]">
         {{ t('locations.title') }}
       </h1>
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+
+      <RouterLink
+        :to="{ name: 'location-new' }"
+        class="inline-flex min-h-11 items-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="new-location"
-        @click="openCreate"
       >
-        <svg
-          class="size-4"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
-          />
-        </svg>
         {{ t('locations.new') }}
-      </button>
+      </RouterLink>
     </div>
 
-    <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mt-5 flex flex-wrap items-center gap-2">
       <label
         for="locations-search"
         class="sr-only"
@@ -411,515 +289,271 @@ async function confirmDelete(): Promise<void> {
         v-model="search"
         type="search"
         :placeholder="t('locations.searchPlaceholder')"
-        class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
+        class="min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
         data-test="locations-search"
       >
 
-      <div class="flex items-center gap-2">
-        <details class="relative">
-          <summary
-            class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
-          >
-            {{ t('common.columns') }}
-          </summary>
-          <div
-            class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg"
-          >
-            <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
-              <input
-                v-model="columns.created"
-                type="checkbox"
-                class="rounded border-line-strong"
-                data-test="location-column-created"
-              >
-              {{ t('common.created') }}
-            </label>
-            <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
-              <input
-                v-model="columns.updated"
-                type="checkbox"
-                class="rounded border-line-strong"
-                data-test="location-column-updated"
-              >
-              {{ t('common.updated') }}
-            </label>
-          </div>
-        </details>
-
-        <button
-          v-if="selected.length > 0"
-          type="button"
-          class="rounded-lg bg-danger px-3 py-2 text-sm font-semibold text-on-danger hover:bg-danger-strong"
-          data-test="locations-bulk-delete"
-          @click="askBulkDelete"
-        >
-          {{ t('locations.bulkDelete') }} ({{ selected.length }})
-        </button>
+      <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong sm:min-w-52">
+        <span>{{ t('sort.label') }}</span>
+        <AppSelect
+          :model-value="order"
+          :label="t('sort.label')"
+          :options="sortOptions"
+          trigger-test="locations-sort"
+          @update:model-value="onSort"
+        />
       </div>
+
+      <button
+        type="button"
+        class="ml-auto inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface-raised px-4 text-sm font-semibold text-ink-strong hover:bg-surface-muted"
+        :aria-pressed="selecting"
+        data-test="locations-select-mode"
+        @click="toggleMode"
+      >
+        {{ selecting ? t('common.cancel') : t('locations.select') }}
+      </button>
     </div>
+
+    <output
+      v-if="staleCursor"
+      id="locations-stale-cursor"
+      class="mt-4 block rounded-container bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
+      data-test="locations-stale-cursor"
+    >
+      {{ t('locations.staleCursor') }}
+    </output>
+
+    <output
+      v-if="selecting"
+      id="locations-selection"
+      class="mt-4 flex flex-wrap items-center gap-3 rounded-container border border-line bg-surface-muted px-4 py-2"
+      data-test="locations-selection"
+    >
+      <span class="text-sm font-medium text-ink-strong">
+        {{ t('locations.selectionCount', { count: selectionCount }) }}
+      </span>
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center rounded-control bg-danger px-3 text-sm font-semibold text-on-danger hover:bg-danger-strong disabled:opacity-40"
+        :disabled="selectionCount === 0"
+        data-test="locations-bulk-delete"
+        @click="askBulkDelete"
+      >
+        {{ t('locations.bulkDelete') }}
+      </button>
+    </output>
 
     <p
       v-if="failure"
-      class="mt-4 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
+      class="mt-4 flex flex-wrap items-center gap-3 rounded-container bg-danger-surface px-4 py-3 text-sm text-danger-ink-strong"
       role="alert"
       data-test="locations-error"
     >
-      {{ failure }}
+      <span>{{ failure }}</span>
+      <button
+        type="button"
+        class="min-h-11 rounded-control border border-danger-line-strong px-3 font-medium hover:bg-danger-surface-strong"
+        data-test="locations-retry"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </button>
     </p>
+
+    <output
+      v-if="loading"
+      id="locations-loading"
+      class="mt-4 block text-sm text-ink-subtle"
+      data-test="locations-loading"
+    >
+      {{ t('locations.loadingRows') }}
+    </output>
+
+    <ul
+      v-if="loading"
+      class="mt-3 space-y-2"
+      aria-hidden="true"
+    >
+      <li
+        v-for="row in 3"
+        :key="row"
+        class="h-24 rounded-container bg-surface-muted motion-safe:animate-pulse lg:h-[58px]"
+      />
+    </ul>
 
     <div
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
+      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
     >
-      <table class="min-w-full divide-y divide-line text-sm">
-        <thead class="bg-surface-sunken">
-          <tr>
-            <th class="w-10 px-3 py-3 text-left">
-              <label
-                for="select-all-locations"
-                class="sr-only"
-              >
-                {{ t('locations.selectAll') }}
-              </label>
-              <input
-                id="select-all-locations"
-                type="checkbox"
-                class="rounded border-line-strong"
-                :checked="allSelected"
-                data-test="locations-select-all"
-                @change="toggleAll"
-              >
-            </th>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-name"
-                @click="sortBy('name')"
-              >
-                {{ t('common.name') }} {{ sortMark('name') }}
-              </button>
-            </th>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              {{ t('common.description') }}
-            </th>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              {{ t('common.parent') }}
-            </th>
-            <th
-              v-if="columns.created"
-              class="px-3 py-3 text-left font-semibold text-ink-muted"
-            >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-created_at"
-                @click="sortBy('created_at')"
-              >
-                {{ t('common.created') }} {{ sortMark('created_at') }}
-              </button>
-            </th>
-            <th
-              v-if="columns.updated"
-              class="px-3 py-3 text-left font-semibold text-ink-muted"
-            >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-updated_at"
-                @click="sortBy('updated_at')"
-              >
-                {{ t('common.updated') }} {{ sortMark('updated_at') }}
-              </button>
-            </th>
-            <th class="px-3 py-3 text-right font-semibold text-ink-muted">
-              {{ t('common.actions') }}
-            </th>
-          </tr>
-        </thead>
+      <!-- The wide header is decorative: every value keeps its own hidden label. -->
+      <div
+        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] lg:gap-4"
+        aria-hidden="true"
+      >
+        <span>{{ t('common.name') }} / {{ t('locations.pathLabel') }}</span>
+        <span>{{ t('locations.stockLabel') }}</span>
+        <span>{{ t('locations.notifyLabel') }}</span>
+        <span class="text-right">{{ t('common.actions') }}</span>
+      </div>
 
-        <tbody class="divide-y divide-line-muted">
-          <tr
-            v-for="location in rows"
-            :key="location.id"
-            class="hover:bg-surface-sunken"
-            data-test="location-row"
-            :data-location-id="location.id"
-          >
-            <td class="px-3 py-3">
+      <ul
+        class="divide-y divide-line"
+        data-test="locations-list"
+      >
+        <li
+          v-for="location in rows"
+          :key="location.id"
+          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] lg:items-center"
+          data-test="location-row"
+          :data-location-id="location.id"
+        >
+          <div class="flex min-w-0 basis-full items-start gap-3 lg:basis-auto">
+            <label
+              v-if="selecting"
+              class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+            >
               <input
                 type="checkbox"
-                class="rounded border-line-strong"
+                class="size-5 rounded border-line-strong"
                 :checked="selected.includes(location.id)"
-                :aria-label="location.name"
+                :aria-label="t('locations.selectLocation', { name: location.name })"
                 data-test="location-select"
                 @change="toggleOne(location.id)"
               >
-            </td>
-            <td class="px-3 py-3 font-medium">
-              <button
-                type="button"
-                class="text-left text-accent hover:underline"
-                data-test="location-name"
-                @click="openEdit(location)"
+            </label>
+
+            <div class="min-w-0">
+              <RouterLink
+                :to="{ name: 'location-edit', params: { id: location.id } }"
+                class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
+                data-test="location-open"
               >
                 {{ location.name }}
-              </button>
-            </td>
-            <td
-              class="max-w-64 truncate px-3 py-3 text-ink-muted"
-              data-test="location-description"
+              </RouterLink>
+
+              <p
+                v-if="location.parent !== null"
+                class="pb-1 text-sm break-words text-ink-muted"
+                data-test="location-path"
+              >
+                {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="sr-only">{{ t('locations.stockLabel') }}</span>
+            <span
+              class="text-sm text-ink-muted tabular-nums"
+              data-test="location-stock"
+            >{{ stockWord(location) }}</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="sr-only">{{ t('locations.notifyLabel') }}</span>
+            <span
+              class="text-sm text-ink-muted"
+              data-test="location-notify"
+            >{{ notifyWord(location) }}</span>
+          </div>
+
+          <div class="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-end">
+            <RouterLink
+              :to="{ name: 'location-edit', params: { id: location.id } }"
+              class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-muted"
+              data-test="location-edit"
             >
-              {{ location.description }}
-            </td>
-            <td
-              class="px-3 py-3 text-ink-muted"
-              data-test="location-parent"
+              {{ t('common.edit') }}
+            </RouterLink>
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-danger-strong hover:bg-danger-surface"
+              :aria-label="t('locations.deleteLabel', { name: location.name })"
+              data-test="location-delete"
+              @click="askDelete(location)"
             >
-              {{ location.parent?.name ?? '' }}
-            </td>
-            <td
-              v-if="columns.created"
-              class="px-3 py-3 whitespace-nowrap"
-              data-test="location-created"
-            >
-              {{ formatDate(location.created_at) }}
-            </td>
-            <td
-              v-if="columns.updated"
-              class="px-3 py-3 whitespace-nowrap"
-              data-test="location-updated"
-            >
-              {{ formatDate(location.updated_at) }}
-            </td>
-            <td class="px-3 py-3">
-              <div class="flex justify-end gap-2">
-                <button
-                  type="button"
-                  class="rounded px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-muted"
-                  data-test="location-edit"
-                  @click="openEdit(location)"
-                >
-                  {{ t('common.edit') }}
-                </button>
-                <span
-                  v-if="location.batch_count > 0"
-                  :title="t('locations.deleteDisabledTooltip')"
-                  data-test="location-delete-disabled"
-                >
-                  <button
-                    type="button"
-                    class="rounded px-2 py-1 text-xs font-medium text-danger-strong opacity-40"
-                    disabled
-                    data-test="location-delete"
-                  >
-                    {{ t('common.delete') }}
-                  </button>
-                </span>
-                <button
-                  v-else
-                  type="button"
-                  class="rounded px-2 py-1 text-xs font-medium text-danger-strong hover:bg-danger-surface"
-                  data-test="location-delete"
-                  @click="askDelete(location)"
-                >
-                  {{ t('common.delete') }}
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              {{ t('common.delete') }}
+            </button>
+          </div>
+        </li>
+      </ul>
     </div>
 
-    <p
-      v-if="loading"
-      class="mt-4 text-sm text-ink-subtle"
-    >
-      {{ t('common.loading') }}
-    </p>
-
     <div
-      v-else-if="failure === '' && rows.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center"
+      v-if="isEmpty"
+      class="mt-4 rounded-container border border-line bg-surface-raised px-6 py-12 text-center"
       data-test="locations-empty"
     >
-      <template v-if="search.trim() !== ''">
-        <p class="font-medium text-ink-strong">
-          {{ t('locations.noMatches') }}
-        </p>
-      </template>
-      <template v-else>
-        <p class="font-medium text-ink-strong">
-          {{ t('locations.emptyTitle') }}
-        </p>
-        <p class="mt-1 text-sm text-ink-subtle">
-          {{ t('locations.emptyBody') }}
-        </p>
-        <button
-          type="button"
-          class="mt-4 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
-          @click="openCreate"
-        >
-          {{ t('locations.new') }}
-        </button>
-      </template>
+      <p class="text-base font-semibold text-ink-strong">
+        {{ t('locations.emptyTitle') }}
+      </p>
+      <p class="mt-1 text-sm text-ink-subtle">
+        {{ t('locations.emptyBody') }}
+      </p>
+      <RouterLink
+        :to="{ name: 'location-new' }"
+        class="mt-4 inline-flex min-h-11 items-center rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+      >
+        {{ t('locations.new') }}
+      </RouterLink>
+    </div>
+
+    <div
+      v-if="isNoResults"
+      class="mt-4 rounded-container border border-line bg-surface-raised px-6 py-12 text-center"
+      data-test="locations-no-results"
+    >
+      <p class="text-base font-semibold text-ink-strong">
+        {{ t('locations.noMatches') }}
+      </p>
     </div>
 
     <div
       v-if="!loading && (cursors.prev !== undefined || cursors.next !== undefined)"
-      class="mt-4 flex items-center justify-end text-sm text-ink-muted"
+      class="mt-4 flex items-center justify-end gap-2 text-sm text-ink-muted"
     >
-      <div class="flex gap-2">
-        <button
-          type="button"
-          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="cursors.prev === undefined"
-          data-test="locations-previous"
-          @click="goTo(cursors.prev)"
-        >
-          {{ t('common.previous') }}
-        </button>
-        <button
-          type="button"
-          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 font-medium disabled:opacity-40"
-          :disabled="cursors.next === undefined"
-          data-test="locations-next"
-          @click="goTo(cursors.next)"
-        >
-          {{ t('common.next') }}
-        </button>
-      </div>
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 font-medium disabled:opacity-40"
+        :disabled="cursors.prev === undefined"
+        data-test="locations-previous"
+        @click="goTo(cursors.prev)"
+      >
+        {{ t('common.previous') }}
+      </button>
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 font-medium disabled:opacity-40"
+        :disabled="cursors.next === undefined"
+        data-test="locations-next"
+        @click="goTo(cursors.next)"
+      >
+        {{ t('common.next') }}
+      </button>
     </div>
 
-    <ModalDialog
-      :open="formOpen"
-      :transition="true"
-      class="max-w-xl"
-      data-test="location-form"
-      @close="handleFormClose"
-    >
-      <form
-        class="p-6"
-        @submit.prevent="submit"
-        @keydown.enter.prevent="submit"
-      >
-        <h2
-          class="text-lg font-semibold"
-          data-test="location-form-title"
-        >
-          {{ editingID === null ? t('locations.createTitle') : t('locations.editTitle') }}
-        </h2>
-
-        <div class="mt-4 space-y-5">
-          <div>
-            <h3 class="text-sm font-semibold text-ink-strong">
-              {{ t('locations.details') }}
-            </h3>
-
-            <div class="mt-3 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  for="location-name"
-                  class="block text-sm font-medium text-ink-strong"
-                >
-                  {{ t('common.name') }} <span class="text-danger">*</span>
-                </label>
-                <input
-                  id="location-name"
-                  v-model="form.name"
-                  type="text"
-                  required
-                  maxlength="255"
-                  class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                  data-test="location-name-input"
-                  @input="formErrors.name = ''"
-                >
-                <p
-                  v-if="formErrors.name"
-                  class="mt-1 text-sm text-danger"
-                  data-test="location-name-error"
-                >
-                  {{ formErrors.name }}
-                </p>
-              </div>
-
-              <div>
-                <label
-                  for="location-description"
-                  class="block text-sm font-medium text-ink-strong"
-                >
-                  {{ t('common.description') }}
-                </label>
-                <input
-                  id="location-description"
-                  v-model="form.description"
-                  type="text"
-                  maxlength="255"
-                  class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                  data-test="location-description-input"
-                  @input="formErrors.description = ''"
-                >
-                <p
-                  v-if="formErrors.description"
-                  class="mt-1 text-sm text-danger"
-                  data-test="location-description-error"
-                >
-                  {{ formErrors.description }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 class="text-sm font-semibold text-ink-strong">
-              {{ t('locations.settings') }}
-            </h3>
-
-            <div class="mt-3 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  for="location-days"
-                  class="block text-sm font-medium text-ink-strong"
-                >
-                  {{ t('locations.notifyDays') }}
-                </label>
-                <div class="mt-1 flex items-center gap-2">
-                  <input
-                    id="location-days"
-                    v-model.number="form.expiration_notify_days"
-                    type="number"
-                    min="0"
-                    step="1"
-                    class="w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                    data-test="location-days-input"
-                    @input="formErrors.expiration_notify_days = ''"
-                  >
-                  <span class="text-sm text-ink-subtle">{{ t('locations.days') }}</span>
-                </div>
-                <p
-                  v-if="formErrors.expiration_notify_days"
-                  class="mt-1 text-sm text-danger"
-                  data-test="location-days-error"
-                >
-                  {{ formErrors.expiration_notify_days }}
-                </p>
-              </div>
-
-              <div>
-                <label
-                  for="location-parent"
-                  class="block text-sm font-medium text-ink-strong"
-                >
-                  {{ t('locations.parent') }}
-                </label>
-                <label
-                  for="location-parent-search"
-                  class="sr-only"
-                >
-                  {{ t('locations.searchParent') }}
-                </label>
-                <input
-                  id="location-parent-search"
-                  v-model="parentSearch"
-                  type="search"
-                  :placeholder="t('locations.searchParent')"
-                  class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                  data-test="location-parent-search"
-                >
-                <select
-                  id="location-parent"
-                  v-model="form.parent_id"
-                  class="mt-2 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                  data-test="location-parent-select"
-                  @change="formErrors.parent_id = ''"
-                >
-                  <option value="">
-                    {{ t('locations.selectParent') }}
-                  </option>
-                  <option
-                    v-for="option in parentOptions"
-                    :key="option.id"
-                    :value="option.id"
-                  >
-                    {{ option.name }}
-                  </option>
-                </select>
-                <p
-                  v-if="optionsLoading"
-                  class="mt-1 text-xs text-ink-subtle"
-                  data-test="locations-options-loading"
-                >
-                  {{ t('common.loading') }}
-                </p>
-                <p
-                  v-else-if="optionsError"
-                  class="mt-1 flex flex-wrap items-center gap-2 text-xs text-danger-strong"
-                  data-test="locations-options-error"
-                >
-                  {{ optionsError }}
-                  <button
-                    type="button"
-                    class="font-semibold underline"
-                    @click="loadAllLocations"
-                  >
-                    {{ t('common.retry') }}
-                  </button>
-                </p>
-                <p
-                  v-if="formErrors.parent_id"
-                  class="mt-1 text-sm text-danger"
-                  data-test="location-parent-error"
-                >
-                  {{ formErrors.parent_id }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <p
-            v-if="formErrors.form"
-            class="rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
-            role="alert"
-            data-test="location-form-error"
-          >
-            {{ formErrors.form }}
-          </p>
-        </div>
-      </form>
-
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <button
-            type="button"
-            class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
-            :disabled="saving"
-            data-test="location-cancel"
-            @click="closeForm"
-          >
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
-            :disabled="saving || optionsLoading"
-            data-test="location-save"
-            @click="submit"
-          >
-            {{ saving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
-      </template>
-    </ModalDialog>
-
     <ConfirmDialog
-      :open="pendingDelete !== null"
-      :title="deleteTitle"
-      :body="deleteBody"
-      :confirm-label="t('common.delete')"
+      :open="dialog !== null"
+      :title="dialogTitle"
+      :body="dialogBody"
+      :confirm-label="blocked ? undefined : t('common.delete')"
       :cancel-label="t('common.cancel')"
       @confirm="confirmDelete"
-      @cancel="pendingDelete = null"
-    />
+      @cancel="dialog = null"
+    >
+      <template
+        v-if="blocked && pendingLocation !== undefined"
+        #body
+      >
+        <RouterLink
+          :to="{ name: 'items', query: { location: pendingLocation.id } }"
+          class="mt-3 inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 font-semibold text-ink-strong hover:bg-surface-muted"
+          data-test="location-see-batches"
+        >
+          {{ t('locations.seeItsBatches') }}
+        </RouterLink>
+      </template>
+    </ConfirmDialog>
   </section>
 </template>

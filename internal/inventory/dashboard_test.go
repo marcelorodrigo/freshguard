@@ -23,7 +23,7 @@ func TestRecentlyExpiredOrdersAndCaps(t *testing.T) {
 	env.addNamedLocation(t, "loc-fridge", "Fridge", "")
 
 	// Six expired batches, plus today and the future. The endpoint keeps the
-	// five oldest and ignores everything from today onwards.
+	// five most recently expired and ignores everything from today onwards.
 	addBatchForItem(t, env, "eighteen", "2026-01-18", 1)
 	addBatchForItem(t, env, "nineteen", "2026-01-19", 2)
 	addBatchForItem(t, env, "twenty", "2026-01-20", 3)
@@ -38,19 +38,19 @@ func TestRecentlyExpiredOrdersAndCaps(t *testing.T) {
 		t.Fatalf("RecentlyExpired: %v", err)
 	}
 	if len(got) != 5 {
-		t.Fatalf("rows = %d, want the five oldest", len(got))
+		t.Fatalf("rows = %d, want the five most recently expired", len(got))
 	}
 
-	wantDates := []string{"2026-01-18", "2026-01-19", "2026-01-20", "2026-01-21", "2026-01-22"}
+	wantDates := []string{"2026-01-23", "2026-01-22", "2026-01-21", "2026-01-20", "2026-01-19"}
 	for i, want := range wantDates {
 		if got[i].ExpiresAt != want {
-			t.Errorf("row %d expires %s, want %s (ascending)", i, got[i].ExpiresAt, want)
+			t.Errorf("row %d expires %s, want %s (descending)", i, got[i].ExpiresAt, want)
 		}
 	}
-	if got[0].ItemName != "eighteen" || got[0].LocationName != "Fridge" {
+	if got[0].ItemName != "twenty-three" || got[0].LocationName != "Fridge" {
 		t.Errorf("first row = %+v, want its item and location names", got[0])
 	}
-	if got[4].Quantity != 5 {
+	if got[4].Quantity != 2 {
 		t.Errorf("quantity = %d, want the batch quantity", got[4].Quantity)
 	}
 	if got[0].ItemID == "" || got[0].ID == "" {

@@ -19,7 +19,7 @@ export type NavigationDecision =
   | string
   | { name: string; query?: Record<string, string>; replace?: true };
 
-const DEFAULT_DESTINATION = '/items';
+const DEFAULT_DESTINATION = '/';
 
 /** Keeps a login deep link local and away from the auth screens themselves. */
 export function safeRedirect(value: unknown): string {
@@ -49,7 +49,7 @@ export function resolveNavigation(
 
   if (isSetupScreen(to.name)) {
     return state.user
-      ? { name: 'items', replace: true }
+      ? { name: 'today', replace: true }
       : { name: 'login', replace: true };
   }
 
@@ -90,13 +90,13 @@ function mustResetDecision(to: NavigationTarget): NavigationDecision {
 
 function signedInDecision(to: NavigationTarget, user: User): NavigationDecision {
   if (to.name === 'change-password') {
-    return { name: 'items', replace: true };
+    return { name: 'today', replace: true };
   }
   if (to.name === 'login') {
     return safeRedirect(to.query?.redirect);
   }
   if (to.adminOnly === true && !user.is_admin) {
-    return { name: 'items', replace: true };
+    return { name: 'today', replace: true };
   }
   return true;
 }

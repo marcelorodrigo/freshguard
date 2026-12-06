@@ -58,7 +58,8 @@ async function mountView(path = '/quick-consume'): Promise<void> {
     history: createMemoryHistory(),
     routes: [
       { path: '/quick-consume', name: 'quick-consume', component: QuickConsumeView },
-      { path: '/', name: 'dashboard', component: { template: '<div />' } },
+      { path: '/', name: 'today', component: { template: '<div />' } },
+      { path: '/items/:id', name: 'item-edit', component: { template: '<div />' } },
     ],
   });
   await router.push(path);
@@ -154,15 +155,15 @@ describe('QuickConsumeView', () => {
     expect(row.find('[data-test="result-name"]').text()).toBe('Milk with three batches');
     expect(row.find('[data-test="result-name"]').attributes('title')).toBe('Dairy');
 
-    const rows = row.findAll('[data-test="batch-row"]');
+    const rows = row.findAll('[data-test="today-row"]');
     expect(rows).toHaveLength(3);
-    expect(rows[0]?.find('[data-test="batch-location"]').text()).toBe('Fridge');
-    expect(rows[0]?.find('[data-test="batch-expires"]').text()).toBe('23/01/2026');
-    expect(rows[0]?.find('[data-test="batch-quantity"]').text()).toBe('1');
-    expect(rows[0]?.find('[data-test="expiry-icon"]').attributes('data-status')).toBe('past');
-    expect(rows[1]?.find('[data-test="batch-expires"]').text()).toBe('26/01/2026');
-    expect(rows[1]?.find('[data-test="expiry-icon"]').attributes('data-status')).toBe('soon');
-    expect(rows[2]?.find('[data-test="expiry-icon"]').attributes('data-status')).toBe('later');
+    expect(rows[0]?.text()).toContain('Fridge');
+    expect(rows[0]?.text()).toContain('23-01-2026');
+    expect(rows[0]?.text()).toContain('1');
+    expect(rows[0]?.find('[data-test="today-status"]').text()).toBe(en.today.statusExpired);
+    expect(rows[1]?.text()).toContain('26-01-2026');
+    expect(rows[1]?.find('[data-test="today-status"]').text()).toBe(en.today.statusSoon);
+    expect(rows[2]?.find('[data-test="today-status"]').text()).toBe(en.today.statusSoon);
   });
 
   it('clears the results and the URL below two trimmed characters', async () => {
@@ -218,22 +219,23 @@ describe('QuickConsumeView', () => {
   it('asks before consuming, then toasts and refreshes the results', async () => {
     await mountView('/quick-consume?search=milk');
 
-    await resultRow('item-milk').find('[data-test="consume-batch"]').trigger('click');
+    await resultRow('item-milk').find('[data-test="today-consume"]').trigger('click');
+    await flushPromises();
 
-    const dialog = wrapper.find('[data-test="confirm-dialog"]');
-    expect(dialog.text()).toContain(en.quickConsume.confirmTitle);
-    expect(dialog.text()).toContain(en.quickConsume.confirmBody);
+    const confirmation = resultRow('item-milk').find('[data-test="consume-confirm-text"]');
+    expect(confirmation.text()).toContain('Whole milk');
+    expect(confirmation.text()).toContain('Fridge');
     expect(consumeBatch).not.toHaveBeenCalled();
 
     vi.mocked(searchItems).mockClear();
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await resultRow('item-milk').find('[data-test="consume-confirm"]').trigger('click');
     await flushPromises();
 
     expect(consumeBatch).toHaveBeenCalledWith('batch-milk');
     expect(pushToast).toHaveBeenCalledWith({
       level: 'success',
       title: en.quickConsume.consumedTitle,
-      body: '1 unit has been removed from Whole milk',
+      body: '1 unit has been removed from Whole milk at Fridge',
     });
     expect(searchItems).toHaveBeenCalledWith('milk');
     expect(
@@ -241,16 +243,51 @@ describe('QuickConsumeView', () => {
     ).toBe('milk');
   });
 
-  it('shows the unavailable toast when the batch disappeared first', async () => {
-    vi.mocked(consumeBatch).mockRejectedValue(
+  it('keeps a pending row disabled while another row on the screen consumes', async () => {
+    vi.mocked(searchItems).mockResolvedValue([
+      makeResult({
+        batches: [
+          makeResult().batches[0]!,
+          {
+            id: 'batch-butter',
+            location: { id: 'loc-fridge', name: 'Fridge' },
+            expires_at: '2026-02-02',
+            quantity: 1,
+          },
+        ],
+      }),
+    ]);
+    vi.mocked(consumeBatch).mockReturnValue(new Promise(() => undefined));
+
+    await mountView('/quick-consume?search=milk');
+
+    const rows = () => resultRow('item-milk').findAll('[data-test="today-row"]');
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[0]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+
+    await rows()[1]?.find('[data-test="today-consume"]').trigger('click');
+    await rows()[1]?.find('[data-test="consume-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(rows()[0]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(rows()[1]?.find('[data-test="today-consume"]').attributes('disabled')).toBeDefined();
+    expect(consumeBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the unavailable toast when the batch disappeared first', async () => {    vi.mocked(consumeBatch).mockRejectedValue(
       new ApiError(409, '/problems/batch-unavailable', 'Batch Unavailable'),
     );
 
     await mountView('/quick-consume?search=milk');
     vi.mocked(searchItems).mockClear();
 
-    await resultRow('item-milk').find('[data-test="consume-batch"]').trigger('click');
-    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await resultRow('item-milk').find('[data-test="today-consume"]').trigger('click');
+    await flushPromises();
+    await resultRow('item-milk').find('[data-test="consume-confirm"]').trigger('click');
     await flushPromises();
 
     expect(pushToast).toHaveBeenCalledWith({

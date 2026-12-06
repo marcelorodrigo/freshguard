@@ -1,290 +1,203 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import {
-  ApiError,
-  createUser,
   deleteUser,
   listUsers,
-  updateUser,
   type User,
   type UserSort,
 } from '../api';
-import { createCollection } from '../collection';
+import {
+  createCollection,
+  type CollectionState,
+  type SortOrder,
+} from '../collection';
+import { useCollectionURL } from '../collectionURL';
+import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
-import ModalDialog from '../components/ModalDialog.vue';
-import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
-import { formatDateTime } from '../format';
+import { errorMessageKey, isProblem } from '../errorMessages';
 import { session } from '../session';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
-/**
- * The paged collection: the rows, the cursors either side, the debounced
- * filter and the sort. The admin list draws no checkboxes, so it reads no
- * selection; the lifecycle is the same one the other two screens use.
- */
+/** The four keys the one sort control offers, both directions (ADR 0007 §2). */
+const SCREEN_SORTS: readonly UserSort[] = ['name', 'email', 'is_admin', 'created_at'];
+
+const URL_RULES = {
+  sorts: SCREEN_SORTS,
+  initialSort: 'name' as const,
+  filters: [] as const,
+};
+
+const sortOptions = computed<readonly { value: SortOrder<UserSort>; label: string }[]>(() => [
+  { value: 'name', label: t('sort.nameAsc') },
+  { value: '-name', label: t('sort.nameDesc') },
+  { value: 'email', label: t('sort.emailAsc') },
+  { value: '-email', label: t('sort.emailDesc') },
+  { value: 'is_admin', label: t('sort.roleAsc') },
+  { value: '-is_admin', label: t('sort.roleDesc') },
+  { value: 'created_at', label: t('sort.createdAsc') },
+  { value: '-created_at', label: t('sort.createdDesc') },
+]);
+
 const {
   rows,
   loading,
   failure,
   cursors,
   search,
+  sort,
+  descending,
+  staleCursor,
   load,
-  sortBy,
-  sortMark,
+  setSort,
+  applyState,
   goTo,
   dispose,
 } = createCollection<User, UserSort>({
   read: listUsers,
   initialSort: 'name',
   messageOf: (cause) => t(errorMessageKey(cause)),
+  onChange: (state) => writeURL(state),
+  onPage: (cursor) => writeURL(currentState(), cursor),
 });
 
-onMounted(load);
+/** The URL the screen opened at, adopted and canonicalized on mount. */
+const { write: writeURL, start: startURL } = useCollectionURL(
+  route,
+  router,
+  URL_RULES,
+  applyState,
+);
+
+/** The collection this screen is showing, without its cursor. */
+function currentState(): CollectionState<UserSort> {
+  return {
+    q: search.value.trim(),
+    sort: sort.value,
+    desc: descending.value,
+    filters: {},
+  };
+}
+
+/** The order the one control shows, in the API's spelling. */
+const order = computed<SortOrder<UserSort>>(() =>
+  descending.value ? `-${sort.value}` : sort.value,
+);
+
+onMounted(() => {
+  startURL();
+});
 onBeforeUnmount(dispose);
 
-const columns = reactive({ created: false, updated: false });
-
-const formOpen = ref(false);
-const saving = ref(false);
-const editingID = ref<string | null>(null);
-const pendingDelete = ref<User | null>(null);
-
-const form = reactive({ name: '', email: '', password: '', is_admin: false });
-const formErrors = reactive({ name: '', email: '', password: '', form: '' });
+function onSort(value: string): void {
+  const option = sortOptions.value.find((candidate) => candidate.value === value);
+  if (option !== undefined) {
+    setSort(option.value);
+  }
+}
 
 const currentUserID = computed(() => session.user?.id ?? '');
-const editingSelf = computed(
-  () => editingID.value !== null && editingID.value === currentUserID.value,
-);
-const formTitle = computed(() =>
-  editingID.value === null ? t('users.createTitle') : t('users.editTitle'),
-);
 
-function resetFormErrors(): void {
-  formErrors.name = '';
-  formErrors.email = '';
-  formErrors.password = '';
-  formErrors.form = '';
-}
+/** Members keeps no selection: a household's member list is five rows (§3). */
+type Dialog =
+  | { kind: 'delete'; user: User }
+  | { kind: 'blocked'; rule: 'self' | 'lastAdmin'; user: User };
 
-function openCreate(): void {
-  if (saving.value) {
-    return;
-  }
-  resetFormErrors();
-  editingID.value = null;
-  form.name = '';
-  form.email = '';
-  form.password = '';
-  form.is_admin = false;
-  formOpen.value = true;
-}
+const dialog = ref<Dialog | null>(null);
 
-function openEdit(user: User): void {
-  if (saving.value) {
-    return;
-  }
-  resetFormErrors();
-  editingID.value = user.id;
-  form.name = user.name;
-  form.email = user.email;
-  form.password = '';
-  form.is_admin = user.is_admin;
-  formOpen.value = true;
-}
+const blocked = computed(() => dialog.value?.kind === 'blocked');
 
-function closeForm(): void {
-  if (saving.value) {
-    return;
-  }
-  formOpen.value = false;
-  editingID.value = null;
-  resetFormErrors();
-}
-
-function handleFormClose(): void {
-  if (formOpen.value) {
-    closeForm();
-  }
-}
-
-function validateName(name: string): string {
-  if (name === '') {
-    return t('errors.required');
-  }
-  return name.length > 255 ? t('errors.max') : '';
-}
-
-function validateEmail(email: string): string {
-  if (email === '') {
-    return t('errors.required');
-  }
-  if (email.length > 255) {
-    return t('errors.max');
-  }
-  return /^[^\s@]+@[^\s@]+$/.test(email) ? '' : t('errors.email');
-}
-
-function validatePassword(password: string): string {
-  if (password === '') {
-    return editingID.value === null ? t('errors.required') : '';
-  }
-  if (password.length < 8) {
-    return t('errors.min');
-  }
-  return password.length > 255 ? t('errors.max') : '';
-}
-
-function validateForm(): boolean {
-  formErrors.name = validateName(form.name.trim());
-  formErrors.email = validateEmail(form.email.trim());
-  formErrors.password = validatePassword(form.password);
-  formErrors.form = '';
-
-  return (
-    formErrors.name === '' && formErrors.email === '' && formErrors.password === ''
-  );
-}
-
-function applyFieldErrors(error: ApiError): void {
-  for (const { field, rule } of error.violations) {
-    if (field in formErrors) {
-      formErrors[field as keyof typeof formErrors] = t(fieldErrorKey(rule));
-    }
-  }
-}
-
-async function saveNewUser(): Promise<void> {
-  await createUser({
-    name: form.name.trim(),
-    email: form.email.trim(),
-    password: form.password,
-    is_admin: form.is_admin,
-  });
-  pushToast({ level: 'success', title: t('users.created') });
-}
-
-async function saveEditedUser(id: string): Promise<void> {
-  const patch = {
-    name: form.name.trim(),
-    email: form.email.trim(),
-    is_admin: form.is_admin,
-    ...(form.password === '' ? {} : { password: form.password }),
-  };
-  const updated = await updateUser(id, patch);
-  if (id === currentUserID.value) {
-    session.user = updated;
-  }
-  pushToast({ level: 'success', title: t('users.updated') });
-}
-
-async function submit(): Promise<void> {
-  if (saving.value || !validateForm()) {
-    return;
+const dialogTitle = computed(() => {
+  const open = dialog.value;
+  if (open === null) {
+    return '';
   }
 
-  const editing = editingID.value;
-  saving.value = true;
-  try {
-    if (editing === null) {
-      await saveNewUser();
-    } else {
-      await saveEditedUser(editing);
-    }
-  } catch (error) {
-    if (error instanceof ApiError) {
-      applyFieldErrors(error);
-    }
-    formErrors.form = t(errorMessageKey(error));
-    return;
-  } finally {
-    saving.value = false;
+  return open.kind === 'blocked'
+    ? t('users.deleteBlockedTitle')
+    : t('users.deleteTitleName', { name: open.user.name });
+});
+
+const dialogBody = computed(() => {
+  const open = dialog.value;
+  if (open === null) {
+    return '';
+  }
+  if (open.kind === 'blocked') {
+    return open.rule === 'self' ? t('users.selfDeleteRule') : t('users.lastAdminRule');
   }
 
-  formOpen.value = false;
-  editingID.value = null;
-  await load();
-}
+  return t('users.deleteConfirmName', { name: open.user.name });
+});
 
-function canDelete(user: User): boolean {
-  return user.id !== currentUserID.value;
-}
-
+/**
+ * Delete is always a control (ADR 0007 §6): deleting yourself names the rule
+ * instead of asking, and the last administrator is named when the API refuses.
+ */
 function askDelete(user: User): void {
-  if (canDelete(user)) {
-    pendingDelete.value = user;
-  }
-}
-
-function reportDeleteFailure(error: unknown): void {
-  if (isProblem(error, '/problems/cannot-delete-self')) {
-    pushToast({
-      level: 'error',
-      title: t('users.deleteBlockedTitle'),
-      body: t('users.selfDeleteBody'),
-    });
-    return;
-  }
-  if (isProblem(error, '/problems/last-admin')) {
-    pushToast({
-      level: 'error',
-      title: t('users.deleteBlockedTitle'),
-      body: t('users.lastAdminBody'),
-    });
-    return;
-  }
-  pushToast({ level: 'error', title: t(errorMessageKey(error)) });
+  dialog.value = user.id === currentUserID.value
+    ? { kind: 'blocked', rule: 'self', user }
+    : { kind: 'delete', user };
 }
 
 async function confirmDelete(): Promise<void> {
-  const pending = pendingDelete.value;
-  if (pending === null) {
+  const open = dialog.value;
+  if (open === null || open.kind === 'blocked') {
     return;
   }
-  pendingDelete.value = null;
+  dialog.value = null;
 
   try {
-    await deleteUser(pending.id);
+    await deleteUser(open.user.id);
     pushToast({ level: 'success', title: t('users.deleted') });
   } catch (error) {
-    reportDeleteFailure(error);
+    if (dialog.value !== null) {
+      // A newer confirmation owns the dialog; name the refusal without it.
+      pushToast({ level: 'error', title: t(errorMessageKey(error)) });
+    } else if (isProblem(error, '/problems/last-admin')) {
+      dialog.value = { kind: 'blocked', rule: 'lastAdmin', user: open.user };
+    } else if (isProblem(error, '/problems/cannot-delete-self')) {
+      dialog.value = { kind: 'blocked', rule: 'self', user: open.user };
+    } else {
+      pushToast({ level: 'error', title: t(errorMessageKey(error)) });
+    }
   }
 
   await load();
 }
+
+const hasSearch = computed(() => search.value.trim() !== '');
+const isNoResults = computed(
+  () => !loading.value && failure.value === '' && rows.value.length === 0 && hasSearch.value,
+);
+const isEmpty = computed(
+  () => !loading.value && failure.value === '' && rows.value.length === 0 && !isNoResults.value,
+);
 </script>
 
 <template>
   <section>
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold tracking-tight">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <h1 class="text-h1 font-[var(--weight-heading)] tracking-[var(--tracking-heading)]">
         {{ t('users.title') }}
       </h1>
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+
+      <RouterLink
+        :to="{ name: 'user-new' }"
+        class="inline-flex min-h-11 items-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="new-user"
-        @click="openCreate"
       >
-        <svg
-          class="size-4"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
-          />
-        </svg>
         {{ t('users.new') }}
-      </button>
+      </RouterLink>
     </div>
 
-    <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="mt-5 flex flex-wrap items-center gap-2">
       <label
         for="users-search"
         class="sr-only"
@@ -296,221 +209,189 @@ async function confirmDelete(): Promise<void> {
         v-model="search"
         type="search"
         :placeholder="t('users.searchPlaceholder')"
-        class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
+        class="min-h-11 w-full rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-accent-focus focus:outline-none sm:max-w-sm"
         data-test="users-search"
       >
 
-      <details class="relative">
-        <summary
-          class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
-        >
-          {{ t('common.columns') }}
-        </summary>
-        <div
-          class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg"
-        >
-          <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <input
-              v-model="columns.created"
-              type="checkbox"
-              class="rounded border-line-strong"
-              data-test="user-column-created"
-            >
-            {{ t('common.created') }}
-          </label>
-          <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <input
-              v-model="columns.updated"
-              type="checkbox"
-              class="rounded border-line-strong"
-              data-test="user-column-updated"
-            >
-            {{ t('common.updated') }}
-          </label>
-        </div>
-      </details>
+      <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong sm:min-w-52">
+        <span>{{ t('sort.label') }}</span>
+        <AppSelect
+          :model-value="order"
+          :label="t('sort.label')"
+          :options="sortOptions"
+          trigger-test="users-sort"
+          @update:model-value="onSort"
+        />
+      </div>
     </div>
+
+    <output
+      v-if="staleCursor"
+      id="users-stale-cursor"
+      class="mt-4 block rounded-container bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
+      data-test="users-stale-cursor"
+    >
+      {{ t('users.staleCursor') }}
+    </output>
 
     <p
       v-if="failure"
-      class="mt-4 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
+      class="mt-4 flex flex-wrap items-center gap-3 rounded-container bg-danger-surface px-4 py-3 text-sm text-danger-ink-strong"
       role="alert"
       data-test="users-error"
     >
-      {{ failure }}
+      <span>{{ failure }}</span>
+      <button
+        type="button"
+        class="min-h-11 rounded-control border border-danger-line-strong px-3 font-medium hover:bg-danger-surface-strong"
+        data-test="users-retry"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </button>
     </p>
 
-    <p
+    <output
       v-if="loading"
-      class="mt-4 text-sm text-ink-subtle"
+      id="users-loading"
+      class="mt-4 block text-sm text-ink-subtle"
+      data-test="users-loading"
     >
-      {{ t('common.loading') }}
-    </p>
+      {{ t('users.loadingRows') }}
+    </output>
+
+    <ul
+      v-if="loading"
+      class="mt-3 space-y-2"
+      aria-hidden="true"
+    >
+      <li
+        v-for="row in 3"
+        :key="row"
+        class="h-24 rounded-container bg-surface-muted motion-safe:animate-pulse lg:h-[58px]"
+      />
+    </ul>
 
     <div
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-x-auto rounded-xl border border-line bg-surface-raised"
+      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
     >
-      <table class="min-w-full divide-y divide-line text-sm">
-        <thead class="bg-surface-sunken">
-          <tr>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-name"
-                @click="sortBy('name')"
-              >
-                {{ t('common.name') }} {{ sortMark('name') }}
-              </button>
-            </th>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-email"
-                @click="sortBy('email')"
-              >
-                {{ t('common.email') }} {{ sortMark('email') }}
-              </button>
-            </th>
-            <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-is_admin"
-                @click="sortBy('is_admin')"
-              >
-                {{ t('common.admin') }} {{ sortMark('is_admin') }}
-              </button>
-            </th>
-            <th
-              v-if="columns.created"
-              class="px-3 py-3 text-left font-semibold text-ink-muted"
-            >
-              <button
-                type="button"
-                class="inline-flex items-center gap-1"
-                data-test="sort-created_at"
-                @click="sortBy('created_at')"
-              >
-                {{ t('common.createdAt') }} {{ sortMark('created_at') }}
-              </button>
-            </th>
-            <th
-              v-if="columns.updated"
-              class="px-3 py-3 text-left font-semibold text-ink-muted"
-            >
-              {{ t('common.updatedAt') }}
-            </th>
-            <th class="px-3 py-3 text-right font-semibold text-ink-muted">
-              {{ t('common.actions') }}
-            </th>
-          </tr>
-        </thead>
+      <!-- The wide header is decorative: every value keeps its own hidden label. -->
+      <div
+        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] lg:gap-4"
+        aria-hidden="true"
+      >
+        <span>{{ t('common.name') }}</span>
+        <span>{{ t('common.email') }}</span>
+        <span>{{ t('common.role') }}</span>
+        <span class="text-right">{{ t('common.actions') }}</span>
+      </div>
 
-        <tbody class="divide-y divide-line-muted">
-          <tr
-            v-for="user in rows"
-            :key="user.id"
-            :data-user-id="user.id"
-            data-test="user-row"
-          >
-            <td
-              class="px-3 py-3 font-medium text-ink"
-              data-test="user-name"
+      <ul
+        class="divide-y divide-line"
+        data-test="users-list"
+      >
+        <li
+          v-for="user in rows"
+          :key="user.id"
+          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] lg:items-center"
+          data-test="user-row"
+          :data-user-id="user.id"
+        >
+          <div class="min-w-0 basis-full lg:basis-auto">
+            <RouterLink
+              :to="{ name: 'user-edit', params: { id: user.id } }"
+              class="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
+              data-test="user-open"
             >
               {{ user.name }}
-            </td>
-            <td
-              class="px-3 py-3 text-ink-muted"
+            </RouterLink>
+            <p
+              v-if="user.id === currentUserID"
+              class="pb-1 text-sm text-ink-subtle"
+              data-test="user-you"
+            >
+              {{ t('users.you') }}
+            </p>
+          </div>
+
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="sr-only">{{ t('common.email') }}</span>
+            <span
+              class="truncate text-sm text-ink-muted"
               data-test="user-email"
+            >{{ user.email }}</span>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="sr-only">{{ t('common.role') }}</span>
+            <span
+              class="inline-flex items-center rounded-full px-2 py-0.5 text-micro font-medium"
+              :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
+              data-test="user-role"
             >
-              {{ user.email }}
-            </td>
-            <td class="px-3 py-3">
-              <span
-                class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-                :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
-                data-test="user-admin"
-              >
-                {{ user.is_admin ? t('common.admin') : t('users.member') }}
-              </span>
-            </td>
-            <td
-              v-if="columns.created"
-              class="px-3 py-3 text-ink-muted"
-              data-test="user-created"
+              {{ user.is_admin ? t('users.administrator') : t('users.member') }}
+            </span>
+          </div>
+
+          <div class="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-end">
+            <RouterLink
+              :to="{ name: 'user-edit', params: { id: user.id } }"
+              class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-muted"
+              data-test="user-edit"
             >
-              {{ formatDateTime(user.created_at) }}
-            </td>
-            <td
-              v-if="columns.updated"
-              class="px-3 py-3 text-ink-muted"
-              data-test="user-updated"
+              {{ t('common.edit') }}
+            </RouterLink>
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-danger-strong hover:bg-danger-surface"
+              :aria-label="t('users.deleteLabel', { name: user.name })"
+              data-test="user-delete"
+              @click="askDelete(user)"
             >
-              {{ formatDateTime(user.updated_at) }}
-            </td>
-            <td class="px-3 py-3">
-              <div class="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  class="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-strong hover:bg-surface-sunken"
-                  data-test="user-edit"
-                  @click="openEdit(user)"
-                >
-                  {{ t('common.edit') }}
-                </button>
-                <button
-                  v-if="canDelete(user)"
-                  type="button"
-                  class="rounded-lg border border-danger-line px-3 py-1.5 text-xs font-medium text-danger-strong hover:bg-danger-surface"
-                  data-test="user-delete"
-                  @click="askDelete(user)"
-                >
-                  {{ t('common.delete') }}
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="cursor-not-allowed rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-ink-faint"
-                  :title="t('users.selfDeleteTooltip')"
-                  :aria-label="t('users.selfDeleteTooltip')"
-                  disabled
-                  data-test="user-delete-disabled"
-                >
-                  {{ t('common.delete') }}
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              {{ t('common.delete') }}
+            </button>
+          </div>
+        </li>
+      </ul>
     </div>
 
     <div
-      v-if="!loading && rows.length === 0"
-      class="mt-4 rounded-xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center"
+      v-if="isEmpty"
+      class="mt-4 rounded-container border border-line bg-surface-raised px-6 py-12 text-center"
       data-test="users-empty"
     >
-      <p class="text-base font-semibold">
-        {{ search.trim() === '' ? t('users.emptyTitle') : t('users.noMatches') }}
+      <p class="text-base font-semibold text-ink-strong">
+        {{ t('users.emptyTitle') }}
       </p>
-      <p
-        v-if="search.trim() === ''"
-        class="mt-1 text-sm text-ink-subtle"
-      >
+      <p class="mt-1 text-sm text-ink-subtle">
         {{ t('users.emptyBody') }}
+      </p>
+      <RouterLink
+        :to="{ name: 'user-new' }"
+        class="mt-4 inline-flex min-h-11 items-center rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+      >
+        {{ t('users.new') }}
+      </RouterLink>
+    </div>
+
+    <div
+      v-if="isNoResults"
+      class="mt-4 rounded-container border border-line bg-surface-raised px-6 py-12 text-center"
+      data-test="users-no-results"
+    >
+      <p class="text-base font-semibold text-ink-strong">
+        {{ t('users.noMatches') }}
       </p>
     </div>
 
     <div
-      v-if="cursors.prev !== undefined || cursors.next !== undefined"
-      class="mt-4 flex items-center justify-between text-sm text-ink-muted"
+      v-if="!loading && (cursors.prev !== undefined || cursors.next !== undefined)"
+      class="mt-4 flex items-center justify-end gap-2 text-sm text-ink-muted"
     >
       <button
         type="button"
-        class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
+        class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 font-medium disabled:opacity-40"
         :disabled="cursors.prev === undefined"
         data-test="users-previous"
         @click="goTo(cursors.prev)"
@@ -519,7 +400,7 @@ async function confirmDelete(): Promise<void> {
       </button>
       <button
         type="button"
-        class="rounded-lg border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-sunken disabled:opacity-40"
+        class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface px-4 font-medium disabled:opacity-40"
         :disabled="cursors.next === undefined"
         data-test="users-next"
         @click="goTo(cursors.next)"
@@ -528,169 +409,14 @@ async function confirmDelete(): Promise<void> {
       </button>
     </div>
 
-    <ModalDialog
-      :open="formOpen"
-      :transition="true"
-      class="max-w-lg"
-      data-test="user-form"
-      @close="handleFormClose"
-    >
-      <form
-        class="p-6"
-        @submit.prevent="submit"
-        @keydown.enter.prevent="submit"
-      >
-        <h2
-          class="text-lg font-semibold"
-          data-test="user-form-title"
-        >
-          {{ formTitle }}
-        </h2>
-
-        <div class="mt-4 space-y-4">
-          <div>
-            <label
-              for="user-name"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.name') }}
-            </label>
-            <input
-              id="user-name"
-              v-model="form.name"
-              type="text"
-              required
-              maxlength="255"
-              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-              data-test="user-name-input"
-            >
-            <p
-              v-if="formErrors.name"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ formErrors.name }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="user-email"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.email') }}
-            </label>
-            <input
-              id="user-email"
-              v-model="form.email"
-              type="email"
-              required
-              maxlength="255"
-              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-              data-test="user-email-input"
-            >
-            <p
-              v-if="formErrors.email"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ formErrors.email }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="user-password"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('users.password') }}
-            </label>
-            <input
-              id="user-password"
-              v-model="form.password"
-              type="password"
-              :required="editingID === null"
-              minlength="8"
-              maxlength="255"
-              autocomplete="new-password"
-              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-              data-test="user-password-input"
-            >
-            <p
-              v-if="formErrors.password"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ formErrors.password }}
-            </p>
-            <p
-              v-else-if="editingID !== null"
-              class="mt-1 text-xs text-ink-subtle"
-            >
-              {{ t('users.passwordKeep') }}
-            </p>
-            <p
-              v-if="editingID !== null && !editingSelf"
-              class="mt-1 text-xs text-ink-subtle"
-            >
-              {{ t('users.temporaryPasswordHelp') }}
-            </p>
-          </div>
-
-          <div>
-            <label class="flex items-center gap-2 text-sm font-medium text-ink-strong">
-              <input
-                v-model="form.is_admin"
-                type="checkbox"
-                class="rounded border-line-strong"
-                :disabled="editingSelf"
-                data-test="user-admin-input"
-              >
-              {{ t('users.administrator') }}
-            </label>
-            <p class="mt-1 text-xs text-ink-subtle">
-              {{ t('users.administratorHelp') }}
-            </p>
-          </div>
-        </div>
-
-        <p
-          v-if="formErrors.form"
-          class="mt-4 rounded-lg bg-danger-surface px-3 py-2 text-sm text-danger-strong"
-          role="alert"
-          data-test="user-form-error"
-        >
-          {{ formErrors.form }}
-        </p>
-      </form>
-
-      <template #footer>
-        <div class="flex justify-end gap-3">
-          <button
-            type="button"
-            class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
-            @click="closeForm"
-          >
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
-            :disabled="saving"
-            data-test="user-save"
-            @click="submit"
-          >
-            {{ saving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
-      </template>
-    </ModalDialog>
-
     <ConfirmDialog
-      :open="pendingDelete !== null"
-      :title="t('users.deleteTitle')"
-      :body="t('users.deleteConfirm')"
-      :confirm-label="t('common.delete')"
+      :open="dialog !== null"
+      :title="dialogTitle"
+      :body="dialogBody"
+      :confirm-label="blocked ? undefined : t('common.delete')"
       :cancel-label="t('common.cancel')"
       @confirm="confirmDelete"
-      @cancel="pendingDelete = null"
+      @cancel="dialog = null"
     />
   </section>
 </template>

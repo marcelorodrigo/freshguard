@@ -121,7 +121,7 @@ describe('resolveNavigation', () => {
         { name: 'change-password', fullPath: '/change-password' },
         { setupRequired: false, user: user() },
       ),
-    ).toEqual({ name: 'items', replace: true });
+    ).toEqual({ name: 'today', replace: true });
   });
 
   it('keeps non-admins out of admin screens', () => {
@@ -130,7 +130,7 @@ describe('resolveNavigation', () => {
         { name: 'users', fullPath: '/users', requiresAuth: true, adminOnly: true },
         { setupRequired: false, user: user() },
       ),
-    ).toEqual({ name: 'items', replace: true });
+    ).toEqual({ name: 'today', replace: true });
   });
 
   it('lets admins into admin screens', () => {
@@ -149,10 +149,10 @@ describe('safeRedirect', () => {
   });
 
   it('rejects external and auth-screen redirects', () => {
-    expect(safeRedirect('https://example.com')).toBe('/items');
-    expect(safeRedirect('//example.com')).toBe('/items');
-    expect(safeRedirect('/login')).toBe('/items');
-    expect(safeRedirect('/setup/import')).toBe('/items');
-    expect(safeRedirect(['/items'])).toBe('/items');
+    expect(safeRedirect('https://example.com')).toBe('/');
+    expect(safeRedirect('//example.com')).toBe('/');
+    expect(safeRedirect('/login')).toBe('/');
+    expect(safeRedirect('/setup/import')).toBe('/');
+    expect(safeRedirect(['/items'])).toBe('/');
   });
 });

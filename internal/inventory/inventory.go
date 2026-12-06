@@ -117,8 +117,11 @@ type Tag struct {
 // ItemPage is one page of items and the links to its neighbours.
 type ItemPage struct {
 	Items []Item
-	// Q is the filter the page answers, trimmed.
+	// Q is the search the page answers, trimmed.
 	Q string
+	// Filters are the exact filters the page answers, keyed by the query
+	// parameter that spells them.
+	Filters map[string]string
 	pagination.Page
 }
 
@@ -162,10 +165,17 @@ type LocationPatch struct {
 
 // ItemInput is the payload of item creation.
 type ItemInput struct {
+	// ID is optional. A client that sends one makes the create idempotent: a
+	// retried request with the same id answers the original item and writes
+	// nothing. An absent id is generated server-side.
+	ID          string
 	Name        string
 	Barcode     string
 	Description string
 	Tags        []string
+	// Batch is the optional first batch, written in the same transaction as
+	// the item so "I bought milk" is one write.
+	Batch *BatchInput
 }
 
 // ItemPatch is a subset of the fields PATCH /items/{id} may change. A nil

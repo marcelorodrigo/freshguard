@@ -84,7 +84,7 @@ The 8-Tab budget is what keeps "attention-first" honest: a design that buries Qu
 - `scroll-behavior: smooth` is **banned outright**.
 - No motion carries meaning on its own.
 
-This split is forced by the markup that exists today: `AppShell`'s drawer is `transition-transform duration-200`, and `ModalDialog` mixes `scale` with a plain opacity fade inside one utility string.
+Today the split shows up as `motion-safe:transition-[opacity,scale]` on the dialog panel in `web/src/components/dialogChrome.ts`, an opacity-only fade on its backdrop and on the toast, and `motion-safe:animate-pulse` on the loading skeletons — so a reduced-motion reader gets the same states with no movement at all.
 
 ## 6. Announcement and route changes
 
@@ -122,11 +122,11 @@ Five, each run at **360 and 1440**, in **both schemes** and **both locales**, wi
 
 | # | Scenario | Walks |
 | --- | --- | --- |
-| 1 | What needs my attention today? | Dashboard scan → open the thing that expires |
+| 1 | What needs my attention today? | Today scan → open the thing that expires |
 | 2 | Find it and use it up | tiered search → Quick Consume one **Batch** |
 | 3 | Get it in the door | add an **Item** with **Batches**, barcode prefill where camera and network allow |
 | 4 | Where is it? | Locations tree → Items filtered to one **Location** |
-| 5 | First run on a phone | setup probe → login → Dashboard |
+| 5 | First run on a phone | setup probe → login → Today |
 
 This set is also the literal script the release checklist walks (and this work's one delivery walks in the merge pull request), and the "after" half of each prototype's before/after.
 
@@ -141,7 +141,7 @@ Two halves, deliberately different in cost and frequency.
 - One `web/src/a11y.test.ts` holding a table of `(name, mount)` cases through a shared `expectAccessible()` helper. One file, not an assertion sprinkled through every view test, so the gate is legible and the ruleset changes in one line.
 - The token-pair contrast test of §2, per scheme.
 - The motion source sweep of §5.
-- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth. It arrives with the shell that owns the budget — the shipped shell has ten, so it cannot be a gate before the drawer is gone.
+- The shell's tab-order check: seven focusable stops before `main`, so the first content action is the eighth. It lives with the shell that owns the budget, in `web/src/components/AppShell.test.ts`, and a tenth stop fails the build rather than a review.
 
 **Gates every release** — needs a device and a person, recorded in the release pull request's body rather than blocking feature work:
 
@@ -152,11 +152,11 @@ Two halves, deliberately different in cost and frequency.
 | Desktop Chrome | NVDA |
 | Desktop Safari | VoiceOver |
 
-The automated gates do not exist in the shipped tree: `web/src/contrast.ts` is the instrument ADR 0002 ships, with no test yet using it. [ADR 0008](adr/0008-delivery-and-verification.md) is where they land — the first slice of the redesign branch adds them, the shell's slice adds the tab-order check, and every slice after keeps them green. Until the merge, that branch carries a `pending` list naming the slice that covers each route still unbuilt; it is a build scaffold rather than an exception, so the merge fails while it is non-empty and the delivered tree owes this bar whole.
+The automated gates land on the redesign branch and every slice keeps them green: `web/src/tokenPairs.test.ts` and `web/src/motion.test.ts` arrive with the first slice, `web/src/a11y.test.ts` mounts every named route the router registers — sixteen by the merge, the five auth and settings routes included — and fails when a route is not in its table, and the shell's slice adds the tab-order check. The `pending` map those slices used was a build scaffold rather than an exception, and it retired with its last entry: the delivered tree owes this bar whole, with no route excluded.
 
 ## 12. What this hands to the redesign
 
-- The **palette** ships with its token-pair list, passing §2 in both schemes. A colour decision is not finished until its pairs are listed and green. [`docs/adr/0002`](adr/0002-visual-identity.md) is the first palette to arrive that way: its 25 pairs and its state-mark rule are the shape this section expects, and implementing them is where §2's test first exists.
+- The **palette** ships with its token-pair list, passing §2 in both schemes. A colour decision is not finished until its pairs are listed and green. [`docs/adr/0002`](adr/0002-visual-identity.md) is the first palette to arrive that way: its 25 pairs and its state-mark rule are the shape this section expects, and the redesign's first slice makes them a test.
 - The **navigation and home** arrive as [`docs/adr/0003`](adr/0003-navigation-and-home.md): three destinations in one order at every width, the attention-first `/` built from two existing reads, and the measured shell budget §4 is checked against — seven focusable stops before `main`, so the theme control has to be one tab stop and the first content action is the eighth.
 - The **Items list** arrives as [`docs/adr/0004`](adr/0004-items-discovery.md): one row at every width rather than a table that hides fields, two controls per row, selection as a mode, one sort control, a location filter behind a disclosure below 1024 px, and the collection in the URL. It is the first screen where §3's no-horizontal-scrolling rule and its target sizes are decided by the presentation rather than by a stylesheet.
 - The **add, edit and consume workflows** arrive as [`docs/adr/0005`](adr/0005-add-edit-and-quick-consume.md): one page per intent, the first batch saved with the Item, optional fields behind one disclosure, a batch editor inserted into the list, and consume confirmed in the row rather than in a dialog. It is the record that counts activations as well as tab stops.

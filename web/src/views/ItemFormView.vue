@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
@@ -24,22 +24,27 @@ import {
 } from '../api';
 import { isValidBarcode, prefillFields, type Prefill } from '../barcode';
 import BarcodeScanner from '../components/BarcodeScanner.vue';
+import BatchEditor from '../components/BatchEditor.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import Disclosure from '../components/Disclosure.vue';
 import TagInput from '../components/TagInput.vue';
+import { addDaysISO, isISODate } from '../dates';
 import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
-import { formatDate, formatDateTime } from '../format';
+import { formatDate } from '../format';
 import { pushToast } from '../toast';
+import { newUUIDv7 } from '../uuid';
 
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
-const isCreate = computed(() => route.name === 'item-new');
+const isCreate = computed(() => route.name === 'item-new' && existingID.value === null);
 const item = ref<ItemDetail | null>(null);
 const suggestions = ref<Tag[]>([]);
 const loading = ref(true);
 const saving = ref(false);
 const failure = ref('');
+const detailsOpen = ref(false);
 
 const form = reactive({
   name: '',
@@ -52,8 +57,36 @@ const errors = reactive({
   name: '',
   barcode: '',
   description: '',
+  tags: '',
   form: '',
 });
+
+const firstBatch = reactive<BatchInput>({
+  location_id: '',
+  expires_at: '',
+  quantity: 1,
+});
+
+const firstBatchErrors = reactive({
+  location_id: '',
+  expires_at: '',
+  quantity: '',
+  form: '',
+});
+
+/** The client names the Item so a Retry returns the original instead of a second. */
+const draftID = ref('');
+
+/**
+ * The exact payload an unanswered create sent. A retry resends it, because the
+ * server may already hold it and would answer with that Item, not the edits
+ * made since.
+ */
+const ambiguousAttempt = ref<ItemInput | null>(null);
+
+/** Set when an ambiguous create is reconciled: the draft becomes an edit. */
+const existingID = ref<string | null>(null);
+let skipNextLoad = false;
 
 const quantity = computed(() => item.value?.quantity ?? 0);
 
@@ -62,17 +95,22 @@ const lookupPending = ref(false);
 const lastLookup = ref('');
 let lookupSequence = 0;
 
+/**
+ * Bumped whenever a new form takes over, so a late save cannot steer a draft
+ * that replaced the one it was submitted from.
+ */
+let formGeneration = 0;
+
 const locations = ref<Location[]>([]);
 const locationsLoading = ref(false);
 const locationsError = ref('');
-const showCreatedAt = ref(false);
 const batchFormOpen = ref(false);
 const editingBatchID = ref<string | null>(null);
 const batchSaving = ref(false);
 const pendingBatchDelete = ref<Batch | null>(null);
 const refreshError = ref('');
 
-const batchForm = reactive({
+const batchForm = reactive<BatchInput>({
   location_id: '',
   expires_at: '',
   quantity: 1,
@@ -85,6 +123,17 @@ const batchErrors = reactive({
   form: '',
 });
 
+/** Where a new batch's editor belongs: the row the new expiry sorts before. */
+const newBatchIndex = computed(() => {
+  if (!batchFormOpen.value || editingBatchID.value !== null) {
+    return -1;
+  }
+
+  const index = batches.value.findIndex((batch) => batch.expires_at > batchForm.expires_at);
+
+  return index === -1 ? batches.value.length : index;
+});
+
 /** Batches always read in expiry order, matching the old relation manager. */
 const batches = computed(() =>
   [...(item.value?.batches ?? [])].sort(
@@ -94,18 +143,8 @@ const batches = computed(() =>
   ),
 );
 
-function toISODate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-/** The old date picker defaulted to a week from today. */
 function defaultExpiresAt(): string {
-  const date = new Date();
-  date.setDate(date.getDate() + 7);
-  return toISODate(date);
+  return addDaysISO(7);
 }
 
 async function loadLocations(): Promise<void> {
@@ -118,6 +157,10 @@ async function loadLocations(): Promise<void> {
     locations.value = await listEveryPage((cursor) =>
       listLocations({ limit: 100, cursor }),
     );
+
+    if (isCreate.value && firstBatch.location_id === '') {
+      firstBatch.location_id = locations.value[0]?.id ?? '';
+    }
   } catch (error) {
     locations.value = [];
     locationsError.value = t(errorMessageKey(error));
@@ -135,15 +178,21 @@ async function loadSuggestions(): Promise<void> {
 }
 
 async function load(): Promise<void> {
+  formGeneration += 1;
   loading.value = true;
   failure.value = '';
   errors.form = '';
+  firstBatchErrors.location_id = '';
+  firstBatchErrors.expires_at = '';
+  firstBatchErrors.quantity = '';
+  firstBatchErrors.form = '';
   batchFormOpen.value = false;
   editingBatchID.value = null;
   pendingBatchDelete.value = null;
   scannerOpen.value = false;
   lookupPending.value = false;
   lastLookup.value = '';
+  detailsOpen.value = false;
   lookupSequence += 1;
 
   try {
@@ -153,6 +202,12 @@ async function load(): Promise<void> {
       form.barcode = '';
       form.description = '';
       form.tags = [];
+      firstBatch.location_id = '';
+      firstBatch.expires_at = defaultExpiresAt();
+      firstBatch.quantity = 1;
+      draftID.value = newUUIDv7();
+      ambiguousAttempt.value = null;
+      existingID.value = null;
     } else {
       const detail = await getItem(String(route.params.id ?? ''));
       item.value = detail;
@@ -161,8 +216,9 @@ async function load(): Promise<void> {
       form.description = detail.description;
       form.tags = [...detail.tags];
       lastLookup.value = detail.barcode.trim();
-      void loadLocations();
     }
+
+    void loadLocations();
     void loadSuggestions();
   } catch (error) {
     failure.value = t(errorMessageKey(error));
@@ -172,6 +228,11 @@ async function load(): Promise<void> {
 }
 
 watch(() => route.fullPath, () => {
+  // Adopting a reconciled create changes the route, not the draft.
+  if (skipNextLoad) {
+    skipNextLoad = false;
+    return;
+  }
   void load();
 }, { immediate: true });
 
@@ -306,10 +367,8 @@ async function runLookup(raw: string): Promise<void> {
   }
 }
 
-function validate(): boolean {
+function validateName(): boolean {
   const name = form.name.trim();
-  const barcode = form.barcode.trim();
-  const description = form.description.trim();
 
   if (name === '') {
     errors.name = t('errors.required');
@@ -318,35 +377,224 @@ function validate(): boolean {
   } else {
     errors.name = '';
   }
-  errors.barcode = barcode.length > 255 ? t('errors.max') : '';
-  errors.description = description.length > 1000 ? t('errors.max') : '';
 
-  return errors.name === '' && errors.barcode === '' && errors.description === '';
+  return errors.name === '';
 }
 
-async function submit(): Promise<void> {
-  errors.form = '';
-  if (!validate()) {
-    return;
+function validateBarcode(): boolean {
+  errors.barcode = form.barcode.trim().length > 255 ? t('errors.max') : '';
+  return errors.barcode === '';
+}
+
+function validateDescription(): boolean {
+  errors.description = form.description.trim().length > 1000 ? t('errors.max') : '';
+  return errors.description === '';
+}
+
+type BatchField = 'location_id' | 'expires_at' | 'quantity';
+
+function batchFieldError(input: BatchInput, field: BatchField): string {
+  switch (field) {
+    case 'location_id':
+      return input.location_id === '' ? t('errors.required') : '';
+    case 'expires_at':
+      if (input.expires_at === '') {
+        return t('errors.required');
+      }
+      return isISODate(input.expires_at) ? '' : t('errors.date');
+    default:
+      return !Number.isInteger(input.quantity) || input.quantity < 1 ? t('errors.min') : '';
+  }
+}
+
+function validateFirstBatchField(field: BatchField): void {
+  firstBatchErrors[field] = batchFieldError(firstBatch, field);
+}
+
+function validateFirstBatch(): boolean {
+  for (const field of ['location_id', 'expires_at', 'quantity'] as const) {
+    validateFirstBatchField(field);
   }
 
-  saving.value = true;
-  const input: ItemInput = {
+  return (
+    firstBatchErrors.location_id === '' &&
+    firstBatchErrors.expires_at === '' &&
+    firstBatchErrors.quantity === ''
+  );
+}
+
+function focusField(id: string): void {
+  void nextTick(() => document.getElementById(id)?.focus());
+}
+
+/** On submit, the first invalid field is the one the form is asking about. */
+function focusFirstInvalid(create: boolean): void {
+  const order: [string, string][] = [
+    ['item-barcode', errors.barcode],
+    ['item-name', errors.name],
+  ];
+  if (create) {
+    order.push(
+      ['first-batch-quantity', firstBatchErrors.quantity],
+      ['first-batch-location', firstBatchErrors.location_id],
+      ['first-batch-expires', firstBatchErrors.expires_at],
+    );
+  }
+  // A field inside the closed disclosure cannot take focus; its message
+  // appears when the disclosure opens.
+  if (!create || detailsOpen.value) {
+    order.push(['item-description', errors.description]);
+  }
+
+  const first = order.find(([, message]) => message !== '');
+  if (first !== undefined) {
+    focusField(first[0]);
+  }
+}
+
+function applyViolations(error: ApiError): void {
+  for (const { field, rule } of error.violations) {
+    const message = t(fieldErrorKey(rule));
+
+    switch (field) {
+      case 'name':
+      case 'barcode':
+      case 'description':
+      case 'tags':
+        errors[field] = message;
+        break;
+      case 'location_id':
+        if (isCreate.value) {
+          firstBatchErrors.location_id = message;
+        } else {
+          batchErrors.location_id = message;
+        }
+        break;
+      case 'expires_at':
+        if (isCreate.value) {
+          firstBatchErrors.expires_at = message;
+        } else {
+          batchErrors.expires_at = message;
+        }
+        break;
+      case 'quantity':
+        if (isCreate.value) {
+          firstBatchErrors.quantity = message;
+        } else {
+          batchErrors.quantity = message;
+        }
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+function buildInput(): ItemInput {
+  return {
     name: form.name.trim(),
     barcode: form.barcode.trim(),
     description: form.description.trim(),
     tags: [...form.tags],
   };
+}
+
+/** Whether the form holds values the attempt did not send. */
+function editedSince(attempt: ItemInput): boolean {
+  const compare = (a: string, b: string): number => a.localeCompare(b);
+  const tags = [...form.tags].sort(compare).join('\n');
+  const sent = [...attempt.tags].sort(compare).join('\n');
+
+  return (
+    form.name.trim() !== attempt.name ||
+    form.barcode.trim() !== (attempt.barcode ?? '') ||
+    form.description.trim() !== (attempt.description ?? '') ||
+    tags !== sent ||
+    firstBatch.location_id !== (attempt.batch?.location_id ?? '') ||
+    firstBatch.expires_at !== (attempt.batch?.expires_at ?? '') ||
+    firstBatch.quantity !== (attempt.batch?.quantity ?? 1)
+  );
+}
+
+/**
+ * Sends a create and reports it. After an unanswered attempt the original
+ * payload is the only one the server can recognize, and the response describes
+ * that payload — not the edits made since, which stay in the form to be saved.
+ */
+async function createAndReport(): Promise<void> {
+  const generation = formGeneration;
+  const sent: ItemInput = ambiguousAttempt.value ?? {
+    ...buildInput(),
+    id: draftID.value,
+    batch: {
+      location_id: firstBatch.location_id,
+      expires_at: firstBatch.expires_at,
+      quantity: firstBatch.quantity,
+    },
+  };
+
+  let created: ItemDetail;
+  try {
+    created = await createItem(sent);
+  } catch (error) {
+    // A validation refusal wrote nothing, so a corrected create may follow;
+    // anything else may have been written, so its payload must be resent.
+    ambiguousAttempt.value = error instanceof ApiError && error.status < 500 ? null : sent;
+    throw error;
+  }
+
+  // Cancel stays available while the request runs: another draft may own the
+  // form by now, and this response must not navigate away from it.
+  if (generation !== formGeneration) {
+    return;
+  }
+
+  ambiguousAttempt.value = null;
+
+  if (editedSince(sent)) {
+    // The Item holds what the attempt sent; these edits are not in it yet.
+    existingID.value = created.id;
+    draftID.value = created.id;
+    item.value = created;
+    pushToast({ level: 'info', title: t('items.createdWithChanges') });
+    skipNextLoad = true;
+    await router.replace({ name: 'item-edit', params: { id: created.id } });
+    return;
+  }
+
+  pushToast({ level: 'success', title: t('items.created') });
+  await router.push({ name: 'items' });
+}
+
+async function submit(): Promise<void> {
+  errors.form = '';
+
+  const validItem = [validateName(), validateBarcode(), validateDescription()].every(Boolean);
+  const validBatch = !isCreate.value || validateFirstBatch();
+
+  if (!validItem || !validBatch) {
+    errors.form = t('items.checkFields');
+    focusFirstInvalid(isCreate.value);
+    return;
+  }
+
+  saving.value = true;
+
+  const generation = formGeneration;
 
   try {
     if (isCreate.value) {
-      await createItem(input);
-      pushToast({ level: 'success', title: t('items.created') });
-      await router.push({ name: 'items' });
+      await createAndReport();
       return;
     }
 
-    const updated = await updateItem(String(route.params.id ?? ''), input);
+    const updated = await updateItem(
+      existingID.value ?? String(route.params.id ?? ''),
+      buildInput(),
+    );
+    if (generation !== formGeneration) {
+      return;
+    }
     item.value = updated;
     form.name = updated.name;
     form.barcode = updated.barcode;
@@ -357,18 +605,18 @@ async function submit(): Promise<void> {
     lookupPending.value = false;
     pushToast({ level: 'success', title: t('items.updated') });
   } catch (error) {
-    if (error instanceof ApiError) {
-      for (const { field, rule } of error.violations) {
-        if (field in errors) {
-          errors[field as keyof typeof errors] = t(fieldErrorKey(rule));
-        }
-      }
-      errors.form = t(errorMessageKey(error));
-    } else {
-      errors.form = t(errorMessageKey(error));
+    if (generation !== formGeneration) {
+      return;
     }
+    if (error instanceof ApiError) {
+      applyViolations(error);
+    }
+    errors.form = t(errorMessageKey(error));
+    focusFirstInvalid(isCreate.value);
   } finally {
-    saving.value = false;
+    if (generation === formGeneration) {
+      saving.value = false;
+    }
   }
 }
 
@@ -377,6 +625,10 @@ function resetBatchErrors(): void {
   batchErrors.expires_at = '';
   batchErrors.quantity = '';
   batchErrors.form = '';
+}
+
+function clearBatchError(field: 'location_id' | 'expires_at' | 'quantity'): void {
+  batchErrors[field] = '';
 }
 
 function openCreateBatch(): void {
@@ -468,32 +720,30 @@ function removeBatchLocally(batchID: string): void {
   };
 }
 
-function validateBatch(): boolean {
-  batchErrors.location_id = batchForm.location_id === '' ? t('errors.required') : '';
-  batchErrors.expires_at = batchForm.expires_at === '' ? t('errors.required') : '';
-
-  const quantity = Number(batchForm.quantity);
-  batchErrors.quantity = !Number.isInteger(quantity) || quantity < 1 ? t('errors.min') : '';
-
-  return batchErrors.location_id === '' &&
-    batchErrors.expires_at === '' &&
-    batchErrors.quantity === '';
+function validateBatchFormField(field: BatchField): void {
+  batchErrors[field] = batchFieldError(batchForm, field);
 }
 
-async function saveBatch(): Promise<void> {
+function validateBatch(input: BatchInput): boolean {
+  for (const field of ['location_id', 'expires_at', 'quantity'] as const) {
+    batchErrors[field] = batchFieldError(input, field);
+  }
+
+  return (
+    batchErrors.location_id === '' &&
+    batchErrors.expires_at === '' &&
+    batchErrors.quantity === ''
+  );
+}
+
+async function saveBatch(input: BatchInput): Promise<void> {
   if (batchSaving.value) {
     return;
   }
   batchErrors.form = '';
-  if (!validateBatch()) {
+  if (!validateBatch(input)) {
     return;
   }
-
-  const input: BatchInput = {
-    location_id: batchForm.location_id,
-    expires_at: batchForm.expires_at,
-    quantity: Number(batchForm.quantity),
-  };
 
   const itemID = String(route.params.id ?? '');
   const editingID = editingBatchID.value;
@@ -509,11 +759,7 @@ async function saveBatch(): Promise<void> {
     }
   } catch (error) {
     if (error instanceof ApiError) {
-      for (const { field, rule } of error.violations) {
-        if (field in batchErrors) {
-          batchErrors[field as keyof typeof batchErrors] = t(fieldErrorKey(rule));
-        }
-      }
+      applyViolations(error);
     }
     batchErrors.form = t(errorMessageKey(error));
     return;
@@ -548,188 +794,421 @@ async function confirmDeleteBatch(): Promise<void> {
 </script>
 
 <template>
-  <section class="max-w-3xl">
-    <RouterLink
-      :to="{ name: 'items' }"
-      class="text-sm font-medium text-accent hover:underline"
-    >
-      {{ t('items.backToItems') }}
-    </RouterLink>
-    <h1 class="mt-2 text-2xl font-semibold tracking-tight">
+  <section class="max-w-3xl pb-24">
+    <h1 class="text-2xl font-semibold tracking-tight">
       {{ isCreate ? t('items.createTitle') : t('items.editTitle') }}
     </h1>
 
     <p
       v-if="loading"
       class="mt-6 text-sm text-ink-subtle"
+      data-test="item-loading"
     >
       {{ t('common.loading') }}
     </p>
 
-    <p
+    <div
       v-else-if="failure"
       class="mt-6 rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong"
       role="alert"
+      data-test="item-load-error"
     >
-      {{ failure }}
-    </p>
+      <p>{{ failure }}</p>
+      <button
+        type="button"
+        class="mt-2 min-h-11 font-semibold underline"
+        data-test="item-load-retry"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </button>
+    </div>
 
     <form
       v-else
       class="mt-6 space-y-6"
       @submit.prevent="submit"
     >
-      <div class="rounded-xl border border-line bg-surface-raised p-6">
-        <h2 class="text-lg font-semibold">
-          {{ t('items.basicInformation') }}
-        </h2>
-
-        <div class="mt-4 space-y-4">
-          <div>
-            <label
-              for="item-name"
-              class="block text-sm font-medium text-ink-strong"
+      <div class="rounded-xl border border-line bg-surface-raised p-4 sm:p-6">
+        <div>
+          <label
+            for="item-barcode"
+            class="block text-sm font-medium text-ink-strong"
+          >
+            {{ t('common.barcode') }}
+          </label>
+          <div class="mt-1 flex gap-2">
+            <!-- The scan is the first content action (ADR 0005, decision 6). -->
+            <button
+              type="button"
+              class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border border-line-strong text-ink-muted hover:bg-surface-sunken"
+              :aria-label="t('barcode.scan')"
+              data-test="barcode-scan"
+              @click="openScanner"
             >
-              {{ t('common.name') }} <span class="text-danger">*</span>
-            </label>
+              <svg
+                class="size-5"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path d="M1.5 4.5h1.5v11H1.5v-11Zm3 0h2v11h-2v-11Zm3.5 0h1v11h-1v-11Zm2.5 0h2.5v11H10.5v-11Zm4 0h1v11h-1v-11Zm2.5 0h2v11h-2v-11Z" />
+              </svg>
+            </button>
             <input
-              id="item-name"
-              v-model="form.name"
+              id="item-barcode"
+              v-model="form.barcode"
               type="text"
-              required
               maxlength="255"
-              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-              data-test="item-name"
-              @input="errors.name = ''"
+              inputmode="numeric"
+              class="min-h-11 min-w-0 flex-1 rounded-control border border-line-strong px-3 text-sm focus:border-accent-focus focus:outline-none"
+              :aria-invalid="errors.barcode !== ''"
+              aria-describedby="item-barcode-error"
+              data-test="item-barcode"
+              @input="markBarcodeChanged"
+              @blur="lookupFromInput"
             >
-            <p
-              v-if="errors.name"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ errors.name }}
-            </p>
           </div>
-
-          <div>
-            <label
-              for="item-barcode"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.barcode') }}
-            </label>
-            <div class="mt-1 flex gap-2">
-              <input
-                id="item-barcode"
-                v-model="form.barcode"
-                type="text"
-                maxlength="255"
-                inputmode="numeric"
-                class="min-w-0 flex-1 rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-                data-test="item-barcode"
-                @input="markBarcodeChanged"
-                @blur="lookupFromInput"
-              >
-              <button
-                type="button"
-                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong text-ink-muted hover:bg-surface-sunken"
-                :aria-label="t('barcode.scan')"
-                data-test="barcode-scan"
-                @click="openScanner"
-              >
-                <svg
-                  class="size-5"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path d="M1.5 4.5h1.5v11H1.5v-11Zm3 0h2v11h-2v-11Zm3.5 0h1v11h-1v-11Zm2.5 0h2.5v11H10.5v-11Zm4 0h1v11h-1v-11Zm2.5 0h2v11h-2v-11Z" />
-                </svg>
-              </button>
-            </div>
-            <p
-              v-if="lookupPending"
-              class="mt-1 text-xs text-ink-subtle"
-              data-test="barcode-looking-up"
-            >
-              {{ t('barcode.lookingUp') }}
-            </p>
-            <p
-              v-if="errors.barcode"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ errors.barcode }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="item-description"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.description') }}
-            </label>
-            <textarea
-              id="item-description"
-              v-model="form.description"
-              rows="4"
-              maxlength="1000"
-              class="mt-1 w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-              data-test="item-description"
-              @input="errors.description = ''"
-            />
-            <p
-              v-if="errors.description"
-              class="mt-1 text-sm text-danger"
-            >
-              {{ errors.description }}
-            </p>
-          </div>
+          <p
+            v-if="lookupPending"
+            class="mt-1 text-xs text-ink-subtle"
+            data-test="barcode-looking-up"
+          >
+            {{ t('barcode.lookingUp') }}
+          </p>
+          <p
+            v-if="errors.barcode"
+            id="item-barcode-error"
+            class="mt-1 text-sm text-danger"
+            data-test="item-barcode-error"
+          >
+            {{ errors.barcode }}
+          </p>
         </div>
-      </div>
 
-      <div class="rounded-xl border border-line bg-surface-raised p-6">
-        <h2 class="text-lg font-semibold">
-          {{ t('items.inventoryDetails') }}
-        </h2>
+        <div class="mt-4">
+          <label
+            for="item-name"
+            class="block text-sm font-medium text-ink-strong"
+          >
+            {{ t('common.name') }} <span class="text-danger">*</span>
+          </label>
+          <input
+            id="item-name"
+            v-model="form.name"
+            type="text"
+            maxlength="255"
+            class="mt-1 min-h-11 w-full rounded-control border border-line-strong px-3 text-sm focus:border-accent-focus focus:outline-none"
+            :aria-invalid="errors.name !== ''"
+            aria-describedby="item-name-error"
+            data-test="item-name"
+            @input="errors.name = ''"
+            @blur="validateName"
+          >
+          <p
+            v-if="errors.name"
+            id="item-name-error"
+            class="mt-1 text-sm text-danger"
+            data-test="item-name-error"
+          >
+            {{ errors.name }}
+          </p>
+        </div>
 
-        <div class="mt-4 space-y-4">
-          <div v-if="!isCreate">
-            <label
-              for="item-quantity"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.quantity') }}
-            </label>
-            <input
-              id="item-quantity"
-              :value="quantity"
-              type="text"
-              readonly
-              class="mt-1 w-32 rounded-lg border border-line bg-surface-sunken px-3 py-2 text-sm text-ink-strong"
-              data-test="item-quantity"
-            >
-            <p class="mt-1 text-xs text-ink-subtle">
-              {{ t('items.quantityHelp') }}
-            </p>
-          </div>
-
-          <div>
-            <label
-              for="item-tags"
-              class="block text-sm font-medium text-ink-strong"
-            >
-              {{ t('common.tags') }}
-            </label>
-            <div class="mt-1">
-              <TagInput
-                v-model="form.tags"
-                :suggestions="suggestions"
-                input-id="item-tags"
+        <div class="mt-4">
+          <Disclosure
+            :label="t('items.descriptionAndTags')"
+            :open="detailsOpen"
+            trigger-class="min-h-11 rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
+            trigger-test="description-tags-toggle"
+            panel-class="mt-3 space-y-4"
+            @update:open="detailsOpen = $event"
+          >
+            <div>
+              <label
+                for="item-description"
+                class="block text-sm font-medium text-ink-strong"
+              >
+                {{ t('common.description') }}
+              </label>
+              <textarea
+                id="item-description"
+                v-model="form.description"
+                rows="4"
+                maxlength="1000"
+                class="mt-1 w-full rounded-control border border-line-strong px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
+                :aria-invalid="errors.description !== ''"
+                aria-describedby="item-description-error"
+                data-test="item-description"
+                @input="errors.description = ''"
+                @blur="validateDescription"
               />
+              <p
+                v-if="errors.description"
+                id="item-description-error"
+                class="mt-1 text-sm text-danger"
+                data-test="item-description-error"
+              >
+                {{ errors.description }}
+              </p>
             </div>
-          </div>
+
+            <div>
+              <label
+                for="item-tags"
+                class="block text-sm font-medium text-ink-strong"
+              >
+                {{ t('common.tags') }}
+              </label>
+              <div class="mt-1">
+                <TagInput
+                  v-model="form.tags"
+                  :suggestions="suggestions"
+                  input-id="item-tags"
+                />
+              </div>
+              <p
+                v-if="errors.tags"
+                class="mt-1 text-sm text-danger"
+                data-test="item-tags-error"
+              >
+                {{ errors.tags }}
+              </p>
+            </div>
+          </Disclosure>
         </div>
       </div>
+
+      <div
+        v-if="isCreate"
+        class="rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
+        data-test="first-batch"
+      >
+        <BatchEditor
+          v-model="firstBatch"
+          :heading="t('items.firstBatch')"
+          :errors="firstBatchErrors"
+          :locations="locations"
+          :locations-loading="locationsLoading"
+          :locations-error="locationsError"
+          :saving="false"
+          hide-actions
+          id-prefix="first-batch"
+          test-prefix="first-batch"
+          @clear="(field) => { firstBatchErrors[field] = ''; }"
+          @blur="validateFirstBatchField"
+          @retry-locations="loadLocations"
+        />
+      </div>
+
+      <section
+        v-if="!isCreate"
+        class="rounded-xl border border-line bg-surface-raised p-4 sm:p-6"
+        data-test="batches-section"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">
+              {{ t('items.batches') }}
+            </h2>
+            <p class="mt-1 text-sm text-ink-muted">
+              {{ t('common.quantity') }}:
+              <span
+                class="font-semibold text-ink-strong tabular-nums"
+                data-test="item-quantity"
+              >{{ quantity }}</span>
+              <span class="ml-1 text-xs text-ink-subtle">{{ t('items.quantityHelp') }}</span>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex min-h-11 items-center gap-2 rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+            :disabled="batchSaving"
+            data-test="new-batch"
+            @click="openCreateBatch"
+          >
+            {{ t('items.newBatch') }}
+          </button>
+        </div>
+
+        <p
+          v-if="batches.length === 0 && !batchFormOpen"
+          class="mt-4 text-sm text-ink-subtle"
+          data-test="batches-empty"
+        >
+          {{ t('items.noBatches') }}
+        </p>
+
+        <div
+          v-if="batches.length > 0 || batchFormOpen"
+          class="mt-4 overflow-x-auto rounded-xl border border-line"
+        >
+          <table class="min-w-full divide-y divide-line text-sm">
+            <thead class="bg-surface-sunken">
+              <tr>
+                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                  {{ t('common.location') }}
+                </th>
+                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                  {{ t('items.expirationDate') }}
+                </th>
+                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                  {{ t('common.quantity') }}
+                </th>
+                <th class="min-h-11 px-3 py-3 text-right font-semibold text-ink-muted">
+                  {{ t('common.actions') }}
+                </th>
+              </tr>
+            </thead>
+
+            <tbody class="divide-y divide-line-muted">
+              <template
+                v-for="(batch, index) in batches"
+                :key="batch.id"
+              >
+                <tr
+                  v-if="batchFormOpen && editingBatchID === null && index === newBatchIndex"
+                  data-test="batch-editor-row"
+                >
+                  <td
+                    colspan="4"
+                    class="bg-surface-sunken px-3 py-4"
+                  >
+                    <BatchEditor
+                      v-model="batchForm"
+                      :heading="t('items.newBatch')"
+                      :errors="batchErrors"
+                      :locations="locations"
+                      :locations-loading="locationsLoading"
+                      :locations-error="locationsError"
+                      :saving="batchSaving"
+                      @save="saveBatch"
+                      @cancel="cancelBatchForm"
+                      @clear="clearBatchError"
+                      @blur="validateBatchFormField"
+                      @retry-locations="loadLocations"
+                    />
+                  </td>
+                </tr>
+
+                <tr
+                  v-if="batchFormOpen && editingBatchID === batch.id"
+                  data-test="batch-editor-row"
+                >
+                  <td
+                    colspan="4"
+                    class="bg-surface-sunken px-3 py-4"
+                  >
+                    <BatchEditor
+                      v-model="batchForm"
+                      :heading="t('items.editBatch')"
+                      :errors="batchErrors"
+                      :locations="locations"
+                      :locations-loading="locationsLoading"
+                      :locations-error="locationsError"
+                      :saving="batchSaving"
+                      @save="saveBatch"
+                      @cancel="cancelBatchForm"
+                      @clear="clearBatchError"
+                      @blur="validateBatchFormField"
+                      @retry-locations="loadLocations"
+                    />
+                  </td>
+                </tr>
+
+                <tr
+                  class="hover:bg-surface-sunken"
+                  data-test="batch-row"
+                >
+                  <td
+                    class="px-3 py-3 font-medium"
+                    data-test="batch-location-value"
+                  >
+                    {{ batch.location.name }}
+                  </td>
+                  <td
+                    class="px-3 py-3 whitespace-nowrap"
+                    data-test="batch-expires-value"
+                  >
+                    {{ formatDate(batch.expires_at) }}
+                  </td>
+                  <td
+                    class="px-3 py-3 tabular-nums"
+                    data-test="batch-quantity-value"
+                  >
+                    {{ batch.quantity }}
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex min-h-11 justify-end gap-2">
+                      <button
+                        type="button"
+                        class="min-h-11 rounded-control border border-line-strong px-3 text-xs font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
+                        :disabled="batchSaving"
+                        data-test="batch-edit"
+                        @click="openEditBatch(batch)"
+                      >
+                        {{ t('common.edit') }}
+                      </button>
+                      <button
+                        type="button"
+                        class="min-h-11 rounded-control border border-danger-line px-3 text-xs font-medium text-danger-strong hover:bg-danger-surface disabled:opacity-60"
+                        :disabled="batchSaving"
+                        data-test="batch-delete"
+                        @click="askDeleteBatch(batch)"
+                      >
+                        {{ t('common.delete') }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+
+              <tr
+                v-if="batchFormOpen && editingBatchID === null && newBatchIndex === batches.length"
+                data-test="batch-editor-row"
+              >
+                <td
+                  colspan="4"
+                  class="bg-surface-sunken px-3 py-4"
+                >
+                  <BatchEditor
+                    v-model="batchForm"
+                    :heading="t('items.newBatch')"
+                    :errors="batchErrors"
+                    :locations="locations"
+                    :locations-loading="locationsLoading"
+                    :locations-error="locationsError"
+                    :saving="batchSaving"
+                    @save="saveBatch"
+                    @cancel="cancelBatchForm"
+                    @clear="clearBatchError"
+                    @blur="validateBatchFormField"
+                    @retry-locations="loadLocations"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p
+          v-if="refreshError"
+          class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
+          role="alert"
+          data-test="batches-refresh-error"
+        >
+          {{ refreshError }}
+          <button
+            type="button"
+            class="min-h-11 font-semibold underline"
+            data-test="batches-refresh-retry"
+            @click="refreshAfterMutation"
+          >
+            {{ t('common.retry') }}
+          </button>
+        </p>
+      </section>
 
       <p
         v-if="errors.form"
@@ -737,19 +1216,30 @@ async function confirmDeleteBatch(): Promise<void> {
         role="alert"
         data-test="item-error"
       >
-        {{ errors.form }}
+        <span>{{ errors.form }}</span>
+        <button
+          type="button"
+          class="ml-2 min-h-11 font-semibold underline"
+          data-test="item-retry"
+          @click="submit"
+        >
+          {{ t('common.retry') }}
+        </button>
       </p>
 
-      <div class="flex items-center justify-end gap-3">
+      <div
+        class="sticky bottom-0 z-10 -mx-4 flex items-center justify-end gap-3 border-t border-line bg-surface px-4 py-3"
+        data-test="item-actions"
+      >
         <RouterLink
           :to="{ name: 'items' }"
-          class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
+          class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-4 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
         >
           {{ t('common.cancel') }}
         </RouterLink>
         <button
           type="submit"
-          class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+          class="min-h-11 rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
           :disabled="saving"
           data-test="item-save"
         >
@@ -757,331 +1247,6 @@ async function confirmDeleteBatch(): Promise<void> {
         </button>
       </div>
     </form>
-
-    <section
-      v-if="!isCreate && !loading && !failure"
-      class="mt-6 rounded-xl border border-line bg-surface-raised p-6"
-      data-test="batches-section"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-lg font-semibold">
-          {{ t('items.batches') }}
-        </h2>
-
-        <div class="flex items-center gap-2">
-          <details class="relative">
-            <summary
-              class="cursor-pointer list-none rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken"
-            >
-              {{ t('common.columns') }}
-            </summary>
-            <div class="absolute right-0 z-20 mt-1 w-48 rounded-lg border border-line bg-surface-raised py-2 shadow-lg">
-              <label class="flex items-center gap-2 px-3 py-1.5 text-sm">
-                <input
-                  v-model="showCreatedAt"
-                  type="checkbox"
-                  class="rounded border-line-strong"
-                  data-test="batch-created-toggle"
-                >
-                {{ t('common.createdAt') }}
-              </label>
-            </div>
-          </details>
-
-          <button
-            type="button"
-            class="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
-            :disabled="batchSaving"
-            data-test="new-batch"
-            @click="openCreateBatch"
-          >
-            <svg
-              class="size-4"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z"
-              />
-            </svg>
-            {{ t('items.newBatch') }}
-          </button>
-        </div>
-      </div>
-
-      <p
-        v-if="batchFormOpen"
-        class="mt-4 text-sm font-semibold text-ink-strong"
-        data-test="batch-form-title"
-      >
-        {{ editingBatchID === null ? t('items.newBatch') : t('items.editBatch') }}
-      </p>
-
-      <div
-        v-if="batchFormOpen"
-        class="mt-3 grid gap-4 rounded-lg bg-surface-sunken p-4 sm:grid-cols-3"
-        @keydown.enter.prevent="saveBatch"
-      >
-        <div>
-          <label
-            for="batch-location"
-            class="block text-sm font-medium text-ink-strong"
-          >
-            {{ t('common.location') }} <span class="text-danger">*</span>
-          </label>
-          <select
-            id="batch-location"
-            v-model="batchForm.location_id"
-            required
-            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-            data-test="batch-location"
-            @change="batchErrors.location_id = ''"
-          >
-            <option value="">
-              {{ t('items.selectLocation') }}
-            </option>
-            <option
-              v-for="location in locations"
-              :key="location.id"
-              :value="location.id"
-            >
-              {{ location.name }}
-            </option>
-          </select>
-          <p
-            v-if="batchErrors.location_id"
-            class="mt-1 text-sm text-danger"
-          >
-            {{ batchErrors.location_id }}
-          </p>
-        </div>
-
-        <div>
-          <label
-            for="batch-expires"
-            class="block text-sm font-medium text-ink-strong"
-          >
-            {{ t('items.expirationDate') }} <span class="text-danger">*</span>
-          </label>
-          <input
-            id="batch-expires"
-            v-model="batchForm.expires_at"
-            type="date"
-            required
-            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-            data-test="batch-expires"
-            @input="batchErrors.expires_at = ''"
-          >
-          <p
-            v-if="batchErrors.expires_at"
-            class="mt-1 text-sm text-danger"
-          >
-            {{ batchErrors.expires_at }}
-          </p>
-        </div>
-
-        <div>
-          <label
-            for="batch-quantity"
-            class="block text-sm font-medium text-ink-strong"
-          >
-            {{ t('common.quantity') }} <span class="text-danger">*</span>
-          </label>
-          <input
-            id="batch-quantity"
-            v-model.number="batchForm.quantity"
-            type="number"
-            required
-            min="1"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm focus:border-accent-focus focus:outline-none"
-            data-test="batch-quantity"
-            @input="batchErrors.quantity = ''"
-          >
-          <p
-            v-if="batchErrors.quantity"
-            class="mt-1 text-sm text-danger"
-          >
-            {{ batchErrors.quantity }}
-          </p>
-        </div>
-
-        <p
-          v-if="locationsLoading"
-          class="text-sm text-ink-muted sm:col-span-3"
-          data-test="batches-locations-loading"
-        >
-          {{ t('common.loading') }}
-        </p>
-
-        <div
-          v-else-if="locationsError"
-          class="flex flex-wrap items-center gap-3 text-sm text-danger-strong sm:col-span-3"
-          data-test="batches-locations-error"
-        >
-          <span>{{ locationsError }}</span>
-          <button
-            type="button"
-            class="font-semibold underline"
-            data-test="batches-locations-retry"
-            @click="loadLocations"
-          >
-            {{ t('common.retry') }}
-          </button>
-        </div>
-
-        <p
-          v-else-if="locations.length === 0"
-          class="text-sm text-ink-muted sm:col-span-3"
-          data-test="batches-no-locations"
-        >
-          {{ t('items.noLocations') }}
-        </p>
-
-        <p
-          v-if="batchErrors.form"
-          class="rounded-lg bg-danger-surface px-4 py-3 text-sm text-danger-strong sm:col-span-3"
-          role="alert"
-          data-test="batch-error"
-        >
-          {{ batchErrors.form }}
-        </p>
-
-        <div class="flex items-center justify-end gap-3 sm:col-span-3">
-          <button
-            type="button"
-            class="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
-            :disabled="batchSaving"
-            data-test="batch-cancel"
-            @click="cancelBatchForm"
-          >
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
-            :disabled="batchSaving || locationsLoading || locationsError !== '' || locations.length === 0"
-            data-test="batch-save"
-            @click="saveBatch"
-          >
-            {{ batchSaving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
-      </div>
-
-      <p
-        v-if="batches.length === 0"
-        class="mt-4 text-sm text-ink-subtle"
-        data-test="batches-empty"
-      >
-        {{ t('items.noBatches') }}
-      </p>
-
-      <div
-        v-else
-        class="mt-4 overflow-x-auto rounded-xl border border-line"
-      >
-        <table class="min-w-full divide-y divide-line text-sm">
-          <thead class="bg-surface-sunken">
-            <tr>
-              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-                {{ t('common.location') }}
-              </th>
-              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-                {{ t('items.expirationDate') }}
-              </th>
-              <th class="px-3 py-3 text-left font-semibold text-ink-muted">
-                {{ t('common.quantity') }}
-              </th>
-              <th
-                v-if="showCreatedAt"
-                class="px-3 py-3 text-left font-semibold text-ink-muted"
-              >
-                {{ t('common.createdAt') }}
-              </th>
-              <th class="px-3 py-3 text-right font-semibold text-ink-muted">
-                {{ t('common.actions') }}
-              </th>
-            </tr>
-          </thead>
-
-          <tbody class="divide-y divide-line-muted">
-            <tr
-              v-for="batch in batches"
-              :key="batch.id"
-              class="hover:bg-surface-sunken"
-              data-test="batch-row"
-            >
-              <td
-                class="px-3 py-3 font-medium"
-                data-test="batch-location"
-              >
-                {{ batch.location.name }}
-              </td>
-              <td
-                class="px-3 py-3 whitespace-nowrap"
-                data-test="batch-expires"
-              >
-                {{ formatDate(batch.expires_at) }}
-              </td>
-              <td
-                class="px-3 py-3 tabular-nums"
-                data-test="batch-quantity"
-              >
-                {{ batch.quantity }}
-              </td>
-              <td
-                v-if="showCreatedAt"
-                class="px-3 py-3 whitespace-nowrap"
-                data-test="batch-created"
-              >
-                {{ formatDateTime(batch.created_at) }}
-              </td>
-              <td class="px-3 py-3">
-                <div class="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    class="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
-                    :disabled="batchSaving"
-                    data-test="batch-edit"
-                    @click="openEditBatch(batch)"
-                  >
-                    {{ t('common.edit') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded-lg border border-danger-line px-3 py-1.5 text-xs font-medium text-danger-strong hover:bg-danger-surface disabled:opacity-60"
-                    :disabled="batchSaving"
-                    data-test="batch-delete"
-                    @click="askDeleteBatch(batch)"
-                  >
-                    {{ t('common.delete') }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <p
-        v-if="refreshError"
-        class="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-warn-surface px-4 py-3 text-sm text-warn-ink-strong"
-        role="alert"
-        data-test="batches-refresh-error"
-      >
-        {{ refreshError }}
-        <button
-          type="button"
-          class="font-semibold underline"
-          data-test="batches-refresh-retry"
-          @click="refreshAfterMutation"
-        >
-          {{ t('common.retry') }}
-        </button>
-      </p>
-    </section>
 
     <ConfirmDialog
       :open="pendingBatchDelete !== null"
@@ -1100,4 +1265,3 @@ async function confirmDeleteBatch(): Promise<void> {
     />
   </section>
 </template>
-

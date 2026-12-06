@@ -17,7 +17,7 @@ type ExpiredBatch struct {
 }
 
 // RecentlyExpired returns up to five batches whose expiry is before today,
-// oldest first. A batch expiring today is not expired yet.
+// most recently expired first. A batch expiring today is not expired yet.
 func (s *Service) RecentlyExpired(ctx context.Context) ([]ExpiredBatch, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT
 			b.id, b.item_id, l.id, l.name, b.expires_at, b.quantity,
@@ -26,7 +26,7 @@ func (s *Service) RecentlyExpired(ctx context.Context) ([]ExpiredBatch, error) {
 		JOIN items i ON i.id = b.item_id
 		JOIN locations l ON l.id = b.location_id
 		WHERE b.expires_at < ?
-		ORDER BY b.expires_at ASC, b.id ASC
+		ORDER BY b.expires_at DESC, b.id ASC
 		LIMIT ?`, s.now().Format(dateLayout), recentlyExpiredLimit)
 	if err != nil {
 		return nil, fmt.Errorf("list recently expired batches: %w", err)

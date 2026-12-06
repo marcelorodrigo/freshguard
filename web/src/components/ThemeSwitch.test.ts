@@ -22,7 +22,7 @@ function mountSwitch(props: { labels?: boolean; testPrefix?: string } = {}): Vue
 }
 
 function pressed(wrapper: VueWrapper, option: string): string | undefined {
-  return wrapper.find(`[data-test="theme-${option}"]`).attributes('aria-pressed');
+  return wrapper.find(`[data-test="theme-${option}"]`).attributes('aria-checked');
 }
 
 afterEach(() => {
@@ -38,7 +38,7 @@ afterEach(() => {
 describe('ThemeSwitch', () => {
   it('offers the three preferences in the order the module declares', () => {
     const wrapper = mountSwitch();
-    const buttons = wrapper.findAll('fieldset button');
+    const buttons = wrapper.findAll('[role="radiogroup"] button');
 
     expect(buttons).toHaveLength(3);
     expect(buttons.map((button) => button.attributes('data-test'))).toEqual([
@@ -46,7 +46,7 @@ describe('ThemeSwitch', () => {
       'theme-light',
       'theme-dark',
     ]);
-    expect(wrapper.find('legend').text()).toBe(en.theme.group);
+    expect(wrapper.find('[role="radiogroup"]').attributes('aria-label')).toBe(en.theme.group);
   });
 
   it('starts from the stored preference and marks it pressed', () => {
@@ -65,8 +65,16 @@ describe('ThemeSwitch', () => {
     expect(wrapper.find('[data-test="theme-dark"]').attributes('aria-label')).toBe(
       en.theme.dark,
     );
-    expect(wrapper.find('[data-test="theme-dark"]').attributes('title')).toBe(en.theme.dark);
     expect(wrapper.find('[data-test="theme-dark"]').text()).toBe('');
+  });
+
+  it('names each segment on the control, not through a wrapping label', () => {
+    const wrapper = mountSwitch({ labels: true });
+
+    expect(wrapper.findAll('label')).toHaveLength(0);
+    expect(wrapper.find('[data-test="theme-dark"]').attributes('aria-label')).toBe(
+      en.theme.dark,
+    );
   });
 
   it('draws the names when asked, and honours the test prefix', () => {
@@ -94,10 +102,10 @@ describe('ThemeSwitch', () => {
     await header.find('[data-test="theme-dark"]').trigger('click');
 
     expect(
-      profile.find('[data-test="profile-theme-dark"]').attributes('aria-pressed'),
+      profile.find('[data-test="profile-theme-dark"]').attributes('aria-checked'),
     ).toBe('true');
     expect(
-      profile.find('[data-test="profile-theme-system"]').attributes('aria-pressed'),
+      profile.find('[data-test="profile-theme-system"]').attributes('aria-checked'),
     ).toBe('false');
   });
 

@@ -128,7 +128,7 @@ describe('colour tokens', () => {
   it('walks the tree it claims to guard', () => {
     // Without this, a broken walk would make both gates below pass vacuously.
     expect(vueFiles(SOURCE_ROOT).map((file) => relative(SOURCE_ROOT, file))).toEqual(
-      expect.arrayContaining(['App.vue', 'components/AppShell.vue', 'views/DashboardView.vue']),
+      expect.arrayContaining(['App.vue', 'components/AppShell.vue', 'views/TodayView.vue']),
     );
   });
 
