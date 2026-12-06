@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 
-import { ApiError, cursorOf, type CollectionQuery, type Page } from './api';
+import { ApiError, cursorOf, type CollectionQuery, type Page, type PageQuery } from './api';
 
 /** How many rows a page carries; the API defaults to 10 and caps at 100. */
 const PAGE_SIZE = 10;
@@ -248,6 +248,11 @@ export function createCollection<Row extends { id: string }, Sort extends string
       }
 
       rows.value = result.items;
+      if (resumed !== undefined) {
+        // A cursor alone names the collection it resumes; its page is the only
+        // place the filters behind it are spelled out.
+        adoptAnswered(result.query);
+      }
       cursors.value = { next: cursorOf(result.next), prev: cursorOf(result.prev) };
       selected.value = [];
 
@@ -273,6 +278,27 @@ export function createCollection<Row extends { id: string }, Sort extends string
         loading.value = false;
       }
     }
+  }
+
+  /**
+   * Takes the collection the page answered. A cursor alone names the filters it
+   * was built for, so the screen adopts them: the rows and the chips that say
+   * how they were narrowed must never disagree, and the next read keeps them.
+   */
+  function adoptAnswered(query: PageQuery): void {
+    const answered: Partial<Record<Filter, string>> = {};
+    for (const [name, value] of Object.entries(query.filters ?? {})) {
+      answered[name as Filter] = value;
+    }
+
+    applying = true;
+    // Add-only: a request naming a filter the cursor did not carry is refused by
+    // the API, so the answer can only extend what the URL already named.
+    filters.value = { ...answered, ...filters.value };
+    if (search.value.trim() === '') {
+      search.value = query.q ?? '';
+    }
+    applying = false;
   }
 
   /**

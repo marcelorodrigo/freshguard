@@ -544,6 +544,32 @@ describe('createCollection', () => {
     collection.dispose();
   });
 
+  it('adopts the filters the page answered, so the rows and the chips agree', async () => {
+    const read = vi
+      .fn<Read>()
+      .mockResolvedValueOnce({
+        ...page([makeRow('a')], { next: NEXT_PAGE }),
+        query: { q: 'milk', sort: 'name', filters: { location: 'loc-fridge' } },
+      })
+      .mockResolvedValue(page([makeRow('b')]));
+
+    const collection = create(read);
+    // A cursor-only URL names no filter, but the page it resumes was filtered.
+    collection.applyState({ q: '', sort: 'name', desc: false, filters: {}, cursor: 'url-cursor' });
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('a')]));
+
+    expect(collection.filters.value).toEqual({ location: 'loc-fridge' });
+    expect(collection.search.value).toBe('milk');
+
+    // The next read keeps the collection the rows were answered with.
+    collection.setSort('-name');
+    expect(read).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: 'milk', filters: { location: 'loc-fridge' } }),
+    );
+
+    collection.dispose();
+  });
+
   it('drops a cursor the API refuses and reads the first page', async () => {
     const read = vi.fn<Read>()
       .mockRejectedValueOnce(new ApiError(422, '/problems/invalid-input', 'invalid', [
