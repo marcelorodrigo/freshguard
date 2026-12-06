@@ -199,7 +199,7 @@ describe('ProfileView theme control', () => {
     for (const theme of ['system', 'light', 'dark']) {
       const pressed = wrapper
         .find(`[data-test="profile-theme-${theme}"]`)
-        .attributes('aria-pressed');
+        .attributes('aria-checked');
 
       expect(pressed).toBe(theme === 'system' ? 'true' : 'false');
     }
@@ -213,11 +213,11 @@ describe('ProfileView theme control', () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(
-      wrapper.find('[data-test="profile-theme-dark"]').attributes('aria-pressed'),
+      wrapper.find('[data-test="profile-theme-dark"]').attributes('aria-checked'),
     ).toBe('true');
     for (const theme of ['system', 'light']) {
       expect(
-        wrapper.find(`[data-test="profile-theme-${theme}"]`).attributes('aria-pressed'),
+        wrapper.find(`[data-test="profile-theme-${theme}"]`).attributes('aria-checked'),
       ).toBe('false');
     }
   });

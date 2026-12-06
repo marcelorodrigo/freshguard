@@ -62,7 +62,7 @@ async function submit(): Promise<void> {
       email: form.email.trim(),
       password: form.password,
     });
-    await router.replace('/items');
+    await router.replace('/');
   } catch (error) {
     if (error instanceof ApiError) {
       if (isProblem(error, '/problems/conflict')) {

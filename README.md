@@ -34,7 +34,7 @@ Nothing needs to be installed on the host: the image contains the binary and not
 
 | Screen | What you do there |
 | --- | --- |
-| Dashboard | Items and batches expiring soon, and what already expired. |
+| Today | The signed-in home: what already expired, then what expires inside the seven-day horizon, each batch with its Consume action. |
 | Items | Search, filter by location and tags, create, edit, delete. |
 | Item form | Batches with expiry dates and quantities; barcode prefill from Open Food Facts. |
 | Locations | A tree you can edit; delete is refused while stock lives there. |

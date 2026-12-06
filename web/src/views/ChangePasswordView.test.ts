@@ -131,7 +131,7 @@ describe('ChangePasswordView', () => {
       level: 'success',
       title: en.auth.passwordChanged,
     });
-    expect(router.currentRoute.value.path).toBe('/items');
+    expect(router.currentRoute.value.path).toBe('/');
   });
 
   it('places each violation under its field and names the failure', async () => {

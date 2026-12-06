@@ -2,11 +2,23 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import axe from 'axe-core';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
 import { routes } from './router';
 import SetupView from './views/SetupView.vue';
+import TodayView from './views/TodayView.vue';
+
+vi.mock('./api', async () => {
+  const actual = await vi.importActual<typeof import('./api')>('./api');
+
+  return {
+    ...actual,
+    getRecentlyExpired: vi.fn(async () => []),
+    getReminders: vi.fn(async () => []),
+  };
+});
 
 /*
   `docs/ux-criteria.md` §11's automated half: one table of routes through one
@@ -59,7 +71,6 @@ const pending: Readonly<Record<string, string>> = {
   login: 'slice 6',
   'password-reset': 'slice 6',
   'change-password': 'slice 6',
-  dashboard: 'slice 2',
   items: 'slice 3',
   'item-new': 'slice 4',
   'item-edit': 'slice 4',
@@ -68,6 +79,21 @@ const pending: Readonly<Record<string, string>> = {
   users: 'slice 5',
   profile: 'slice 6',
 };
+
+async function mountToday(): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', name: 'today', component: TodayView }],
+  });
+  await router.push('/');
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(AppShell, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  await flushPromises();
+
+  return wrapper;
+}
 
 async function mountSetup(): Promise<VueWrapper> {
   const router = createRouter({
@@ -85,6 +111,7 @@ async function mountSetup(): Promise<VueWrapper> {
 }
 
 const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
+  today: mountToday,
   setup: mountSetup,
 };
 

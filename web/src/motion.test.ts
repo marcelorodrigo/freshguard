@@ -118,7 +118,7 @@ describe('the motion sweep', () => {
   it('walks the tree it claims to guard', () => {
     // Without this, a broken walk would make the gate below pass vacuously.
     expect(sourceFiles().map((file) => file.path)).toEqual(
-      expect.arrayContaining(['App.vue', 'components/AppShell.vue', 'views/DashboardView.vue']),
+      expect.arrayContaining(['App.vue', 'components/AppShell.vue', 'views/TodayView.vue']),
     );
   });
 
