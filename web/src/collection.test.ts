@@ -1,8 +1,14 @@
 import { nextTick } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { CollectionQuery, Page } from './api';
-import { createCollection, type Collection } from './collection';
+import { ApiError, type CollectionQuery, type Page } from './api';
+import {
+  createCollection,
+  readCollectionState,
+  writeCollectionState,
+  type Collection,
+  type CollectionState,
+} from './collection';
 
 interface Row {
   id: string;
@@ -74,6 +80,7 @@ describe('createCollection', () => {
     expect(read).toHaveBeenCalledWith({
       q: '',
       sort: 'name',
+      filters: {},
       limit: 10,
       cursor: undefined,
     });
@@ -416,5 +423,272 @@ describe('createCollection', () => {
     collection.search.value = 'milk again';
     await vi.advanceTimersByTimeAsync(300);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the exact filters and drops the cursor when one changes', async () => {
+    const read = vi.fn<Read>().mockImplementation(async (query) => {
+      if (query.cursor === 'next-page') {
+        return page([makeRow('b')], { prev: BACK });
+      }
+      return page([makeRow('a')], { next: NEXT_PAGE });
+    });
+    const collection = create(read);
+    await collection.load();
+    collection.goTo(collection.cursors.value.next);
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('b')]));
+
+    collection.setFilter('location', 'loc-fridge');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith({
+        q: '',
+        sort: 'name',
+        filters: { location: 'loc-fridge' },
+        limit: 10,
+        cursor: undefined,
+      }),
+    );
+
+    collection.setFilter('tag', 'dairy');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({
+        filters: { location: 'loc-fridge', tag: 'dairy' },
+      })),
+    );
+
+    // Clearing a filter removes it, so the API answers the wider collection.
+    collection.setFilter('tag', '');
+    await vi.waitFor(() =>
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({
+        filters: { location: 'loc-fridge' },
+      })),
+    );
+
+    collection.dispose();
+  });
+
+  it('takes any of the six orders one control offers', async () => {
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+    await collection.load();
+
+    for (const order of ['-name', 'created_at', '-created_at'] as const) {
+      collection.setSort(order);
+      await vi.waitFor(() =>
+        expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ sort: order })),
+      );
+      expect(collection.descending.value).toBe(order.startsWith('-'));
+    }
+
+    collection.dispose();
+  });
+
+  it('notifies the URL and clears the page when the collection changes', async () => {
+    const onChange = vi.fn<(state: CollectionState<Sort>) => void>();
+    const onPage = vi.fn<(cursor: string | undefined) => void>();
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')], { next: NEXT_PAGE }));
+    const collection = createCollection<Row, Sort>({
+      read,
+      initialSort: 'name',
+      messageOf: (failure) => `failed: ${String(failure)}`,
+      onChange,
+      onPage,
+    });
+    await collection.load();
+
+    collection.setSort('-created_at');
+    expect(onChange).toHaveBeenLastCalledWith({
+      q: '',
+      sort: 'created_at',
+      desc: true,
+      filters: {},
+    });
+    expect(onPage).toHaveBeenLastCalledWith(undefined);
+
+    collection.setFilter('tag', 'dairy');
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({
+      filters: { tag: 'dairy' },
+    }));
+    await vi.waitFor(() => expect(collection.cursors.value.next).toBe('next-page'));
+
+    collection.goTo(collection.cursors.value.next);
+    expect(onPage).toHaveBeenLastCalledWith('next-page');
+
+    collection.dispose();
+  });
+
+  it('adopts a URL state whole, without scheduling a second read', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn<Read>().mockResolvedValue(page([makeRow('a')]));
+    const collection = create(read);
+
+    collection.applyState({
+      q: 'milk',
+      sort: 'created_at',
+      desc: true,
+      filters: { location: 'loc-fridge' },
+      cursor: 'url-cursor',
+    });
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    expect(read).toHaveBeenLastCalledWith({
+      q: 'milk',
+      sort: '-created_at',
+      filters: { location: 'loc-fridge' },
+      limit: 10,
+      cursor: 'url-cursor',
+    });
+
+    // The search watcher did not schedule the debounced read on top.
+    await vi.advanceTimersByTimeAsync(300);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    collection.dispose();
+  });
+
+  it('drops a cursor the API refuses and reads the first page', async () => {
+    const read = vi.fn<Read>()
+      .mockRejectedValueOnce(new ApiError(422, '/problems/invalid-input', 'invalid', [
+        { field: 'cursor', rule: 'invalid' },
+      ]))
+      .mockResolvedValue(page([makeRow('a')]));
+    const onPage = vi.fn<(cursor: string | undefined) => void>();
+    const collection = createCollection<Row, Sort>({
+      read,
+      initialSort: 'name',
+      messageOf: (failure) => `failed: ${String(failure)}`,
+      onPage,
+    });
+
+    collection.applyState({ q: '', sort: 'name', desc: false, filters: {}, cursor: 'stale' });
+    await vi.waitFor(() => expect(collection.rows.value).toEqual([makeRow('a')]));
+
+    expect(collection.staleCursor.value).toBe(true);
+    expect(collection.failure.value).toBe('');
+    expect(onPage).toHaveBeenLastCalledWith(undefined);
+    expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));
+
+    // The notice belongs to the cursor it replaced, not to every later page.
+    collection.setSort('-name');
+    expect(collection.staleCursor.value).toBe(false);
+
+    collection.dispose();
+  });
+
+  it('keeps a plain failure an error rather than a stale page', async () => {
+    const read = vi.fn<Read>().mockRejectedValue(
+      new ApiError(422, '/problems/invalid-input', 'invalid', [{ field: 'sort', rule: 'invalid' }]),
+    );
+    const collection = create(read);
+
+    collection.applyState({ q: '', sort: 'name', desc: false, filters: {}, cursor: 'c1' });
+    await vi.waitFor(() => expect(collection.failure.value).not.toBe(''));
+
+    expect(collection.staleCursor.value).toBe(false);
+    expect(collection.rows.value).toEqual([]);
+
+    collection.dispose();
+  });
+});
+
+describe('URL state', () => {
+  const rules = {
+    sorts: ['name', 'quantity', 'earliest_expiration'] as const,
+    initialSort: 'name' as const,
+    filters: ['location', 'tag'],
+  };
+
+  it('reads the legacy Android digest link into the current sort grammar', () => {
+    const legacy = readCollectionState(
+      { sort: 'earliest_expiration', dir: 'asc' },
+      rules,
+    );
+
+    expect(legacy).toEqual({
+      q: '',
+      sort: 'earliest_expiration',
+      desc: false,
+      filters: {},
+    });
+    // It is rewritten to the canonical spelling and never forwarded.
+    expect(writeCollectionState(legacy)).toEqual({ sort: 'earliest_expiration' });
+  });
+
+  it.each([
+    [{ sort: 'earliest_expiration', dir: 'desc' }, 'earliest_expiration', true],
+    [{ sort: '-quantity' }, 'quantity', true],
+    [{ sort: '+quantity' }, 'quantity', false],
+    [{ sort: 'quantity', dir: 'asc' }, 'quantity', false],
+    [{ sort: 'quantity', dir: 'desc' }, 'quantity', true],
+    [{ sort: 'unknown' }, 'name', false],
+    [{}, 'name', false],
+  ] as const)('reads %o as %s (desc: %s)', (query, sort, desc) => {
+    expect(readCollectionState(query, rules)).toMatchObject({ sort, desc });
+  });
+
+  it('reads and writes every collection field', () => {
+    const state = readCollectionState(
+      {
+        q: ' milk ',
+        sort: '-quantity',
+        location: 'loc-fridge',
+        tag: ' dairy ',
+        cursor: 'abc',
+      },
+      rules,
+    );
+
+    expect(state).toEqual({
+      q: 'milk',
+      sort: 'quantity',
+      desc: true,
+      filters: { location: 'loc-fridge', tag: 'dairy' },
+      cursor: 'abc',
+    });
+    expect(writeCollectionState(state)).toEqual({
+      q: 'milk',
+      sort: '-quantity',
+      location: 'loc-fridge',
+      tag: 'dairy',
+      cursor: 'abc',
+    });
+  });
+
+  it('round-trips every order and filter through the URL', () => {
+    const filterSets: Record<string, string>[] = [
+      {},
+      { location: 'loc-fridge' },
+      { tag: 'dairy' },
+      { location: 'loc-fridge', tag: 'dairy' },
+    ];
+
+    for (const sort of rules.sorts) {
+      for (const desc of [false, true]) {
+        for (const filters of filterSets) {
+          const state = { q: 'milk', sort, desc, filters };
+
+          expect(readCollectionState(writeCollectionState(state), rules)).toEqual(state);
+        }
+      }
+    }
+
+    // The legacy dir shapes normalize once and then hold still: what the screen
+    // rewrites is canonical, and reading it again names the same collection.
+    for (const sort of rules.sorts) {
+      for (const dir of ['asc', 'desc', '']) {
+        const legacy = readCollectionState({ sort, dir }, rules);
+
+        expect(readCollectionState(writeCollectionState(legacy), rules)).toEqual(legacy);
+      }
+    }
+  });
+
+  it('omits a filter that is empty, so a stale value can be cleared', () => {
+    expect(
+      writeCollectionState({
+        q: '',
+        sort: 'name',
+        desc: false,
+        filters: { location: '', tag: 'dairy' },
+      }),
+    ).toEqual({ sort: 'name', tag: 'dairy' });
   });
 });

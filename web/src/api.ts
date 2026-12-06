@@ -100,8 +100,10 @@ export type SortKey<Sort extends string> = Sort | `+${Sort}` | `-${Sort}`;
 export type SortSpec<Sort extends string> = SortKey<Sort> | `${SortKey<Sort>},${string}`;
 
 /** One collection query: the filter, the order, the page size and where to resume. */
-export interface CollectionQuery<Sort extends string> {
+export interface CollectionQuery<Sort extends string, Filter extends string = string> {
   q?: string;
+  /** The exact filters the collection names, keyed by the query parameter that spells them. */
+  filters?: Readonly<Partial<Record<Filter, string>>>;
   /** Keys in priority order; a "+" ascends (the default) and a "-" descends. */
   sort?: SortSpec<Sort>;
   /** Page size; the API defaults to 10 and caps at 100. */
@@ -123,6 +125,8 @@ export interface Tag {
 export interface PageQuery {
   q?: string;
   sort: string;
+  /** The exact filters the page answered, keyed by the query parameter that spells them. */
+  filters?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -147,7 +151,10 @@ export type ItemSort =
   | 'created_at'
   | 'updated_at';
 
-export type ItemFilters = CollectionQuery<ItemSort>;
+/** The exact filters `GET /api/items` accepts, beside the search and the order. */
+export type ItemFilterName = 'location' | 'tag';
+
+export type ItemFilters = CollectionQuery<ItemSort, ItemFilterName>;
 
 export interface ItemInput {
   name: string;
@@ -347,6 +354,11 @@ function collectionParams(filters: CollectionQuery<string>): URLSearchParams {
 
   if (filters.q !== undefined && filters.q !== '') {
     params.set('q', filters.q);
+  }
+  for (const [name, value] of Object.entries(filters.filters ?? {})) {
+    if (value !== undefined && value !== '') {
+      params.set(name, value);
+    }
   }
   if (filters.sort !== undefined) {
     params.set('sort', filters.sort);

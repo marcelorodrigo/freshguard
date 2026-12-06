@@ -242,6 +242,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Q'
         - $ref: '#/components/parameters/ItemSort'
+        - $ref: '#/components/parameters/LocationFilter'
+        - $ref: '#/components/parameters/TagFilter'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -771,6 +773,18 @@ components:
       required: false
       description: A substring filter, case-insensitive.
       schema: {type: string}
+    LocationFilter:
+      name: location
+      in: query
+      required: false
+      description: Exactly one location's id; the page lists the items with at least one batch there. Composes with `q`, `sort` and `tag`. An unknown id is an empty page, not `422`.
+      schema: {type: string}
+    TagFilter:
+      name: tag
+      in: query
+      required: false
+      description: Exactly one tag's name, case-insensitive. Composes with `q`, `sort` and `location`. An unknown name is an empty page, not `422`.
+      schema: {type: string}
     Limit:
       name: limit
       in: query
@@ -781,7 +795,7 @@ components:
       name: cursor
       in: query
       required: false
-      description: The opaque token a link carries. It names the sort, the filter, the direction and the row it resumes **after**, so a request may send only the cursor. A cursor built for another sort is refused.
+      description: The opaque token a link carries. It names the sort, the search, the exact filters, the direction and the row it resumes **after**, so a request may send only the cursor. A cursor built for another sort, search or filter is refused.
       schema: {type: string}
     ItemSort:
       name: sort
@@ -1117,6 +1131,10 @@ components:
         sort:
           type: string
           description: The order the page was read in.
+        filters:
+          type: object
+          additionalProperties: {type: string}
+          description: The exact filters the page answered, keyed by the query parameter that spells them; absent when the collection names none.
 
     ItemPage:
       type: object

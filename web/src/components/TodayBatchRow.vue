@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
+import { expiryMarkClass, expiryMarkTone } from '../expiryMark';
 import { formatDate } from '../format';
 import type { TodayRow } from '../today';
 
@@ -16,15 +17,7 @@ defineEmits<{ consume: [row: TodayRow] }>();
 const { t } = useI18n();
 
 /** ADR 0002: "soon" is today's mark as a ring, so the legend stays three colours. */
-const markClass = computed(() => {
-  if (props.row.kind === 'expired') {
-    return 'bg-mark-expired';
-  }
-  if (props.row.kind === 'today') {
-    return 'bg-mark-today';
-  }
-  return 'border-[1.5px] border-mark-today';
-});
+const markClass = computed(() => expiryMarkClass(props.row.kind));
 
 const statusWord = computed(() => {
   if (props.row.kind === 'expired') {
@@ -33,9 +26,7 @@ const statusWord = computed(() => {
   return props.row.kind === 'today' ? t('today.statusToday') : t('today.statusSoon');
 });
 
-const statusTone = computed(() =>
-  props.row.kind === 'expired' ? 'text-danger' : 'text-warn-muted',
-);
+const statusTone = computed(() => expiryMarkTone(props.row.kind));
 
 /** The target identity is complete before activation: item, location, quantity, date. */
 const consumeLabel = computed(() =>

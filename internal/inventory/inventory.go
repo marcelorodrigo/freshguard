@@ -117,8 +117,11 @@ type Tag struct {
 // ItemPage is one page of items and the links to its neighbours.
 type ItemPage struct {
 	Items []Item
-	// Q is the filter the page answers, trimmed.
+	// Q is the search the page answers, trimmed.
 	Q string
+	// Filters are the exact filters the page answers, keyed by the query
+	// parameter that spells them.
+	Filters map[string]string
 	pagination.Page
 }
 

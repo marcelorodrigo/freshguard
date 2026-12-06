@@ -61,7 +61,7 @@ func (s *server) listLocations(w http.ResponseWriter, r *http.Request, _ auth.Us
 
 	writeJSON(w, http.StatusOK, locationsResponse{
 		Items:     locations,
-		pageLinks: s.newPageLinks(r, page.Page, page.Q),
+		pageLinks: s.newPageLinks(r, page.Page, page.Q, nil),
 	})
 }
 

@@ -97,8 +97,9 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 	}
 
 	return ItemPage{
-		Items: items,
-		Q:     request.Filter,
+		Items:   items,
+		Q:       request.Filter,
+		Filters: request.Filters,
 		Page: span.Page(request,
 			itemKeys(request.Sort, items, 0),
 			itemKeys(request.Sort, items, len(items)-1),
@@ -108,7 +109,7 @@ func (s *Service) ListItems(ctx context.Context, query pagination.Query) (ItemPa
 
 // itemPage reads one page of items in the direction the request travels.
 func (s *Service) itemPage(ctx context.Context, request pagination.Request) ([]Item, pagination.Span, error) {
-	where, filterArgs := itemFilter(request.Filter)
+	where, filterArgs := itemFilter(request.Filter, request.Filters)
 	predicate, predicateArgs := pagination.Where(request.Cursor, itemSortable().ID)
 
 	statement := itemSelect + " " + where + " GROUP BY i.id"
@@ -143,7 +144,7 @@ func (s *Service) itemTail(ctx context.Context, request pagination.Request, span
 		return nil, nil
 	}
 
-	where, filterArgs := itemFilter(request.Filter)
+	where, filterArgs := itemFilter(request.Filter, request.Filters)
 	statement := itemSelect + " " + where + " GROUP BY i.id ORDER BY " +
 		pagination.Order(request.Sort, itemSortable().ID, true) + " LIMIT ?"
 
@@ -506,14 +507,15 @@ func scanItem(row rowScanner) (Item, error) {
 	return item, nil
 }
 
-func itemFilter(term string) (string, []any) {
-	term = strings.TrimSpace(term)
-	if term == "" {
-		return "", nil
-	}
+// itemFilter renders the WHERE of the item collection: the substring search
+// and the exact filters, each narrowing the last.
+func itemFilter(term string, filters map[string]string) (string, []any) {
+	conditions := []string{}
+	args := []any{}
 
-	pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
-	where := `WHERE (
+	if term = strings.TrimSpace(term); term != "" {
+		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
+		conditions = append(conditions, `(
 		LOWER(i.name) LIKE ? ESCAPE '\'
 		OR LOWER(COALESCE(i.description, '')) LIKE ? ESCAPE '\'
 		OR LOWER(COALESCE(i.barcode, '')) LIKE ? ESCAPE '\'
@@ -522,9 +524,34 @@ func itemFilter(term string) (string, []any) {
 			JOIN tags t ON t.id = it.tag_id
 			WHERE it.item_id = i.id AND LOWER(t.name) LIKE ? ESCAPE '\'
 		)
-	)`
+	)`)
+		args = append(args, pattern, pattern, pattern, pattern)
+	}
 
-	return where, []any{pattern, pattern, pattern, pattern}
+	// Both filters are exact: a location is the id of a batch's location, and a
+	// tag is a name. An unknown value matches no row, which is the empty page a
+	// stale view asked for.
+	if location := strings.TrimSpace(filters["location"]); location != "" {
+		conditions = append(conditions, `EXISTS (
+			SELECT 1 FROM batches bs WHERE bs.item_id = i.id AND bs.location_id = ?
+		)`)
+		args = append(args, location)
+	}
+
+	if tag := strings.TrimSpace(filters["tag"]); tag != "" {
+		conditions = append(conditions, `EXISTS (
+			SELECT 1 FROM item_tags its
+			JOIN tags ts ON ts.id = its.tag_id
+			WHERE its.item_id = i.id AND LOWER(ts.name) = LOWER(?)
+		)`)
+		args = append(args, tag)
+	}
+
+	if len(conditions) == 0 {
+		return "", nil
+	}
+
+	return "WHERE (" + strings.Join(conditions, " AND ") + ")", args
 }
 
 func escapeLike(value string) string {

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -156,6 +157,10 @@ type Query struct {
 	Sort   string
 	Limit  string
 	Cursor string
+	// Filters are the exact filters the collection names beside the search
+	// term, keyed by the query parameter that spells them. A collection reads
+	// only the keys it declares; the rest travel with the cursor untouched.
+	Filters map[string]string
 	// Dir is the parameter ?sort= replaced, nil when the request carried none.
 	// It is refused rather than ignored — even with an empty value — so a
 	// client written against the old collection shape fails loudly.
@@ -173,6 +178,10 @@ type Request struct {
 	// Filter is the ?q= the page answers, trimmed. A cursor carries it, so a
 	// cursor cannot resume a collection it was not built for.
 	Filter string
+	// Filters are the exact filters the page answers, keyed by the query
+	// parameter that spells them. They travel with the cursor beside the
+	// search term, so a page resumes only the collection it was built for.
+	Filters map[string]string
 }
 
 // Resumed reports whether the request carried a cursor.
@@ -197,7 +206,13 @@ func (r Request) Self() string {
 // and the direction travel with the values, so the token resumes this query and
 // no other.
 func (r Request) cursor(values []Value, backward bool) string {
-	return Cursor{Sort: r.Sort, Backward: backward, Values: values, Filter: r.Filter}.Encode()
+	return Cursor{
+		Sort:     r.Sort,
+		Backward: backward,
+		Values:   values,
+		Filter:   r.Filter,
+		Filters:  r.Filters,
+	}.Encode()
 }
 
 // Parse validates a collection query against the fields the collection offers.
@@ -228,11 +243,16 @@ func (q Query) Parse(sortable Sortable) (Request, error) {
 		return Request{}, err
 	}
 
+	filters, err := resolveFilters(q.Filters, cursor)
+	if err != nil {
+		return Request{}, err
+	}
+
 	if keys, err = resolveSort(keys, cursor, sortable); err != nil {
 		return Request{}, err
 	}
 
-	return Request{Sort: keys, Limit: limit, Cursor: cursor, Filter: filter}, nil
+	return Request{Sort: keys, Limit: limit, Cursor: cursor, Filter: filter, Filters: filters}, nil
 }
 
 // resolveSort picks the order a request runs in: the one it asked for, the one
@@ -268,6 +288,32 @@ func resolveFilter(filter string, cursor *Cursor) (string, error) {
 	default:
 		return filter, nil
 	}
+}
+
+// resolveFilters picks the exact filters the page answers: the ones the request
+// named, the ones its cursor was built for, or none. A request that names any
+// of them asks for a different collection, so its cursor is refused.
+func resolveFilters(named map[string]string, cursor *Cursor) (map[string]string, error) {
+	switch {
+	case cursor == nil:
+		return copyFilters(named), nil
+	case len(named) == 0:
+		return copyFilters(cursor.Filters), nil
+	case !maps.Equal(named, cursor.Filters):
+		return nil, &InvalidError{Field: "cursor"}
+	default:
+		return copyFilters(named), nil
+	}
+}
+
+// copyFilters detaches a filter map from the caller's, so a page cannot be
+// changed by whoever built the query it read.
+func copyFilters(filters map[string]string) map[string]string {
+	if len(filters) == 0 {
+		return nil
+	}
+
+	return maps.Clone(filters)
 }
 
 // parseLimit reads ?limit=, defaulting and capping, and refuses a value that is
@@ -342,14 +388,18 @@ type Cursor struct {
 	Values   []Value
 	// Filter is the ?q= the cursor was built for.
 	Filter string
+	// Filters are the exact filters the cursor was built for, keyed by the
+	// query parameter that spells them.
+	Filters map[string]string
 }
 
 // cursorWire is the cursor as the token carries it.
 type cursorWire struct {
-	Sort     []string `json:"sort"`
-	Filter   string   `json:"filter,omitempty"`
-	Backward bool     `json:"backward"`
-	Values   []any    `json:"values"`
+	Sort     []string          `json:"sort"`
+	Filter   string            `json:"filter,omitempty"`
+	Filters  map[string]string `json:"filters,omitempty"`
+	Backward bool              `json:"backward"`
+	Values   []any             `json:"values"`
 }
 
 // Encode renders the cursor as the opaque token a client sends back.
@@ -357,6 +407,7 @@ func (c Cursor) Encode() string {
 	wire := cursorWire{
 		Sort:     make([]string, len(c.Sort)),
 		Filter:   c.Filter,
+		Filters:  c.Filters,
 		Backward: c.Backward,
 		Values:   make([]any, len(c.Values)),
 	}
@@ -429,7 +480,13 @@ func Decode(raw string, sortable Sortable) (*Cursor, error) {
 		return nil, invalid
 	}
 
-	return &Cursor{Sort: keys, Backward: wire.Backward, Values: values, Filter: wire.Filter}, nil
+	return &Cursor{
+		Sort:     keys,
+		Backward: wire.Backward,
+		Values:   values,
+		Filter:   wire.Filter,
+		Filters:  wire.Filters,
+	}, nil
 }
 
 // bind reads one wire value as the field's kind stores it.

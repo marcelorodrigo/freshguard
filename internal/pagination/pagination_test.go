@@ -243,6 +243,114 @@ func TestParseResumesOnlyItsOwnFilter(t *testing.T) {
 	}
 }
 
+// filterCase is one request resuming a cursor, and what it should resolve to.
+type filterCase struct {
+	name     string
+	query    pagination.Query
+	wantQ    string
+	wantLoc  string
+	wantTag  string
+	wantFail bool
+}
+
+// TestParseCarriesTheExactFilters is the filter slot of the cursor: the values
+// beside ?q= travel with the page, so a cursor cannot resume a collection it
+// was not built for.
+func TestParseCarriesTheExactFilters(t *testing.T) {
+	t.Parallel()
+
+	cursor := pagination.Cursor{
+		Sort:    mustSort(t, sortable(), "name"),
+		Values:  []pagination.Value{pagination.Text("Milk"), pagination.Text("id-1")},
+		Filter:  "milk",
+		Filters: map[string]string{"location": "loc-fridge", "tag": "dairy"},
+	}.Encode()
+	plain := pagination.Cursor{
+		Sort:   mustSort(t, sortable(), "name"),
+		Values: []pagination.Value{pagination.Text("Milk"), pagination.Text("id-1")},
+	}.Encode()
+
+	tests := []filterCase{
+		{
+			name:    "a request names its own filters",
+			query:   pagination.Query{Filters: map[string]string{"location": "loc-fridge"}},
+			wantLoc: "loc-fridge",
+		},
+		{
+			name:    "a cursor alone carries the filters it was built for",
+			query:   pagination.Query{Cursor: cursor},
+			wantQ:   "milk",
+			wantLoc: "loc-fridge",
+			wantTag: "dairy",
+		},
+		{
+			name:    "the filters and the search resume together",
+			query:   pagination.Query{Q: "milk", Filters: map[string]string{"location": "loc-fridge", "tag": "dairy"}, Cursor: cursor},
+			wantQ:   "milk",
+			wantLoc: "loc-fridge",
+			wantTag: "dairy",
+		},
+		{name: "another tag is another collection", query: pagination.Query{Filters: map[string]string{"tag": "bread"}, Cursor: cursor}, wantFail: true},
+		{name: "a filter the cursor did not carry", query: pagination.Query{Filters: map[string]string{"location": "loc-fridge"}, Cursor: plain}, wantFail: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			checkFilterRequest(t, test)
+		})
+	}
+}
+
+// checkFilterRequest parses one case and compares the collection it resumed.
+func checkFilterRequest(t *testing.T, test filterCase) {
+	t.Helper()
+
+	request, err := test.query.Parse(sortable())
+
+	var invalid *pagination.InvalidError
+	if test.wantFail {
+		if !errors.As(err, &invalid) || invalid.Field != "cursor" {
+			t.Fatalf("err = %v, want an InvalidError for cursor", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+
+	if request.Filter != test.wantQ {
+		t.Errorf("q = %q, want %q", request.Filter, test.wantQ)
+	}
+	if got := request.Filters["location"]; got != test.wantLoc {
+		t.Errorf("location = %q, want %q", got, test.wantLoc)
+	}
+	if got := request.Filters["tag"]; got != test.wantTag {
+		t.Errorf("tag = %q, want %q", got, test.wantTag)
+	}
+}
+
+// TestCursorCarriesTheFiltersItWasBuiltFor proves the token itself keeps the
+// slot, not only the request that built it.
+func TestCursorCarriesTheFiltersItWasBuiltFor(t *testing.T) {
+	t.Parallel()
+
+	encoded := pagination.Cursor{
+		Sort:    mustSort(t, sortable(), "name"),
+		Values:  []pagination.Value{pagination.Text("Milk"), pagination.Text("id-1")},
+		Filters: map[string]string{"location": "loc-fridge"},
+	}.Encode()
+
+	decoded, err := pagination.Decode(encoded, sortable())
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if got := decoded.Filters["location"]; got != "loc-fridge" {
+		t.Errorf("filters = %v, want the location it was built for", got)
+	}
+}
+
 func TestParseResumesWithTheCursorsSort(t *testing.T) {
 	t.Parallel()
 
