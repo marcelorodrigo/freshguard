@@ -152,7 +152,7 @@ Two halves, deliberately different in cost and frequency.
 | Desktop Chrome | NVDA |
 | Desktop Safari | VoiceOver |
 
-The automated gates land on the redesign branch and every slice keeps them green: `web/src/tokenPairs.test.ts` and `web/src/motion.test.ts` arrive with the first slice, `web/src/a11y.test.ts` mounts a route and reads the router's named routes — failing unless each is either mounted or listed in its `pending` map with the slice that covers it — and the shell's slice adds the tab-order check. That map is a build scaffold rather than an exception, so the merge fails while it is non-empty and the delivered tree owes this bar whole.
+The automated gates land on the redesign branch and every slice keeps them green: `web/src/tokenPairs.test.ts` and `web/src/motion.test.ts` arrive with the first slice, `web/src/a11y.test.ts` mounts every named route the router registers — sixteen by the merge, the five auth and settings routes included — and fails when a route is not in its table, and the shell's slice adds the tab-order check. The `pending` map those slices used was a build scaffold rather than an exception, and it retired with its last entry: the delivered tree owes this bar whole, with no route excluded.
 
 ## 12. What this hands to the redesign
 

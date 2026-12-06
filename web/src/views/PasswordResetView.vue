@@ -102,7 +102,7 @@ async function submit(): Promise<void> {
     <p
       v-if="loading"
       class="text-sm text-ink-subtle"
-      data-test="reset-loading"
+      data-test="reset-checking"
     >
       {{ t('reset.loading') }}
     </p>
@@ -113,7 +113,8 @@ async function submit(): Promise<void> {
     >
       <RouterLink
         to="/login"
-        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+        class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+        data-test="reset-sign-in"
       >
         {{ t('reset.signIn') }}
       </RouterLink>
@@ -125,7 +126,7 @@ async function submit(): Promise<void> {
     >
       <RouterLink
         to="/login"
-        class="inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong"
+        class="inline-flex min-h-11 items-center rounded-control bg-accent px-4 text-sm font-semibold text-on-accent hover:bg-accent-strong"
         data-test="reset-sign-in"
       >
         {{ t('reset.signIn') }}

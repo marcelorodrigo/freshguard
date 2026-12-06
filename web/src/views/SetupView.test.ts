@@ -75,6 +75,25 @@ afterEach(() => {
 });
 
 describe('SetupView', () => {
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test^="theme-"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(en.language.en);
+    expect(wrapper.text()).not.toContain(en.language.ptBR);
+  });
+
+  it('spends five stops, with the submit fifth (ADR 0007 §9)', async () => {
+    await mountView();
+
+    const stops = wrapper.findAll('input, button, a[href]');
+
+    expect(stops).toHaveLength(5);
+    expect(stops.at(4)?.attributes('type')).toBe('submit');
+  });
+
   const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty name',

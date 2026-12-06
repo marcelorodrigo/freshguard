@@ -133,11 +133,18 @@ async function submit(): Promise<void> {
 
       <p
         v-if="coolingDown"
-        class="text-center text-sm text-warn-muted"
+        class="text-center text-small text-warn-muted"
+        role="status"
         data-test="login-cooldown"
       >
-        {{ t('auth.tooManyAttempts') }}
+        {{ t('auth.cooldown', { seconds: cooldown }) }}
       </p>
     </form>
+
+    <template #secondary>
+      <p data-test="login-no-self-service-reset">
+        {{ t('auth.noSelfServiceReset') }}
+      </p>
+    </template>
   </AuthLayout>
 </template>

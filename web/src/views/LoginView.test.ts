@@ -65,6 +65,34 @@ afterEach(() => {
 });
 
 describe('LoginView', () => {
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test^="theme-"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(en.language.en);
+    expect(wrapper.text()).not.toContain(en.language.ptBR);
+  });
+
+  it('spends three stops, with the submit third (ADR 0007 §9)', async () => {
+    await mountView();
+
+    const stops = wrapper.findAll('input, button, a[href]');
+
+    expect(stops).toHaveLength(3);
+    expect(stops.at(2)?.attributes('type')).toBe('submit');
+  });
+
+  it('says recovery is an administrator or the printed command', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="login-no-self-service-reset"]').text()).toBe(
+      en.auth.noSelfServiceReset,
+    );
+    expect(wrapper.find('a[href*="password-reset"]').exists()).toBe(false);
+  });
+
   it('signs in with the trimmed email and follows the deep link', async () => {
     await mountView('/login?redirect=/locations');
     await fill('  m@example.com  ', 'a good password');
@@ -143,11 +171,18 @@ describe('LoginView', () => {
     await submit();
 
     expect(wrapper.find('[data-test="login-cooldown"]').text()).toBe(
-      en.auth.tooManyAttempts,
+      en.auth.cooldown.replace('{seconds}', '60'),
     );
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();
 
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(1_000);
+    await nextTick();
+
+    expect(wrapper.find('[data-test="login-cooldown"]').text()).toBe(
+      en.auth.cooldown.replace('{seconds}', '59'),
+    );
+
+    vi.advanceTimersByTime(59_000);
     await nextTick();
 
     expect(wrapper.find('[data-test="login-cooldown"]').exists()).toBe(false);
@@ -164,7 +199,9 @@ describe('LoginView', () => {
     await fill('m@example.com', 'a good password');
     await submit();
 
-    expect(wrapper.find('[data-test="login-cooldown"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="login-cooldown"]').text()).toBe(
+      en.auth.cooldown.replace('{seconds}', '60'),
+    );
     expect(wrapper.find('[data-test="login-error"]').text()).toBe(
       en.auth.tooManyAttempts,
     );

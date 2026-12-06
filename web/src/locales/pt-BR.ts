@@ -272,6 +272,10 @@ export const ptBR: MessageSchema = {
     passwordChanged: 'Senha alterada',
     passwordMismatch: 'As senhas não coincidem.',
     signingIn: 'Entrando…',
+    cooldown: 'Muitas tentativas. Tente novamente em {seconds} s.',
+    noSelfServiceReset:
+      'Não há redefinição de senha por conta própria: peça a um administrador ou execute freshguard user password <email> no servidor.',
+    signOutHelp: 'Sua sessão termina neste dispositivo. Você pode entrar novamente quando quiser.',
   },
   setup: {
     title: 'Bem-vindo ao FreshGuard',
@@ -316,6 +320,11 @@ export const ptBR: MessageSchema = {
   },
   profile: {
     title: 'Perfil',
+    details: 'Seus dados',
+    preferences: 'Preferências',
+    storedOnDevice: 'Idioma e aparência são salvos neste dispositivo.',
+    signOutSection: 'Sair',
+    signOutHelp: 'Sua sessão termina neste dispositivo. Você pode entrar novamente quando quiser.',
     language: 'Idioma',
     appearance: 'Aparência',
     currentPassword: 'Senha atual',

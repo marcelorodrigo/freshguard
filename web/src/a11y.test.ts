@@ -7,10 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
 import { routes } from './router';
+import ChangePasswordView from './views/ChangePasswordView.vue';
 import ItemsListView from './views/ItemsListView.vue';
 import ItemFormView from './views/ItemFormView.vue';
 import LocationFormView from './views/LocationFormView.vue';
 import LocationsListView from './views/LocationsListView.vue';
+import LoginView from './views/LoginView.vue';
+import PasswordResetView from './views/PasswordResetView.vue';
+import ProfileView from './views/ProfileView.vue';
 import UserFormView from './views/UserFormView.vue';
 import UsersListView from './views/UsersListView.vue';
 import QuickConsumeView from './views/QuickConsumeView.vue';
@@ -103,6 +107,8 @@ vi.mock('./api', async () => {
       created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
     })),
+    getPasswordReset: vi.fn(async () => ({ email: 'm@example.com' })),
+    completePasswordReset: vi.fn(async () => undefined),
     findUser: vi.fn(async () => ({
       id: 'user-1',
       name: 'Marcelo',
@@ -121,10 +127,9 @@ vi.mock('./api', async () => {
   does not paint (the token-pair test is what proves contrast).
 
   Coverage is enforced rather than promised. The table below is read against the
-  router's own named routes, and a route that is neither mounted here nor named
-  in `pending` fails the gate. The `pending` map is a build scaffold for the
-  redesign branch — each slice deletes its own entries, and the merge fails
-  while any remain (ADR 0008 §2).
+  router's own named routes, and a route the table does not mount fails the gate.
+  ADR 0008 §2's `pending` scaffold retired with its last slice, so the tree the
+  bar judges now has no exception.
 */
 
 /** The ruleset `docs/ux-criteria.md` §1 pins; an axe upgrade cannot move it. */
@@ -150,24 +155,15 @@ function namedRoutes(records: readonly RouteRecordRaw[]): string[] {
 }
 
 /**
- * Named routes the gate neither mounts nor lists as pending. A throwaway route
- * added to the router without a table row or a `pending` entry lands here.
+ * Named routes the gate does not mount. A throwaway route added to the router
+ * without a table row lands here.
  */
 function uncoveredRoutes(
   records: readonly RouteRecordRaw[],
   covered: ReadonlySet<string>,
-  pending: Readonly<Record<string, string>>,
 ): string[] {
-  return namedRoutes(records).filter((name) => !covered.has(name) && !(name in pending));
+  return namedRoutes(records).filter((name) => !covered.has(name));
 }
-
-/** Routes the router registers today; each `pending` value names the slice that covers it. */
-const pending: Readonly<Record<string, string>> = {
-  login: 'slice 6',
-  'password-reset': 'slice 6',
-  'change-password': 'slice 6',
-  profile: 'slice 6',
-};
 
 async function mountToday(): Promise<VueWrapper> {
   const router = createRouter({
@@ -307,6 +303,32 @@ async function mountUserForm(path: string): Promise<VueWrapper> {
   return mountManagement(path, UserFormView, UserFormView);
 }
 
+/** One frame, four screens: the bar judges the frame each route draws. */
+async function mountAuth(
+  path: string,
+  component: typeof LoginView | typeof SetupView | typeof PasswordResetView | typeof ChangePasswordView | typeof ProfileView,
+): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/setup', name: 'setup', component: { template: '<div />' } },
+      { path: '/login', name: 'login', component: { template: '<div />' } },
+      { path: '/password-reset/:token', name: 'password-reset', component: { template: '<div />' } },
+      { path: '/change-password', name: 'change-password', component: { template: '<div />' } },
+      { path: '/profile', name: 'profile', component: { template: '<div />' } },
+      { path: '/', name: 'today', component: { template: '<div />' } },
+    ],
+  });
+  await router.push(path);
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(component, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  await flushPromises();
+
+  return wrapper;
+}
+
 const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   today: mountToday,
   items: mountItems,
@@ -320,6 +342,10 @@ const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   users: mountUsers,
   'user-new': () => mountUserForm('/users/new'),
   'user-edit': () => mountUserForm('/users/user-1'),
+  login: () => mountAuth('/login', LoginView),
+  'password-reset': () => mountAuth('/password-reset/a-valid-token', PasswordResetView),
+  'change-password': () => mountAuth('/change-password', ChangePasswordView),
+  profile: () => mountAuth('/profile', ProfileView),
 };
 
 let wrapper: VueWrapper | undefined;
@@ -334,18 +360,13 @@ describe('accessibility', () => {
   it('fails when the router grows a route nobody covers or lists', () => {
     const throwaway: RouteRecordRaw = { path: '/throwaway', name: 'throwaway', component: SetupView };
 
-    expect(uncoveredRoutes([...routes, throwaway], new Set(Object.keys(MOUNTED)), pending)).toEqual([
+    expect(uncoveredRoutes([...routes, throwaway], new Set(Object.keys(MOUNTED)))).toEqual([
       'throwaway',
     ]);
-    // Every route shipping today is accounted for.
-    expect(uncoveredRoutes(routes, new Set(Object.keys(MOUNTED)), pending)).toEqual([]);
-  });
-
-  it('keeps the pending scaffold honest: no stale names, no covered entries', () => {
-    const registered = namedRoutes(routes);
-
-    expect(Object.keys(pending).filter((name) => !registered.includes(name))).toEqual([]);
-    expect(Object.keys(pending).filter((name) => name in MOUNTED)).toEqual([]);
+    // Every route shipping today is accounted for: sixteen named routes, the
+    // unnamed catch-all excluded.
+    expect(uncoveredRoutes(routes, new Set(Object.keys(MOUNTED)))).toEqual([]);
+    expect(namedRoutes(routes)).toHaveLength(16);
   });
 
   it('mounts at least one route', () => {

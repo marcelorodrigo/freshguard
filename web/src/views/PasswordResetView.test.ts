@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 
 import { ApiError, completePasswordReset, getPasswordReset } from '../api';
 import { en } from '../locales/en';
+import { ptBR } from '../locales/pt-BR';
 import PasswordResetView from './PasswordResetView.vue';
 
 vi.mock('../api', async () => {
@@ -16,7 +17,12 @@ vi.mock('../api', async () => {
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(token = 'a-valid-token'): Promise<void> {
+const MESSAGES = { en, 'pt-BR': ptBR } as const;
+
+async function mountView(
+  token = 'a-valid-token',
+  locale: 'en' | 'pt-BR' = 'en',
+): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -27,7 +33,7 @@ async function mountView(token = 'a-valid-token'): Promise<void> {
   await router.push(`/password-reset/${token}`);
   await router.isReady();
 
-  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const i18n = createI18n({ legacy: false, locale, messages: MESSAGES });
   wrapper = mount(PasswordResetView, { global: { plugins: [router, i18n] } });
   await flushPromises();
 }
@@ -101,5 +107,59 @@ describe('PasswordResetView', () => {
     await flushPromises();
 
     expect(wrapper.find('[data-test="reset-invalid"]').exists()).toBe(true);
+  });
+
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test^="theme-"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(en.language.en);
+    expect(wrapper.text()).not.toContain(en.language.ptBR);
+  });
+});
+
+describe.each(['en', 'pt-BR'] as const)('PasswordResetView recovery states (%s)', (locale) => {
+  const messages = MESSAGES[locale];
+
+  it('says the link is being checked', async () => {
+    vi.mocked(getPasswordReset).mockReturnValue(new Promise(() => undefined));
+
+    await mountView('a-valid-token', locale);
+
+    expect(wrapper.find('[data-test="reset-checking"]').text()).toBe(messages.reset.loading);
+  });
+
+  it('says an expired or used link is invalid and offers sign in', async () => {
+    vi.mocked(getPasswordReset).mockRejectedValue(
+      new ApiError(404, '/problems/not-found', 'Not Found'),
+    );
+
+    await mountView('used-token', locale);
+
+    expect(wrapper.find('[data-test="reset-invalid"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain(messages.reset.invalidTitle);
+    expect(wrapper.find('[data-test="reset-invalid"]').text()).toContain(
+      messages.reset.signIn,
+    );
+    expect(wrapper.find('[data-test="reset-form"]').exists()).toBe(false);
+  });
+
+  it('says the password was changed and offers sign in', async () => {
+    await mountView('a-valid-token', locale);
+
+    await wrapper.find('[data-test="reset-password"]').setValue('a good password');
+    await wrapper
+      .find('[data-test="reset-password-confirmation"]')
+      .setValue('a good password');
+    await wrapper.find('[data-test="reset-submit"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="reset-done"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain(messages.reset.doneTitle);
+    expect(wrapper.find('[data-test="reset-done"]').text()).toContain(
+      messages.reset.signIn,
+    );
   });
 });

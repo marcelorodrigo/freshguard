@@ -42,7 +42,7 @@ Nothing needs to be installed on the host: the image contains the binary and not
 | Quick Consume | Tiered search that consumes a batch in one step. |
 | Members | Administrators create accounts, set a role and a temporary password; a member's deletion is refused for yourself and the last administrator. |
 | Member form | Create or edit a member on its own page with one Save, a role Select and a temporary password. |
-| Profile | Name, email, password, language, theme; the header carries the same theme switch. |
+| Profile | One page with one Save: your details and an optional password change behind one disclosure, Language and Appearance applying on press because they live on this device, and sign out in its own section; the header carries the same theme switch. |
 
 ## Configuration
 

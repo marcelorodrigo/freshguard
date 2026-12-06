@@ -85,6 +85,25 @@ afterEach(() => {
 });
 
 describe('ChangePasswordView', () => {
+  it('draws the one auth frame, with no card and no preference control', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="auth-frame"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="auth-card"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test^="theme-"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(en.language.en);
+    expect(wrapper.text()).not.toContain(en.language.ptBR);
+  });
+
+  it('keeps the sign-out escape, outside the form', async () => {
+    await mountView();
+
+    const escape = wrapper.find('[data-test="change-password-sign-out"]');
+
+    expect(escape.exists()).toBe(true);
+    expect(wrapper.find('form [data-test="change-password-sign-out"]').exists()).toBe(false);
+  });
+
   const invalid: { name: string; form: Form; field: string; sentence: string }[] = [
     {
       name: 'an empty current password',
