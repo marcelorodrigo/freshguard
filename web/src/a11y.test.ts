@@ -4,6 +4,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
 import { routes } from './router';
 import SetupView from './views/SetupView.vue';
@@ -88,7 +89,7 @@ async function mountToday(): Promise<VueWrapper> {
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
-  const wrapper = mount(TodayView, { attachTo: document.body, global: { plugins: [router, i18n] } });
+  const wrapper = mount(AppShell, { attachTo: document.body, global: { plugins: [router, i18n] } });
   await flushPromises();
 
   return wrapper;

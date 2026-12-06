@@ -3,6 +3,8 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
+import TodayBatchRow from '../components/TodayBatchRow.vue';
+
 import {
   consumeBatch,
   getRecentlyExpired,
@@ -11,9 +13,9 @@ import {
   type Reminder,
 } from '../api';
 import { errorMessageKey } from '../errorMessages';
-import { formatDate } from '../format';
 import { addDays, DIGEST_DAYS, localDate } from '../notifications';
 import { pushToast } from '../toast';
+import type { TodayRow } from '../today';
 
 const { t, locale } = useI18n();
 
@@ -22,16 +24,6 @@ const reminders = ref<Reminder[]>([]);
 const loading = ref(false);
 const failure = ref('');
 const consuming = ref<string | null>(null);
-
-/** A row on Today, whichever read it came from. Both are Batches. */
-interface TodayRow {
-  id: string;
-  item: { id: string; name: string };
-  location: { id: string; name: string };
-  expiresAt: string;
-  quantity: number;
-  kind: 'expired' | 'today' | 'soon';
-}
 
 const expiredRows = computed<TodayRow[]>(() =>
   expired.value.map((batch) => ({
@@ -84,38 +76,22 @@ const soonGroups = computed(() => {
 
 function groupLabel(date: string): string {
   const today = localDate();
-  if (date === today) {
-    return t('today.today');
-  }
-  if (date === addDays(today, 1)) {
-    return t('today.tomorrow');
-  }
-
   const weekday = new Intl.DateTimeFormat(locale.value, {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
   });
-  return weekday.format(new Date(`${date}T00:00:00Z`));
-}
+  const absolute = weekday.format(new Date(`${date}T00:00:00Z`));
 
-function statusWord(row: TodayRow): string {
-  if (row.kind === 'expired') {
-    return t('today.statusExpired');
+  if (date === today) {
+    return t('today.dayLabel', { day: t('today.today'), date: absolute });
   }
-  return row.kind === 'today' ? t('today.statusToday') : t('today.statusSoon');
-}
+  if (date === addDays(today, 1)) {
+    return t('today.dayLabel', { day: t('today.tomorrow'), date: absolute });
+  }
 
-/** ADR 0002: "soon" is today's mark as a ring, so the legend stays three colours. */
-function markClass(row: TodayRow): string {
-  if (row.kind === 'expired') {
-    return 'bg-mark-expired';
-  }
-  if (row.kind === 'today') {
-    return 'bg-mark-today';
-  }
-  return 'border-[1.5px] border-mark-today';
+  return absolute;
 }
 
 async function load(): Promise<void> {
@@ -184,7 +160,7 @@ async function consume(row: TodayRow): Promise<void> {
         </RouterLink>
         <RouterLink
           to="/items/new"
-          class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface-raised px-4 py-2 text-sm font-semibold text-ink-strong hover:bg-surface-muted"
+          class="inline-flex min-h-11 items-center rounded-control border border-line-strong bg-surface-raised px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
           data-test="today-add-item"
         >
           {{ t('today.addItem') }}
@@ -251,46 +227,14 @@ async function consume(row: TodayRow): Promise<void> {
       <h2 class="text-h2 font-[var(--weight-heading)]">
         {{ t('today.expired') }}
       </h2>
-      <ul class="mt-2 divide-y divide-line rounded-container border border-line bg-surface-raised">
-        <li
+      <ul class="mt-2 divide-y divide-line rounded-container border border-line bg-surface">
+        <TodayBatchRow
           v-for="row in expiredRows"
           :key="row.id"
-          class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 min-h-14"
-          data-test="today-row"
-        >
-          <span
-            class="size-2.5 shrink-0 rounded-full"
-            :class="markClass(row)"
-            aria-hidden="true"
-          />
-          <RouterLink
-            :to="{ name: 'item-edit', params: { id: row.item.id } }"
-            class="font-medium text-accent hover:underline"
-            data-test="today-item"
-          >
-            {{ row.item.name }}
-          </RouterLink>
-          <span class="text-sm text-ink-muted">{{ row.location.name }}</span>
-          <span class="text-sm text-ink-muted">{{ t('common.quantity') }} {{ row.quantity }}</span>
-          <span
-            class="text-xs font-semibold tracking-[var(--tracking-label)] uppercase text-danger-ink"
-            data-test="today-status"
-          >{{ statusWord(row) }}</span>
-          <time
-            :datetime="row.expiresAt"
-            class="text-sm text-ink-muted"
-          >{{ formatDate(row.expiresAt) }}</time>
-          <button
-            type="button"
-            class="ml-auto min-h-11 rounded-control border border-line-strong px-3 py-1 text-sm font-medium text-ink-strong hover:bg-surface-muted disabled:opacity-60"
-            :disabled="consuming === row.id"
-            :aria-label="`${t('today.consume')}: ${row.item.name}, ${row.location.name}, ${formatDate(row.expiresAt)}`"
-            data-test="today-consume"
-            @click="consume(row)"
-          >
-            {{ t('today.consume') }}
-          </button>
-        </li>
+          :row="row"
+          :consuming="consuming === row.id"
+          @consume="consume"
+        />
       </ul>
     </section>
 
@@ -311,46 +255,14 @@ async function consume(row: TodayRow): Promise<void> {
         <h3 class="text-sm font-semibold text-ink-strong">
           {{ group.label }}
         </h3>
-        <ul class="mt-1 divide-y divide-line rounded-container border border-line bg-surface-raised">
-          <li
+        <ul class="mt-1 divide-y divide-line rounded-container border border-line bg-surface">
+          <TodayBatchRow
             v-for="row in group.rows"
             :key="row.id"
-            class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 min-h-14"
-            data-test="today-row"
-          >
-            <span
-              class="size-2.5 shrink-0 rounded-full"
-              :class="markClass(row)"
-              aria-hidden="true"
-            />
-            <RouterLink
-              :to="{ name: 'item-edit', params: { id: row.item.id } }"
-              class="font-medium text-accent hover:underline"
-              data-test="today-item"
-            >
-              {{ row.item.name }}
-            </RouterLink>
-            <span class="text-sm text-ink-muted">{{ row.location.name }}</span>
-            <span class="text-sm text-ink-muted">{{ t('common.quantity') }} {{ row.quantity }}</span>
-            <span
-              class="text-xs font-semibold tracking-[var(--tracking-label)] uppercase text-warn-ink"
-              data-test="today-status"
-            >{{ statusWord(row) }}</span>
-            <time
-              :datetime="row.expiresAt"
-              class="text-sm text-ink-muted"
-            >{{ formatDate(row.expiresAt) }}</time>
-            <button
-              type="button"
-              class="ml-auto min-h-11 rounded-control border border-line-strong px-3 py-1 text-sm font-medium text-ink-strong hover:bg-surface-muted disabled:opacity-60"
-              :disabled="consuming === row.id"
-              :aria-label="`${t('today.consume')}: ${row.item.name}, ${row.location.name}, ${formatDate(row.expiresAt)}`"
-              data-test="today-consume"
-              @click="consume(row)"
-            >
-              {{ t('today.consume') }}
-            </button>
-          </li>
+            :row="row"
+            :consuming="consuming === row.id"
+            @consume="consume"
+          />
         </ul>
       </div>
     </section>

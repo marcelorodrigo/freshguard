@@ -108,7 +108,7 @@ async function handleSignOut(): Promise<void> {
             class="flex min-w-0 cursor-pointer list-none items-center gap-2 rounded-control px-2 py-1.5 text-sm font-medium text-ink-strong hover:bg-surface-muted sm:px-3"
           >
             <span
-              class="grid size-8 place-items-center rounded-full bg-accent-surface text-xs font-semibold text-accent-strong"
+              class="grid size-8 place-items-center rounded-full bg-accent-surface text-xs font-semibold text-accent-ink"
               aria-hidden="true"
             >{{ initials }}</span>
             <span class="hidden max-w-40 truncate min-[480px]:inline">{{ user?.name }}</span>
@@ -207,8 +207,8 @@ async function handleSignOut(): Promise<void> {
           v-for="destination in DESTINATIONS"
           :key="destination.name"
           :to="destination.to"
-          class="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-2 py-2 text-xs font-medium sm:text-sm md:min-h-0 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-5 md:py-3"
-          :class="isCurrent(destination.name) ? 'bg-accent-surface text-accent-strong' : 'text-ink-strong hover:bg-surface-muted'"
+          class="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-2 py-2 text-xs sm:text-sm md:min-h-0 md:flex-none md:flex-row md:justify-start md:gap-3 md:px-5 md:py-3"
+          :class="isCurrent(destination.name) ? 'bg-accent-surface font-semibold text-accent-ink' : 'font-medium text-ink hover:bg-surface-muted'"
           :aria-current="isCurrent(destination.name) ? 'page' : undefined"
           :data-test="`destination-${destination.name}`"
         >

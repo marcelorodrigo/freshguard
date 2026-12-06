@@ -39,7 +39,7 @@ function labelKey(option: Theme): 'theme.system' | 'theme.light' | 'theme.dark' 
     <label
       v-for="option in THEMES"
       :key="option"
-      class="flex size-9 items-center justify-center rounded-lg text-sm font-medium"
+      class="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-sm font-medium"
       :class="theme === option ? 'bg-accent-surface text-accent-strong' : 'text-ink-subtle hover:bg-surface-muted hover:text-ink-strong'"
     >
       <Radio
