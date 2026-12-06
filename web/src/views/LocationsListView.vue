@@ -421,7 +421,7 @@ const isEmpty = computed(
             <div class="min-w-0">
               <RouterLink
                 :to="{ name: 'location-edit', params: { id: location.id } }"
-                class="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
+                class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
                 data-test="location-open"
               >
                 {{ location.name }}
@@ -429,7 +429,7 @@ const isEmpty = computed(
 
               <p
                 v-if="location.parent !== null"
-                class="pb-1 text-sm text-ink-muted"
+                class="pb-1 text-sm break-words text-ink-muted"
                 data-test="location-path"
               >
                 {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
