@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -92,7 +93,7 @@ func TestCollectionPageIsALinkObject(t *testing.T) {
 	if body.Next == "" || body.Last == "" {
 		t.Fatalf("links = next %q, last %q; want both", body.Next, body.Last)
 	}
-	if body.Query != (pageQuery{Sort: "name"}) {
+	if body.Query.Sort != "name" || body.Query.Q != "" || len(body.Query.Filters) != 0 {
 		t.Errorf("query = %+v, want the resolved order", body.Query)
 	}
 }
@@ -330,6 +331,136 @@ func TestUsersCollectionHasNoPageCount(t *testing.T) {
 	}
 }
 
+// TestFilteredCollectionLinksRoundTrip is the same property over a filtered
+// collection: the cursor carries the filter, every link repeats it, walking
+// next visits each matching row once, and `last` ends at the final match.
+func TestFilteredCollectionLinksRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+	env.insertLocation(t, "loc-a", "Fridge", "")
+	env.insertLocation(t, "loc-b", "Pantry", "")
+
+	tagged := map[string][]string{}
+	located := map[string][]string{}
+	for i := 1; i <= 9; i++ {
+		name := "Item " + twoDigitString(i)
+		tag, location := "even", "loc-a"
+		if i%2 != 0 {
+			tag = "odd"
+		}
+		if i%3 == 0 {
+			location = "loc-b"
+		}
+
+		created := createItemHTTP(t, env, cookie, map[string]any{
+			"name": name,
+			"tags": []string{tag},
+		})
+		createBatchHTTP(t, env, cookie, created.ID, map[string]any{
+			"location_id": location, "expires_at": "2026-02-01", "quantity": 1,
+		})
+
+		tagged[tag] = append(tagged[tag], name)
+		located[location] = append(located[location], name)
+	}
+
+	cases := []struct {
+		name   string
+		filter string
+		want   []string
+	}{
+		{name: "one tag", filter: "tag=even", want: tagged["even"]},
+		{name: "one location", filter: "location=loc-a", want: located["loc-a"]},
+		{name: "both, composing", filter: "tag=even&location=loc-b", want: both(tagged["even"], located["loc-b"])},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			walkFilteredPages(t, env, cookie, test.filter, test.want)
+		})
+	}
+}
+
+// both is the names present in each list, in the order of the first: the rows a
+// filter on a tag and a location both answers.
+func both(first, second []string) []string {
+	present := make(map[string]struct{}, len(second))
+	for _, name := range second {
+		present[name] = struct{}{}
+	}
+
+	names := []string{}
+	for _, name := range first {
+		if _, ok := present[name]; ok {
+			names = append(names, name)
+		}
+	}
+
+	return names
+}
+
+// walkFilteredPages walks one filtered collection by its own links, checking
+// that every link it follows repeats the filter and that the walk visits every
+// matching row once.
+func walkFilteredPages(t *testing.T, env *testEnv, cookie *http.Cookie, filter string, want []string) {
+	t.Helper()
+
+	seen := []string{}
+	page := pageOf(t, env, cookie, "/api/items?limit=2&sort=name&"+filter)
+	var previous []string
+
+	for range 100 {
+		names := itemNamesOf(page)
+		seen = append(seen, names...)
+
+		if page.Query.Filters == nil {
+			t.Fatalf("query = %+v, want the filter echoed", page.Query)
+		}
+		for _, link := range []string{page.Self, page.First, page.Last, page.Next, page.Prev} {
+			checkFilterInLink(t, link, filter)
+		}
+		checkLastEndsTheCollection(t, env, cookie, page, want)
+		checkPrevIsThePageJustLeft(t, env, cookie, page, previous, want)
+
+		if page.Next == "" {
+			break
+		}
+		previous = names
+		page = pageOf(t, env, cookie, follow(t, page.Next))
+	}
+
+	if !slices.Equal(seen, want) {
+		t.Errorf("walking next visited %v, want each matching row once in %v", seen, want)
+	}
+}
+
+// checkFilterInLink proves a link the page hands out repeats the filter it was
+// built for: a next link that dropped it would resume another collection.
+func checkFilterInLink(t *testing.T, link, filter string) {
+	t.Helper()
+
+	if link == "" {
+		return
+	}
+
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatalf("parse link %q: %v", link, err)
+	}
+
+	query := parsed.Query()
+	for _, pair := range strings.Split(filter, "&") {
+		name, value, _ := strings.Cut(pair, "=")
+		if got := query.Get(name); got != value {
+			t.Errorf("link %q carries %s=%q, want %q", link, name, got, value)
+		}
+	}
+}
+
 // TestCollectionLinksRoundTrip walks every page of a collection and follows
 // every link it hands out: paging forward visits each row exactly once, `prev`
 // returns the page just left, every cursor the API emits decodes, and `last`
@@ -390,9 +521,10 @@ func checkPageLinks(t *testing.T, size int, order string) {
 	}
 }
 
-// follow renders a page link as the request the walk issues: the cursor the link
-// carries at the size the walk reads. A link with no cursor is the first page,
-// which `last` names when the collection fits in one.
+// follow renders a page link as the request the walk issues: the link's own
+// query, which carries its limits, its order, its filters and — when the link
+// names a page — the cursor it resumes at. A link with no cursor is the first
+// page, which `last` names when the collection fits in one.
 func follow(t *testing.T, link string) string {
 	t.Helper()
 
@@ -401,12 +533,7 @@ func follow(t *testing.T, link string) string {
 		t.Fatalf("parse link %q: %v", link, err)
 	}
 
-	query := parsed.Query()
-	if cursor := query.Get("cursor"); cursor != "" {
-		return "/api/items?limit=3&cursor=" + cursor
-	}
-
-	return "/api/items?limit=3&sort=" + url.QueryEscape(query.Get("sort"))
+	return "/api/items?" + parsed.RawQuery
 }
 
 // checkLastEndsTheCollection follows `last`, which must land on a page whose own

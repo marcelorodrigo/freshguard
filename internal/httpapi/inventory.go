@@ -91,7 +91,7 @@ func newItemDetailResponse(item inventory.Item) itemDetailResponse {
 }
 
 func (s *server) listItems(w http.ResponseWriter, r *http.Request, _ auth.User) {
-	page, err := s.inventory.ListItems(r.Context(), collectionQuery(r))
+	page, err := s.inventory.ListItems(r.Context(), collectionQuery(r, "location", "tag"))
 	if err != nil {
 		if writePaginationError(w, err) {
 			return
@@ -107,7 +107,7 @@ func (s *server) listItems(w http.ResponseWriter, r *http.Request, _ auth.User) 
 
 	writeJSON(w, http.StatusOK, itemsResponse{
 		Items:     items,
-		pageLinks: s.newPageLinks(r, page.Page, page.Q),
+		pageLinks: s.newPageLinks(r, page.Page, page.Q, page.Filters),
 	})
 }
 

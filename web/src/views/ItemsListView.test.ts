@@ -7,8 +7,12 @@ import {
   ApiError,
   deleteItem,
   listItems,
+  listLocations,
+  listTags,
   type Item,
+  type Location,
   type Page,
+  type Tag,
 } from '../api';
 import { pushToast } from '../toast';
 import { en } from '../locales/en';
@@ -21,6 +25,8 @@ vi.mock('../api', async () => {
     ...actual,
     deleteItem: vi.fn(),
     listItems: vi.fn(),
+    listLocations: vi.fn(),
+    listTags: vi.fn(),
   };
 });
 
@@ -43,7 +49,7 @@ function makeItem(overrides: Partial<Item> = {}): Item {
 }
 
 /** One page of the item collection, with the link that resumes past it. */
-function page(items: Item[], links: { next?: string; prev?: string } = {}): Page<Item> {
+function page<T>(items: T[], links: { next?: string; prev?: string } = {}): Page<T> {
   return {
     items,
     self: 'http://example.com/api/items?limit=10&sort=name',
@@ -55,19 +61,38 @@ function page(items: Item[], links: { next?: string; prev?: string } = {}): Page
   };
 }
 
+function location(overrides: Partial<Location> = {}): Location {
+  return {
+    id: 'loc-fridge',
+    name: 'Fridge',
+    description: '',
+    expiration_notify_days: 7,
+    parent: null,
+    batch_count: 1,
+    created_at: '2026-01-24T08:27:26Z',
+    updated_at: '2026-01-24T08:27:26Z',
+    ...overrides,
+  };
+}
+
+function tag(overrides: Partial<Tag> = {}): Tag {
+  return { id: 'tag-1', name: 'Dairy', item_count: 1, ...overrides };
+}
+
 let wrapper: VueWrapper;
 let router: Router;
 
-async function mountView(): Promise<void> {
+async function mountView(path = '/items'): Promise<void> {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/items', name: 'items', component: ItemsListView },
-      { path: '/items/new', name: 'item-new', component: ItemsListView },
-      { path: '/items/:id', name: 'item-edit', component: ItemsListView },
+      { path: '/items/new', name: 'item-new', component: { template: '<div />' } },
+      { path: '/items/:id', name: 'item-edit', component: { template: '<div />' } },
+      { path: '/quick-consume', name: 'quick-consume', component: { template: '<div />' } },
     ],
   });
-  await router.push('/items');
+  await router.push(path);
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
@@ -80,20 +105,200 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listItems).mockResolvedValue(page([makeItem()]));
   vi.mocked(deleteItem).mockResolvedValue(undefined);
+  vi.mocked(listLocations).mockResolvedValue(page([location()]));
+  vi.mocked(listTags).mockResolvedValue([tag()]);
 });
 
 afterEach(() => {
   wrapper?.unmount();
+  vi.useRealTimers();
 });
 
 describe('ItemsListView', () => {
-  it('lists the items the page carries', async () => {
+  it('draws one row with all six fields and two controls', async () => {
+    vi.mocked(listItems).mockResolvedValue(
+      page([
+        makeItem({
+          name: 'Milk',
+          tags: ['Dairy', 'Fridge'],
+          quantity: 3,
+          earliest_expiration: '2020-01-01',
+          batch_count: 2,
+        }),
+      ]),
+    );
+
     await mountView();
 
-    expect(wrapper.findAll('[data-test="item-row"]')).toHaveLength(1);
-    expect(listItems).toHaveBeenCalledWith(
-      expect.objectContaining({ limit: 10, cursor: undefined }),
+    const row = wrapper.find('[data-test="item-row"]');
+    expect(row.text()).toContain('Milk');
+    expect(row.find('[data-test="item-tags"]').text()).toContain('Dairy');
+    expect(row.find('[data-test="item-quantity"]').text()).toBe('3');
+    expect(row.find('[data-test="item-expiry"]').text()).toBe('01-01-2020');
+    expect(row.find('[data-test="item-state"]').text()).toBe(en.items.stateExpired);
+    expect(row.find('[data-test="item-batches"]').text()).toBe('2');
+
+    // The name link and Delete are the row's only controls; there is no Edit
+    // button and no always-armed checkbox (ADR 0004 §3–4).
+    expect(row.findAll('a, button')).toHaveLength(2);
+    expect(row.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+
+  it('draws an item with no batches rather than omitting it', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([makeItem({ name: 'Olive oil' })]));
+
+    await mountView();
+
+    const row = wrapper.find('[data-test="item-row"]');
+    expect(row.find('[data-test="item-state"]').text()).toBe(en.items.noStock);
+    expect(row.find('[data-test="item-expiry"]').exists()).toBe(false);
+    expect(row.find('[data-test="item-quantity"]').text()).toBe('0');
+    expect(row.find('[data-test="item-batches"]').text()).toBe('0');
+  });
+
+  it('sorts with one control, returning to the first page', async () => {
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem()], { next: 'http://example.com/api/items?cursor=next&limit=10&sort=name' }),
     );
+    await mountView();
+
+    await wrapper.find('[data-test="items-sort"]').setValue('-quantity');
+    await flushPromises();
+
+    expect(listItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: '-quantity', cursor: undefined }),
+    );
+    // There is no header sorting left on the screen.
+    expect(wrapper.find('[data-test="sort-name"]').exists()).toBe(false);
+    expect(router.currentRoute.value.query.sort).toBe('-quantity');
+  });
+
+  it('puts the search, order, filters and cursor in the URL', async () => {
+    await mountView('/items?q=milk&sort=-quantity&location=loc-fridge&tag=Dairy&cursor=abc');
+
+    expect(listItems).toHaveBeenCalledWith({
+      q: 'milk',
+      sort: '-quantity',
+      filters: { location: 'loc-fridge', tag: 'Dairy' },
+      limit: 10,
+      cursor: 'abc',
+    });
+
+    // The filters are drawn as removable chips that name what they ask for.
+    const labels = wrapper.findAll('[data-test="items-chip"]').map((chip) => chip.text());
+    expect(labels).toHaveLength(2);
+    expect(labels.join(' ')).toContain('Fridge');
+    expect(labels.join(' ')).toContain('Dairy');
+  });
+
+  it('reads the legacy Android digest link and rewrites it canonically', async () => {
+    await mountView('/items?sort=earliest_expiration&dir=asc');
+
+    expect(listItems).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'earliest_expiration', q: '', filters: {} }),
+    );
+    expect(router.currentRoute.value.query).toEqual({ sort: 'earliest_expiration' });
+    expect(router.currentRoute.value.query.dir).toBeUndefined();
+    expect(wrapper.find('[data-test="items-error"]').exists()).toBe(false);
+  });
+
+  it('answers a stale filter with an empty page and a removable chip', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([]));
+    await mountView('/items?location=loc-gone');
+
+    expect(wrapper.find('[data-test="items-no-results"]').exists()).toBe(true);
+    const chip = wrapper.find('[data-test="items-chip"]');
+    expect(chip.exists()).toBe(true);
+    expect(chip.text()).toContain('loc-gone');
+
+    await chip.trigger('click');
+    await flushPromises();
+
+    expect(listItems).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filters: {}, cursor: undefined }),
+    );
+    expect(router.currentRoute.value.query.location).toBeUndefined();
+  });
+
+  it('names the search and the filters when nothing matches', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([]));
+    await mountView('/items?q=olive&tag=Dairy');
+
+    const empty = wrapper.find('[data-test="items-no-results"]');
+    expect(empty.text()).toContain('olive');
+    expect(empty.text()).toContain('Dairy');
+    expect(wrapper.find('[data-test="items-clear-filters"]').exists()).toBe(true);
+
+    await wrapper.find('[data-test="items-clear-filters"]').trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.query.tag).toBeUndefined();
+    expect(router.currentRoute.value.query.q).toBe('olive');
+  });
+
+  it('shows the empty state when the collection has no items', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([]));
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="items-empty"]').text()).toContain(en.items.emptyTitle);
+    expect(wrapper.find('[data-test="items-no-results"]').exists()).toBe(false);
+  });
+
+  it('shows a loading state that holds the row geometry', async () => {
+    let settle: (value: Page<Item>) => void = () => {};
+    vi.mocked(listItems).mockImplementation(
+      () => new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="items-loading"]').exists()).toBe(true);
+
+    settle(page([makeItem()]));
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="items-loading"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="item-row"]')).toHaveLength(1);
+  });
+
+  it('keeps the search and the filters usable when the read fails', async () => {
+    vi.mocked(listItems)
+      .mockRejectedValueOnce(new ApiError(500, '/problems/internal', 'Internal'))
+      .mockResolvedValue(page([makeItem()]));
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="items-error"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="items-search"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="items-filters-toggle"]').exists()).toBe(true);
+
+    await wrapper.find('[data-test="items-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="items-error"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="item-row"]')).toHaveLength(1);
+  });
+
+  it('drops a cursor the API refuses and says the page is gone', async () => {
+    vi.mocked(listItems)
+      .mockRejectedValueOnce(
+        new ApiError(422, '/problems/invalid-input', 'invalid', [
+          { field: 'cursor', rule: 'invalid' },
+        ]),
+      )
+      .mockResolvedValue(page([makeItem()]));
+
+    await mountView('/items?cursor=stale');
+
+    expect(wrapper.find('[data-test="items-stale-cursor"]').text()).toBe(
+      en.items.staleCursor,
+    );
+    expect(wrapper.find('[data-test="items-error"]').exists()).toBe(false);
+    expect(listItems).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: undefined }));
+    expect(router.currentRoute.value.query.cursor).toBeUndefined();
   });
 
   it('navigates with the page links instead of a page counter', async () => {
@@ -113,9 +318,7 @@ describe('ItemsListView', () => {
     expect(wrapper.find('[data-test="items-page"]').exists()).toBe(false);
     expect(en.common).not.toHaveProperty('page');
     expect(en.common).not.toHaveProperty('of');
-
-    const previous = wrapper.find('[data-test="items-previous"]');
-    expect(previous.attributes('disabled')).toBeDefined();
+    expect(wrapper.find('[data-test="items-previous"]').attributes('disabled')).toBeDefined();
 
     await wrapper.find('[data-test="items-next"]').trigger('click');
     await flushPromises();
@@ -123,13 +326,9 @@ describe('ItemsListView', () => {
     expect(listItems).toHaveBeenLastCalledWith(
       expect.objectContaining({ cursor: 'next-page' }),
     );
-    expect(wrapper.findAll('[data-test="item-row"]')).toHaveLength(1);
     expect(wrapper.text()).toContain('Bread');
-
-    // The second page names the one before it, so previous is now offered.
-    expect(
-      wrapper.find('[data-test="items-previous"]').attributes('disabled'),
-    ).toBeUndefined();
+    expect(wrapper.find('[data-test="items-previous"]').attributes('disabled')).toBeUndefined();
+    expect(router.currentRoute.value.query.cursor).toBe('next-page');
   });
 
   it('drops the page links the moment the search box changes', async () => {
@@ -142,37 +341,26 @@ describe('ItemsListView', () => {
     await mountView();
     expect(wrapper.find('[data-test="items-next"]').exists()).toBe(true);
 
-    vi.useFakeTimers();
     await wrapper.find('[data-test="items-search"]').setValue('milk');
 
     // Next would step into a page built for the old filter, so it goes before
     // the debounced read for the new one.
     expect(wrapper.find('[data-test="items-next"]').exists()).toBe(false);
-    vi.useRealTimers();
   });
 
-  it('shows the empty state when the collection has no items', async () => {
-    vi.mocked(listItems).mockResolvedValue(page([]));
-
+  it('adopts a URL the browser moves to, such as Back', async () => {
     await mountView();
+    expect(listItems).toHaveBeenLastCalledWith(expect.objectContaining({ q: '' }));
 
-    expect(wrapper.find('[data-test="items-empty"]').text()).toContain(
-      en.items.emptyTitle,
-    );
-  });
-
-  it('sorts by the column header it names, returning to the first page', async () => {
-    await mountView();
-
-    await wrapper.find('[data-test="sort-name"]').trigger('click');
+    await router.push('/items?q=bread&sort=-name');
     await flushPromises();
 
     expect(listItems).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sort: '-name', cursor: undefined }),
+      expect.objectContaining({ q: 'bread', sort: '-name', cursor: undefined }),
     );
   });
 
-  it('deletes the selection one row at a time and names the row that stayed', async () => {
+  it('enters selection as a mode and deletes the selection one row at a time', async () => {
     const milk = makeItem({ id: 'item-1', name: 'Milk' });
     const bread = makeItem({ id: 'item-2', name: 'Bread' });
     vi.mocked(listItems).mockResolvedValue(page([milk, bread]));
@@ -181,10 +369,24 @@ describe('ItemsListView', () => {
         throw new ApiError(404, '/problems/not-found', 'Not Found');
       }
     });
-    await mountView();
 
-    await wrapper.find('#select-all-items').setValue(true);
-    await wrapper.find('[data-test="bulk-delete"]').trigger('click');
+    await mountView();
+    expect(wrapper.find('[data-test="items-selection"]').exists()).toBe(false);
+
+    await wrapper.find('[data-test="items-select-mode"]').trigger('click');
+    expect(wrapper.findAll('[data-test="item-row"] input[type="checkbox"]')).toHaveLength(2);
+    expect(wrapper.find('[data-test="items-selection"]').text()).toContain('0');
+
+    for (const checkbox of wrapper.findAll('[data-test="item-row"] input[type="checkbox"]')) {
+      await checkbox.setValue(true);
+    }
+    expect(wrapper.find('[data-test="items-selection"]').text()).toContain('2 selected');
+
+    await wrapper.find('[data-test="items-bulk-delete"]').trigger('click');
+    expect(wrapper.find('[data-test="confirm-dialog"]').text()).toContain(
+      en.items.bulkDeleteConfirmCount.replace('{count}', '2'),
+    );
+
     await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
     await flushPromises();
 
@@ -194,8 +396,39 @@ describe('ItemsListView', () => {
       title: en.items.bulkDeletePartial,
       body: 'Not deleted: Bread',
     });
-    expect(pushToast).not.toHaveBeenCalledWith(
-      expect.objectContaining({ title: en.items.bulkDeleted }),
+  });
+
+  it('cancels selection mode and clears the selection it held', async () => {
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem({ id: 'item-1' }), makeItem({ id: 'item-2', name: 'Bread' })]),
     );
+
+    await mountView();
+    await wrapper.find('[data-test="items-select-mode"]').trigger('click');
+    await wrapper.findAll('[data-test="item-row"] input[type="checkbox"]')[0]?.setValue(true);
+
+    await wrapper.find('[data-test="items-selection-cancel"]').trigger('click');
+
+    expect(wrapper.find('[data-test="items-selection"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="item-row"] input[type="checkbox"]').exists()).toBe(false);
+  });
+
+  it('confirms a single delete against the item and its batches', async () => {
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem({ name: 'Whole milk', batch_count: 3 })]),
+    );
+
+    await mountView();
+    await wrapper.find('[data-test="item-delete"]').trigger('click');
+
+    const dialog = wrapper.find('[data-test="confirm-dialog"]');
+    expect(dialog.text()).toContain('Whole milk');
+    expect(dialog.text()).toContain('3');
+
+    await wrapper.find('[data-test="confirm-dialog-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(deleteItem).toHaveBeenCalledWith('item-1');
+    expect(pushToast).toHaveBeenCalledWith({ level: 'success', title: en.items.deleted });
   });
 });

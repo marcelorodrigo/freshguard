@@ -24,7 +24,7 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
 - Success bodies are either a resource object or a page object for collections, described under [Collections](#collections).
 - Failures are `application/problem+json` (RFC 9457), never the success media type, and never carry a `charset` parameter: every 4xx and 5xx body is `{"type": "/problems/<kebab>", "title": "...", "status": <int>}`, plus `detail` or `instance` only where they say something the type does not, and `violations` for validation. `docs/adr/0001` is the table this vocabulary comes from; the section below is its runtime view.
 - Field errors are **rule tokens**, not prose: `{"violations": [{"field": "name", "rule": "required"}]}`. The tokens v1 emits are `required`, `max`, `min`, `email`, `unique`, `mismatch`, `date`, `exists`, `cycle` and `invalid`.
-- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
+- Collection queries: `?limit=10` (default 10, capped at 100), `?sort=<field>[,-<field>]`, `?cursor=<opaque>`, `?q=<term>`, plus the exact filters a collection names. `?page=`, `?per_page=` and `?dir=` are gone, and `dir` is refused rather than ignored.
 - Timestamps are RFC3339 UTC; `expires_at` is `YYYY-MM-DD`.
 - Deleting returns `204` with no body.
 - `GET`/`HEAD` are safe; `POST` creates; `PATCH` updates a subset; `PUT` is not used.
@@ -41,13 +41,14 @@ JSON over HTTP under `/api`, versioned in the media type rather than the path (`
   "prev": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
   "next": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
   "last": "https://pantry.example.org/api/items?cursor=…&limit=10&sort=name",
-  "query": { "q": "milk", "sort": "name" }
+  "query": { "q": "milk", "sort": "name", "filters": { "location": "0190…", "tag": "dairy" } }
 }
 ```
 
 - `limit` defaults to 10 and is capped at 100; `limit=0`, a negative or a non-numeric value is `422` `/problems/invalid-input` with `violations: [{"field":"limit","rule":"invalid"}]`.
 - `sort` is a comma list, each key prefixed `+` (ascending, the default) or `-` (descending): `?sort=-quantity,name`. An unknown field, an empty key, or the removed `dir` parameter is `422` with `{"field":"sort","rule":"invalid"}`. The default is `name`.
-- `cursor` is opaque: the base64url token a `prev`, `next`, `last` or `self` link carries. It names the sort, the filter, the direction and the row it resumes at, so a request may send only the cursor; `limit` is the request's own, and every link repeats it. An unusable cursor is `422` with `{"field":"cursor","rule":"invalid"}`, never a silent first page; a cursor built for another sort is refused the same way.
+- `cursor` is opaque: the base64url token a `prev`, `next`, `last` or `self` link carries. It names the sort, the search, the exact filters, the direction and the row it resumes at, so a request may send only the cursor; `limit` is the request's own, and every link repeats it. An unusable cursor is `422` with `{"field":"cursor","rule":"invalid"}`, never a silent first page; a cursor built for another sort, search or filter is refused the same way.
+- `query` echoes the collection the page answered: `q` when there was a search, the resolved `sort`, and the exact `filters` under the parameter names the collection spells, omitted when it names none. Every link repeats them, so a filtered page resumes the filtered collection.
 - Paging is keyset, not offset: a page is the rows after a boundary, ordered by the sort keys and then by row id. A row sharing a sort key therefore has one fixed place, and a page boundary whose row has since been deleted still resumes where that row was.
 - `prev` and `next` are **absent** when there is no such page; `first` and `last` always exist. `last` lands on the page that ends the collection.
 - Links are absolute, built from `FRESHGUARD_BASE_URL` when the deployment sets one and from the request's own host and scheme otherwise. `X-Forwarded-*` is never read: a reverse proxy in front must set the base URL.
@@ -186,9 +187,11 @@ A missing `current_password` is `422` `/problems/invalid-input` with `violations
 
 ### Items
 
-`GET /api/items?q=milk&sort=-quantity&limit=10`
+`GET /api/items?q=milk&sort=-quantity&location=0190…&tag=dairy&limit=10`
 
 - `q` matches `name`, `description`, `barcode` and tag names (substring, case-insensitive).
+- `location` is exactly that location's id: the item has at least one batch there. `tag` is exactly that tag's name, case-insensitive. Both compose with `q` and with each other, and neither reshapes the numbers on the row: the item's `quantity` and `earliest_expiration` stay its own totals.
+- An unknown `location` or `tag` answers `200` with an empty page, never `422`: the filter is a view, and a stale one still has to render what it asked for.
 - `sort` ∈ `name`, `quantity`, `earliest_expiration`, `created_at`, `updated_at` (default `name`). `quantity` and `earliest_expiration` order the computed values; an item with no batch has no earliest expiration and sorts after the ones that have, in both directions.
 
 `POST /api/items`

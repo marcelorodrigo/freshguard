@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -259,4 +260,129 @@ func TestItemsPaginationAndSearch(t *testing.T) {
 
 func twoDigitString(value int) string {
 	return string([]rune{rune('0' + value/10), rune('0' + value%10)})
+}
+
+// seedFilterItems creates two locations and three items: milk and "Dairy milk"
+// hold stock in the fridge, bread in the pantry, and only milk and bread carry
+// a tag. The names are what makes an exact tag distinguishable from the
+// substring ?q= matches.
+func seedFilterItems(t *testing.T, env *testEnv, cookie *http.Cookie) {
+	t.Helper()
+
+	env.insertLocation(t, "loc-fridge", "Fridge", "")
+	env.insertLocation(t, "loc-pantry", "Pantry", "")
+
+	for _, row := range []struct {
+		name     string
+		tags     []string
+		location string
+	}{
+		{name: "Milk", tags: []string{"Dairy"}, location: "loc-fridge"},
+		{name: "Dairy milk", tags: []string{}, location: "loc-fridge"},
+		{name: "Bread", tags: []string{"Bakery"}, location: "loc-pantry"},
+	} {
+		item := createItemHTTP(t, env, cookie, map[string]any{
+			"name": row.name,
+			"tags": row.tags,
+		})
+		createBatchHTTP(t, env, cookie, item.ID, map[string]any{
+			"location_id": row.location, "expires_at": "2026-02-01", "quantity": 1,
+		})
+	}
+}
+
+// filteredItems reads one filtered page and fails the test on a non-200.
+func filteredItems(t *testing.T, env *testEnv, cookie *http.Cookie, path string) []string {
+	t.Helper()
+
+	return itemNamesOf(pageOf(t, env, cookie, path))
+}
+
+// TestItemsFilterByExactLocationAndTag covers the two filters the Items screen
+// adds: both exact, both composing with the search and with each other, and an
+// unknown value answering an empty page rather than a rule violation.
+func TestItemsFilterByExactLocationAndTag(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+	seedFilterItems(t, env, cookie)
+
+	tests := []struct {
+		name string
+		path string
+		want []string
+	}{
+		{name: "no filter", path: "/api/items", want: []string{"Bread", "Dairy milk", "Milk"}},
+		{name: "one location", path: "/api/items?location=loc-fridge", want: []string{"Dairy milk", "Milk"}},
+		{name: "one tag", path: "/api/items?tag=Dairy", want: []string{"Milk"}},
+		{name: "the tag is exact, not a substring", path: "/api/items?tag=Dai", want: []string{}},
+		{name: "the tag is case-insensitive", path: "/api/items?tag=dAiRy", want: []string{"Milk"}},
+		{name: "the filters compose", path: "/api/items?location=loc-fridge&tag=Dairy", want: []string{"Milk"}},
+		{name: "the search composes", path: "/api/items?q=milk&location=loc-fridge", want: []string{"Dairy milk", "Milk"}},
+		{name: "a tag with a search", path: "/api/items?q=bread&tag=Bakery", want: []string{"Bread"}},
+		{name: "an unknown location is an empty page", path: "/api/items?location=loc-gone", want: []string{}},
+		{name: "an unknown tag is an empty page", path: "/api/items?tag=gone", want: []string{}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := filteredItems(t, env, cookie, test.path); !slices.Equal(got, test.want) {
+				t.Errorf("GET %s = %v, want %v", test.path, got, test.want)
+			}
+		})
+	}
+}
+
+// TestItemsFilterTravelsWithTheCursor proves the filter slot over HTTP: the
+// page echoes it, every link repeats it, a cursor alone resumes it, and a
+// request that swaps it is refused.
+func TestItemsFilterTravelsWithTheCursor(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t)
+	cookie, _ := env.setup(t)
+
+	env.insertLocation(t, "loc-fridge", "Fridge", "")
+	env.insertLocation(t, "loc-pantry", "Pantry", "")
+	for i := 1; i <= 4; i++ {
+		item := createItemHTTP(t, env, cookie, map[string]any{
+			"name": "Item " + twoDigitString(i),
+			"tags": []string{"dairy"},
+		})
+		createBatchHTTP(t, env, cookie, item.ID, map[string]any{
+			"location_id": "loc-fridge", "expires_at": "2026-02-01", "quantity": 1,
+		})
+	}
+
+	first := pageOf(t, env, cookie, "/api/items?limit=2&location=loc-fridge&tag=dairy")
+	if got := first.Query.Filters; got["location"] != "loc-fridge" || got["tag"] != "dairy" {
+		t.Errorf("query filters = %v, want the filter it answered", got)
+	}
+	if !strings.Contains(first.Self, "location=loc-fridge") || !strings.Contains(first.Self, "tag=dairy") {
+		t.Errorf("self = %q, want the filter repeated", first.Self)
+	}
+
+	// The cursor alone carries the collection it was built for.
+	second := pageOf(t, env, cookie, "/api/items?limit=2&cursor="+cursorOf(t, first.Next))
+	if got := itemNamesOf(second); !slices.Equal(got, []string{"Item 03", "Item 04"}) {
+		t.Errorf("resumed page = %v, want the filtered remainder", got)
+	}
+	if second.Query.Filters["tag"] != "dairy" {
+		t.Errorf("query = %+v, want the cursor's filter echoed", second.Query)
+	}
+
+	swapped := env.send(t, request{
+		method: http.MethodGet,
+		path:   "/api/items?tag=bakery&cursor=" + cursorOf(t, first.Next),
+		cookie: cookie,
+	})
+	if swapped.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("resuming another filter = %d, want 422: %s", swapped.Code, swapped.Body.String())
+	}
+	if got := ruleFor(decodeProblem(t, swapped), "cursor"); got != "invalid" {
+		t.Errorf("violation = %q, want invalid for cursor", got)
+	}
 }

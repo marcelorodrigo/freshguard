@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/marcelorodrigo/freshguard/internal/pagination"
 )
@@ -15,6 +16,9 @@ import (
 type pageQuery struct {
 	Q    string `json:"q,omitempty"`
 	Sort string `json:"sort"`
+	// Filters are the exact filters the page answered, keyed by the query
+	// parameter that spells them. A collection that names none omits them.
+	Filters map[string]string `json:"filters,omitempty"`
 }
 
 // pageLinks is the link half of a collection page (docs/adr/0001 §Collections).
@@ -29,17 +33,19 @@ type pageLinks struct {
 	Query pageQuery `json:"query"`
 }
 
-// collectionQuery reads the paging parameters of a collection request. The
-// deprecated dir is read only so the collection can refuse it, and its presence
-// is what is read: `?dir=` names no direction either.
-func collectionQuery(r *http.Request) pagination.Query {
+// collectionQuery reads the paging parameters of a collection request, plus
+// the exact filters the collection declares by name. The deprecated dir is read
+// only so the collection can refuse it, and its presence is what is read:
+// `?dir=` names no direction either.
+func collectionQuery(r *http.Request, exact ...string) pagination.Query {
 	values := r.URL.Query()
 
 	query := pagination.Query{
-		Q:      values.Get("q"),
-		Sort:   values.Get("sort"),
-		Limit:  values.Get("limit"),
-		Cursor: values.Get("cursor"),
+		Q:       values.Get("q"),
+		Sort:    values.Get("sort"),
+		Limit:   values.Get("limit"),
+		Cursor:  values.Get("cursor"),
+		Filters: exactFilters(values, exact),
 	}
 	if values.Has("dir") {
 		dir := values.Get("dir")
@@ -49,20 +55,38 @@ func collectionQuery(r *http.Request) pagination.Query {
 	return query
 }
 
+// exactFilters reads the named query parameters a collection filters by. An
+// empty value names no filter, so it is not carried in the cursor.
+func exactFilters(values url.Values, names []string) map[string]string {
+	filters := make(map[string]string, len(names))
+
+	for _, name := range names {
+		if value := strings.TrimSpace(values.Get(name)); value != "" {
+			filters[name] = value
+		}
+	}
+
+	if len(filters) == 0 {
+		return nil
+	}
+
+	return filters
+}
+
 // newPageLinks builds the absolute links of one collection page.
-func (s *server) newPageLinks(r *http.Request, page pagination.Page, q string) pageLinks {
+func (s *server) newPageLinks(r *http.Request, page pagination.Page, q string, filters map[string]string) pageLinks {
 	links := pageLinks{
-		Self:  s.collectionURL(r, page, page.Self, q),
-		First: s.collectionURL(r, page, "", q),
-		Last:  s.collectionURL(r, page, page.Last, q),
-		Query: pageQuery{Q: q, Sort: pagination.Format(page.Sort)},
+		Self:  s.collectionURL(r, page, page.Self, q, filters),
+		First: s.collectionURL(r, page, "", q, filters),
+		Last:  s.collectionURL(r, page, page.Last, q, filters),
+		Query: pageQuery{Q: q, Sort: pagination.Format(page.Sort), Filters: filters},
 	}
 
 	if page.Prev != "" {
-		links.Prev = s.collectionURL(r, page, page.Prev, q)
+		links.Prev = s.collectionURL(r, page, page.Prev, q, filters)
 	}
 	if page.Next != "" {
-		links.Next = s.collectionURL(r, page, page.Next, q)
+		links.Next = s.collectionURL(r, page, page.Next, q, filters)
 	}
 
 	return links
@@ -70,13 +94,16 @@ func (s *server) newPageLinks(r *http.Request, page pagination.Page, q string) p
 
 // collectionURL renders one link of a collection page: the request's own path,
 // the page's query and, when it has one, its cursor.
-func (s *server) collectionURL(r *http.Request, page pagination.Page, cursor, q string) string {
+func (s *server) collectionURL(r *http.Request, page pagination.Page, cursor, q string, filters map[string]string) string {
 	values := url.Values{}
 	if q != "" {
 		values.Set("q", q)
 	}
 	values.Set("limit", strconv.Itoa(page.Limit))
 	values.Set("sort", pagination.Format(page.Sort))
+	for name, value := range filters {
+		values.Set(name, value)
+	}
 	if cursor != "" {
 		values.Set("cursor", cursor)
 	}

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
 import { routes } from './router';
+import ItemsListView from './views/ItemsListView.vue';
 import SetupView from './views/SetupView.vue';
 import TodayView from './views/TodayView.vue';
 
@@ -17,6 +18,34 @@ vi.mock('./api', async () => {
     ...actual,
     getRecentlyExpired: vi.fn(async () => []),
     getReminders: vi.fn(async () => []),
+    listItems: vi.fn(async () => ({
+      items: [
+        {
+          id: 'item-1',
+          name: 'Whole milk',
+          barcode: '',
+          description: '',
+          tags: ['dairy'],
+          quantity: 2,
+          earliest_expiration: '2026-02-01',
+          batch_count: 1,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+      self: 'http://example.com/api/items?limit=10&sort=name',
+      first: 'http://example.com/api/items?limit=10&sort=name',
+      last: 'http://example.com/api/items?limit=10&sort=name',
+      query: { sort: 'name' },
+    })),
+    listLocations: vi.fn(async () => ({
+      items: [],
+      self: 'http://example.com/api/locations?limit=100&sort=name',
+      first: 'http://example.com/api/locations?limit=100&sort=name',
+      last: 'http://example.com/api/locations?limit=100&sort=name',
+      query: { sort: 'name' },
+    })),
+    listTags: vi.fn(async () => []),
   };
 });
 
@@ -71,7 +100,6 @@ const pending: Readonly<Record<string, string>> = {
   login: 'slice 6',
   'password-reset': 'slice 6',
   'change-password': 'slice 6',
-  items: 'slice 3',
   'item-new': 'slice 4',
   'item-edit': 'slice 4',
   'quick-consume': 'slice 4',
@@ -95,6 +123,29 @@ async function mountToday(): Promise<VueWrapper> {
   return wrapper;
 }
 
+async function mountItems(): Promise<VueWrapper> {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/items', name: 'items', component: ItemsListView },
+      { path: '/items/new', name: 'item-new', component: ItemsListView },
+      { path: '/items/:id', name: 'item-edit', component: ItemsListView },
+      { path: '/quick-consume', name: 'quick-consume', component: ItemsListView },
+    ],
+  });
+  await router.push('/items');
+  await router.isReady();
+
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
+  const wrapper = mount(ItemsListView, {
+    attachTo: document.body,
+    global: { plugins: [router, i18n] },
+  });
+  await flushPromises();
+
+  return wrapper;
+}
+
 async function mountSetup(): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -112,6 +163,7 @@ async function mountSetup(): Promise<VueWrapper> {
 
 const MOUNTED: Record<string, () => Promise<VueWrapper>> = {
   today: mountToday,
+  items: mountItems,
   setup: mountSetup,
 };
 
