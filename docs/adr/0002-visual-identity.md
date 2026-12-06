@@ -143,7 +143,7 @@ Separation is measured after simulating each dichromacy, and again after removin
 
 | Group | Token | Value |
 | --- | --- | --- |
-| Type | `--font-sans` | `'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif` |
+| Type | `--font-sans` | `'Figtree', 'Figtree Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif` |
 | Type | `--text-display` / `--text-stat` | 30 px / 32 px |
 | Type | `--text-h1` / `--text-h2` / `--text-h3` | 23 / 18 / 15 px |
 | Type | `--text-body` / `--text-small` / `--text-micro` | 15 / 13 / 11 px |

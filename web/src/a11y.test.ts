@@ -107,6 +107,13 @@ describe('accessibility', () => {
     expect(uncoveredRoutes(routes, new Set(Object.keys(MOUNTED)), pending)).toEqual([]);
   });
 
+  it('keeps the pending scaffold honest: no stale names, no covered entries', () => {
+    const registered = namedRoutes(routes);
+
+    expect(Object.keys(pending).filter((name) => !registered.includes(name))).toEqual([]);
+    expect(Object.keys(pending).filter((name) => name in MOUNTED)).toEqual([]);
+  });
+
   it('mounts at least one route', () => {
     expect(Object.keys(MOUNTED).length).toBeGreaterThan(0);
   });

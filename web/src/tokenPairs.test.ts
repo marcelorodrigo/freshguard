@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, parseTokens, type TokenSheet } from './contrast';
+import { contrastRatio, parseTokens } from './contrast';
 import { customProperties } from './tokenParity';
 
 /*
@@ -114,10 +114,6 @@ const PAIRS: readonly DeclaredPair[] = [
 
 const OKLCH = /^oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+\s*(?:\/\s*[\d.]+%?\s*)?\)$/;
 
-function branch(sheet: TokenSheet, scheme: 'light' | 'dark'): Record<string, string> {
-  return sheet[scheme];
-}
-
 describe('the authored colour layer', () => {
   const sheet = parseTokens(STYLESHEET);
 
@@ -125,7 +121,7 @@ describe('the authored colour layer', () => {
     expect(COLOUR_TOKENS).toHaveLength(46);
 
     for (const scheme of ['light', 'dark'] as const) {
-      const tokens = branch(sheet, scheme);
+      const tokens = sheet[scheme];
       expect(COLOUR_TOKENS.filter((token) => tokens[token] === undefined)).toEqual([]);
       expect(COLOUR_TOKENS.filter((token) => !OKLCH.test(tokens[token] ?? ''))).toEqual([]);
     }
@@ -151,14 +147,13 @@ describe('the authored colour layer', () => {
 });
 
 describe.each(['light', 'dark'] as const)('the declared pairs in the %s scheme', (scheme) => {
-  const tokens = branch(parseTokens(STYLESHEET), scheme);
+  const tokens = parseTokens(STYLESHEET)[scheme];
 
   it.each(PAIRS)('$foreground on $background ($where) clears $min:1', (pair) => {
     const ratio = contrastRatio(tokens[pair.foreground] ?? '', tokens[pair.background] ?? '');
 
     expect(ratio).toBeGreaterThanOrEqual(pair.min);
     // A tolerance of 0.06 absorbs the parser's last digit, not a palette edit.
-    expect(ratio).toBeCloseTo(pair.recorded[scheme], 0);
     expect(Math.abs(ratio - pair.recorded[scheme])).toBeLessThan(0.06);
   });
 });

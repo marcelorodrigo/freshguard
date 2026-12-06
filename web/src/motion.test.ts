@@ -18,7 +18,14 @@ const SOURCE_ROOT = dirname(fileURLToPath(import.meta.url));
 
 /** The utilities that animate geometry, and so owe a `motion-safe:` prefix. */
 const GEOMETRY =
-  /^(?:animate-(?!none$).+|transition-(?:transform|all)|transition-\[[^\]]*(?:translate|scale|rotate|transform)[^\]]*\])$/;
+  /^(?:animate-(?!none$).+|transition|transition-(?:transform|all)|transition-\[[^\]]*(?:translate|scale|rotate|transform)[^\]]*\])$/;
+
+/**
+ * The bare `transition` shorthand animates transform, translate, scale and
+ * rotate too. It is matched only inside a quoted class string, so prose in a
+ * comment is not a utility and `:transition="true"` is not a class.
+ */
+const BARE_TRANSITION = /^(?:[A-Za-z0-9_-]+:)*transition$/;
 
 /** A utility token, with its variant chain and a possible leading minus. */
 const UTILITY = /(?:[A-Za-z0-9_[\]%&=-]+:)*-?(?:animate|transition)-[A-Za-z0-9_[\]().,%=!-]*/g;
@@ -33,15 +40,24 @@ const stripDecoration = (token: string): string => token.replace(/^!/, '').repla
 
 /** The utilities in one line that animate geometry without a `motion-safe:` variant. */
 function offenceTokens(text: string): string[] {
-  return [...text.matchAll(UTILITY)]
-    .map((match) => stripDecoration(match[0]))
-    .filter((token) => {
-      const base = token.split(':').at(-1) ?? token;
-      if (!GEOMETRY.test(base)) {
-        return false;
-      }
-      return !token.split(':').includes('motion-safe');
-    });
+  const hyphenated = [...text.matchAll(UTILITY)].map((match) => stripDecoration(match[0]));
+  const bare = [...text.matchAll(/["'`]([^"'`]*)["'`]/g)]
+    // A Vue binding expression (`[a, transition ? b : c]`) is not a class string.
+    .filter((match) => !/^\s*\[|\s\?\s/.test(match[1] ?? ''))
+    .flatMap((match) =>
+      (match[1] ?? '')
+        .split(/\s+/)
+        .map(stripDecoration)
+        .filter((token) => BARE_TRANSITION.test(token)),
+    );
+
+  return [...hyphenated, ...bare].filter((token) => {
+    const base = token.split(':').at(-1) ?? token;
+    if (!GEOMETRY.test(base)) {
+      return false;
+    }
+    return !token.split(':').includes('motion-safe');
+  });
 }
 
 /** Every source line that breaks §5, as `path:line: offence`. */
@@ -86,6 +102,8 @@ function sourceFiles(directory: string = SOURCE_ROOT): SourceFile[] {
 const cases: [description: string, markup: string, caught: boolean][] = [
   ['an unprefixed transform transition', 'class="transition-transform duration-200"', true],
   ['an unprefixed all-transition', 'class="transition-all"', true],
+  // The bare shorthand names transform, translate, scale and rotate too.
+  ['an unprefixed shorthand transition', 'class="transition"', true],
   ['an unprefixed animation', 'class="animate-spin"', true],
   ['an unprefixed arbitrary transform transition', 'class="transition-[translate,opacity]"', true],
   ['a prefixed transform transition', 'class="motion-safe:transition-transform"', false],
