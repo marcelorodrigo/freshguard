@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,8 +37,11 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.OFFBaseURL != DefaultOFFBaseURL {
 		t.Errorf("OFFBaseURL = %q, want %q", cfg.OFFBaseURL, DefaultOFFBaseURL)
 	}
-	if cfg.TZ != time.Local {
-		t.Errorf("TZ = %v, want the system zone", cfg.TZ)
+	if cfg.TZ != time.UTC {
+		t.Errorf("TZ = %v, want UTC", cfg.TZ)
+	}
+	if cfg.TZFromEnv {
+		t.Errorf("TZFromEnv = true, want false for the default zone")
 	}
 }
 
@@ -78,28 +82,52 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.TZ == nil || cfg.TZ.String() != "America/Sao_Paulo" {
 		t.Errorf("TZ = %v, want America/Sao_Paulo", cfg.TZ)
 	}
+	if !cfg.TZFromEnv {
+		t.Errorf("TZFromEnv = false, want true when FRESHGUARD_TZ is set")
+	}
+}
+
+func TestLoadEmptyTZIsUnset(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Load(env(map[string]string{"FRESHGUARD_TZ": ""}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if cfg.TZ != time.UTC {
+		t.Errorf("TZ = %v, want UTC", cfg.TZ)
+	}
+	if cfg.TZFromEnv {
+		t.Errorf("TZFromEnv = true, want false for an empty FRESHGUARD_TZ")
+	}
 }
 
 func TestLoadRejectsInvalidValues(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		key   string
-		value string
+		key            string
+		value          string
+		wantErrContain string
 	}{
-		"unknown log level": {"FRESHGUARD_LOG_LEVEL", "verbose"},
-		"unparsable ttl":    {"FRESHGUARD_SESSION_TTL", "thirty days"},
-		"zero ttl":          {"FRESHGUARD_SESSION_TTL", "0s"},
-		"negative ttl":      {"FRESHGUARD_SESSION_TTL", "-1h"},
-		"unknown zone":      {"FRESHGUARD_TZ", "Mars/Olympus"},
+		"unknown log level": {"FRESHGUARD_LOG_LEVEL", "verbose", ""},
+		"unparsable ttl":    {"FRESHGUARD_SESSION_TTL", "thirty days", ""},
+		"zero ttl":          {"FRESHGUARD_SESSION_TTL", "0s", ""},
+		"negative ttl":      {"FRESHGUARD_SESSION_TTL", "-1h", ""},
+		"unknown zone":      {"FRESHGUARD_TZ", "Mars/Olympus", "FRESHGUARD_TZ"},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, err := Load(env(map[string]string{test.key: test.value})); err == nil {
+			_, err := Load(env(map[string]string{test.key: test.value}))
+			if err == nil {
 				t.Fatalf("Load(%s=%q) = nil error, want failure", test.key, test.value)
+			}
+			if test.wantErrContain != "" && !strings.Contains(err.Error(), test.wantErrContain) {
+				t.Errorf("Load(%s=%q) = %q, want it to name %q", test.key, test.value, err, test.wantErrContain)
 			}
 		})
 	}
