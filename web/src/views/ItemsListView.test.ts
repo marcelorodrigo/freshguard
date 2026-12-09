@@ -551,4 +551,15 @@ describe('the toolbar', () => {
 
     expect(wrapper.find('[data-test="items-toolbar"]').classes()).toContain('items-end');
   });
+
+  it('names a failed filter outside the row that aligns the controls', async () => {
+    vi.mocked(listTags).mockRejectedValueOnce(new Error('down'));
+    await mountView();
+
+    const failure = wrapper.find('[data-test="items-tags-error"]');
+    expect(failure.text()).toContain('Tag:');
+    expect(wrapper.find('[data-test="items-toolbar"] [data-test="items-tags-error"]').exists()).toBe(
+      false,
+    );
+  });
 });
