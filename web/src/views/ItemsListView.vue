@@ -389,9 +389,6 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
     </div>
 
     <div class="mt-5 flex flex-col gap-3">
-      <!-- `items-end`: the filter groups carry a label above their control, so
-           the unlabelled search box and the Select button line up on the
-           control's bottom edge instead of floating half a label higher. -->
       <div
         class="flex flex-wrap items-end gap-2"
         data-test="items-toolbar"

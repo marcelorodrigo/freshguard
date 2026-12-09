@@ -277,9 +277,6 @@ const isEmpty = computed(
       </RouterLink>
     </div>
 
-    <!-- `items-end`: the sort group carries a label above its control, so the
-         unlabelled search box and the Select button line up on the control's
-         bottom edge. -->
     <div
       class="mt-5 flex flex-wrap items-end gap-2"
       data-test="locations-toolbar"

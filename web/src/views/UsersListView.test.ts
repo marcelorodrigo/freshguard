@@ -248,8 +248,6 @@ describe('the toolbar', () => {
   it('aligns the search box with the sort control under its label', async () => {
     await mountView();
 
-    // The sort group puts its label above the control, so the row aligns to the
-    // end: `items-center` floats the unlabelled search box half a label higher.
     expect(wrapper.find('[data-test="users-toolbar"]').classes()).toContain('items-end');
   });
 });
