@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/marcelorodrigo/freshguard/compare/v0.2.1...v0.2.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **web:** align the list toolbars on the control, not the group centre ([#652](https://github.com/marcelorodrigo/freshguard/issues/652)) ([48c90dd](https://github.com/marcelorodrigo/freshguard/commit/48c90dd73d82f65e80d09a681e47c57fdea05c8c))
+
 ## [0.2.1](https://github.com/marcelorodrigo/freshguard/compare/v0.2.0...v0.2.1) (2026-12-09)
 
 
