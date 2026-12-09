@@ -197,7 +197,12 @@ const isEmpty = computed(
       </RouterLink>
     </div>
 
-    <div class="mt-5 flex flex-wrap items-center gap-2">
+    <!-- `items-end`: the sort group carries a label above its control, so the
+         unlabelled search box lines up on the control's bottom edge. -->
+    <div
+      class="mt-5 flex flex-wrap items-end gap-2"
+      data-test="users-toolbar"
+    >
       <label
         for="users-search"
         class="sr-only"

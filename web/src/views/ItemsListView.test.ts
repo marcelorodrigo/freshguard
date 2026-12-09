@@ -544,3 +544,13 @@ describe('ItemsListView', () => {
     expect(pushToast).toHaveBeenCalledWith({ level: 'success', title: en.items.deleted });
   });
 });
+
+describe('the toolbar', () => {
+  it('aligns the search box and the Select button with the labelled filters', async () => {
+    await mountView();
+
+    // The filter groups put their label above the control, so the row aligns to
+    // the end: `items-center` floats the search box half a label higher.
+    expect(wrapper.find('[data-test="items-toolbar"]').classes()).toContain('items-end');
+  });
+});
