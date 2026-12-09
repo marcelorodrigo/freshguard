@@ -82,7 +82,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 	switch command {
 	case "serve":
-		return serve(ctx, cfg)
+		return serve(ctx, cfg, stderr)
 	case "healthcheck":
 		return healthcheck(ctx, cfg.Addr)
 	case "user":
@@ -117,8 +117,9 @@ configuration:
 `)
 }
 
-func serve(ctx context.Context, cfg config.Config) error {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+// serve writes its logs to stderr so run's caller, or a test, owns the writer.
+func serve(ctx context.Context, cfg config.Config, stderr io.Writer) error {
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
 	logTimeZone(ctx, cfg, logger)
