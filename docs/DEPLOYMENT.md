@@ -111,7 +111,7 @@ A typo in a value fails the start-up with the variable named, rather than surfac
 
 `FRESHGUARD_TZ` takes an IANA zone name — `UTC`, `America/Sao_Paulo`, `Europe/Lisbon` — never an offset (`-03:00`) and never an abbreviation (`BRT`). Unset, it is `UTC`; the container, the binary and `docker-compose.yml` agree on that. The zone database is compiled into the binary, so the distroless image needs no OS package.
 
-Set it to the household's zone. "Today" is this zone's date, and it decides whether a batch reads as *expires today* or as *expired*, so a server left on `UTC` for a household in another zone turns the day over at the wrong hour. The SPA and the Android reminder digest compute the same boundary from the **device's** zone, which means a server configured for a different zone can disagree with the phone at the day boundary. The resolved zone, and whether it was defaulted or configured, is printed once at start-up (`tz=… source=env|default`) — the quickest way to confirm a deployment.
+Set it to the household's zone. "Today" is this zone's date, and it decides whether a batch reads as *expires today* or as *expired*, so a server left on `UTC` for a household in another zone turns the day over at the wrong hour. The SPA and the Android reminder digest compute the same boundary from the **device's** zone, which means a server configured for a different zone can disagree with the phone at the day boundary. The resolved zone, and whether it was defaulted or configured, is printed once at start-up (`tz=… source=env|default`) — the quickest way to confirm a deployment. `docker-compose.yml` always passes the variable, so a compose deployment logs `source=env` even when the value is that fallback `UTC`.
 
 ## Backup
 
