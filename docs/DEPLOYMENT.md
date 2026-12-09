@@ -102,10 +102,16 @@ Every setting is optional; an unset variable falls back to the default and an em
 | `FRESHGUARD_BASE_URL` | unset | Absolute origin used in the collection page links, in the `Location` of a `201` and in the reset links the CLI prints. Set it in production: behind a reverse proxy it is the only thing an absolute link can be built from, because `X-Forwarded-*` is never read. |
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `FRESHGUARD_SESSION_TTL` | `720h` | Sliding session lifetime. |
-| `FRESHGUARD_TZ` | the host zone | Zone for date-only logic and log timestamps. Set it: date boundaries are the difference between "expires today" and "expired". |
+| `FRESHGUARD_TZ` | `UTC` | Zone for date-only logic and log timestamps. |
 | `FRESHGUARD_OFF_BASE_URL` | `https://world.openfoodfacts.org` | Open Food Facts endpoint used by the barcode lookup. Point it at a mirror, or at a fake in tests. |
 
 A typo in a value fails the start-up with the variable named, rather than surfacing at request time.
+
+### Time zone
+
+`FRESHGUARD_TZ` takes an IANA zone name — `UTC`, `America/Sao_Paulo`, `Europe/Lisbon` — never an offset (`-03:00`) and never an abbreviation (`BRT`). Unset, it is `UTC`; the container, the binary and `docker-compose.yml` agree on that. The zone database is compiled into the binary, so the distroless image needs no OS package.
+
+Set it to the household's zone. "Today" is this zone's date, and it decides whether a batch reads as *expires today* or as *expired*, so a server left on `UTC` for a household in another zone turns the day over at the wrong hour. The SPA and the Android reminder digest compute the same boundary from the **device's** zone, which means a server configured for a different zone can disagree with the phone at the day boundary. The resolved zone, and whether it was defaulted or configured, is printed once at start-up (`tz=… source=env|default`) — the quickest way to confirm a deployment. `docker-compose.yml` always passes the variable, so a compose deployment logs `source=env` even when the value is that fallback `UTC`.
 
 ## Backup
 

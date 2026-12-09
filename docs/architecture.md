@@ -123,7 +123,7 @@ The operator-facing version of all this — install, first run, backup, upgrade,
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 | `FRESHGUARD_SESSION_TTL` | `720h` | Sliding session lifetime. |
 | `FRESHGUARD_OFF_BASE_URL` | `https://world.openfoodfacts.org` | Open Food Facts endpoint; tests point this at a fake. |
-| `FRESHGUARD_TZ` | system | Zone used by date-only logic and log timestamps. |
+| `FRESHGUARD_TZ` | `UTC` | Zone used by date-only logic and log timestamps. |
 
 Nothing is required: `./freshguard` in an empty directory starts a working server and prints the setup URL.
 
