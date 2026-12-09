@@ -76,6 +76,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return err
 	}
 
+	// Every subcommand shares the zone serve uses: date-only logic and log
+	// timestamps must not depend on which command ran.
+	time.Local = cfg.TZ
+
 	switch command {
 	case "serve":
 		return serve(ctx, cfg)
@@ -109,7 +113,7 @@ configuration:
   FRESHGUARD_LOG_LEVEL      debug, info, warn, error (default info)
   FRESHGUARD_SESSION_TTL    sliding session lifetime (default 720h)
   FRESHGUARD_OFF_BASE_URL   Open Food Facts endpoint
-  FRESHGUARD_TZ             zone for date-only logic and logs
+  FRESHGUARD_TZ             zone for date-only logic and logs (default UTC)
 `)
 }
 
@@ -117,7 +121,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
-	time.Local = cfg.TZ
+	logTimeZone(ctx, cfg, logger)
 
 	listener, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -125,6 +129,19 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 
 	return runServer(ctx, cfg, logger, listener)
+}
+
+// logTimeZone says which zone the process resolved, and whether it came from
+// FRESHGUARD_TZ, so docker logs can answer "what is today here?".
+func logTimeZone(ctx context.Context, cfg config.Config, logger *slog.Logger) {
+	source := "default"
+	if cfg.TZFromEnv {
+		source = "env"
+	}
+	logger.LogAttrs(ctx, slog.LevelInfo, "time zone",
+		slog.String("tz", cfg.TZ.String()),
+		slog.String("source", source),
+	)
 }
 
 // runServer serves on an already-open listener, so a caller (or a test) decides

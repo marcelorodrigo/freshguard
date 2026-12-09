@@ -63,6 +63,61 @@ func TestRunHelp(t *testing.T) {
 	if strings.Contains(stdout, "import") {
 		t.Errorf("help text = %q, want no trace of the deleted import subcommand", stdout)
 	}
+	if !strings.Contains(stdout, "FRESHGUARD_TZ             zone for date-only logic and logs (default UTC)") {
+		t.Errorf("help text = %q, want the TZ line stating the default", stdout)
+	}
+}
+
+// TestRunAppliesTheConfiguredZoneToEverySubcommand covers a non-serve path:
+// the CLI commands share the zone serve uses, not the host's.
+func TestRunAppliesTheConfiguredZoneToEverySubcommand(t *testing.T) {
+	original := time.Local
+	t.Cleanup(func() { time.Local = original })
+
+	env := envMap(map[string]string{
+		"FRESHGUARD_TZ":       "America/Sao_Paulo",
+		"FRESHGUARD_DATA_DIR": t.TempDir(),
+	})
+
+	_, _, err := runCommand(t, []string{"user", "password", "nobody@example.com"}, "", env)
+	if !errors.Is(err, auth.ErrUserNotFound) {
+		t.Fatalf("user password(unknown) = %v, want ErrUserNotFound", err)
+	}
+	if got := time.Local.String(); got != "America/Sao_Paulo" {
+		t.Errorf("time.Local = %q, want America/Sao_Paulo on a non-serve path", got)
+	}
+}
+
+func TestLogTimeZone(t *testing.T) {
+	t.Parallel()
+
+	saoPaulo, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		t.Fatalf("LoadLocation: %v", err)
+	}
+
+	tests := map[string]struct {
+		cfg  config.Config
+		want string
+	}{
+		"default":          {cfg: config.Config{TZ: time.UTC}, want: "msg=\"time zone\" tz=UTC source=default"},
+		"set from the env": {cfg: config.Config{TZ: saoPaulo, TZFromEnv: true}, want: "msg=\"time zone\" tz=America/Sao_Paulo source=env"},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var buf bytes.Buffer
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+			logTimeZone(context.Background(), tc.cfg, logger)
+
+			if got := buf.String(); !strings.Contains(got, tc.want) {
+				t.Errorf("log line = %q, want it to carry %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestRunRejectsTheDeletedImportSubcommand(t *testing.T) {
