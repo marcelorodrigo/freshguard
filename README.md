@@ -51,7 +51,7 @@ Every variable is optional. The ones worth setting in production:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `FRESHGUARD_BASE_URL` | unset | Public origin, used in the API's page links and `201` `Location`s and in links the CLI prints. Required behind a reverse proxy. |
-| `FRESHGUARD_TZ` | host zone | Zone for date-only logic. Set it: expiry is a calendar question. |
+| `FRESHGUARD_TZ` | `UTC` | IANA zone for date-only logic. Set it: expiry is a calendar question. |
 | `FRESHGUARD_DATA_DIR` | `/data` in the image | Where `freshguard.db` lives. |
 | `FRESHGUARD_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. |
 
