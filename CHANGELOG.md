@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/marcelorodrigo/freshguard/compare/v0.2.0...v0.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **cmd:** apply FRESHGUARD_TZ to every subcommand and log the resolved zone ([#649](https://github.com/marcelorodrigo/freshguard/issues/649)) ([3e2798b](https://github.com/marcelorodrigo/freshguard/commit/3e2798baf68c401f43abbd72ce3c8fbd4c1cc4c0))
+* **config:** default FRESHGUARD_TZ to UTC and record whether it was set ([#647](https://github.com/marcelorodrigo/freshguard/issues/647)) ([8caf2d7](https://github.com/marcelorodrigo/freshguard/commit/8caf2d718a465e83f38f477c6664105e39274c5a)), closes [#644](https://github.com/marcelorodrigo/freshguard/issues/644)
+
 ## [0.2.0](https://github.com/marcelorodrigo/freshguard/compare/v0.1.0...v0.2.0) (2026-12-06)
 
 
