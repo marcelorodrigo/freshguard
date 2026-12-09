@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,8 +37,6 @@ func runCommand(t *testing.T, args []string, stdin string, getenv func(string) s
 }
 
 func TestRunVersion(t *testing.T) {
-	t.Parallel()
-
 	stdout, _, err := runCommand(t, []string{"version"}, "", envMap(nil))
 	if err != nil {
 		t.Fatalf("run(version): %v", err)
@@ -48,8 +47,6 @@ func TestRunVersion(t *testing.T) {
 }
 
 func TestRunHelp(t *testing.T) {
-	t.Parallel()
-
 	stdout, _, err := runCommand(t, []string{"help"}, "", envMap(nil))
 	if err != nil {
 		t.Fatalf("run(help): %v", err)
@@ -63,11 +60,129 @@ func TestRunHelp(t *testing.T) {
 	if strings.Contains(stdout, "import") {
 		t.Errorf("help text = %q, want no trace of the deleted import subcommand", stdout)
 	}
+	if !strings.Contains(stdout, "FRESHGUARD_TZ             zone for date-only logic and logs (default UTC)") {
+		t.Errorf("help text = %q, want the TZ line stating the default", stdout)
+	}
+}
+
+// TestRunAppliesTheConfiguredZoneToEverySubcommand covers a non-serve path:
+// the CLI commands share the zone serve uses, not the host's.
+func TestRunAppliesTheConfiguredZoneToEverySubcommand(t *testing.T) {
+	original := time.Local
+	t.Cleanup(func() { time.Local = original })
+
+	env := envMap(map[string]string{
+		"FRESHGUARD_TZ":       "America/Sao_Paulo",
+		"FRESHGUARD_DATA_DIR": t.TempDir(),
+	})
+
+	_, _, err := runCommand(t, []string{"user", "password", "nobody@example.com"}, "", env)
+	if !errors.Is(err, auth.ErrUserNotFound) {
+		t.Fatalf("user password(unknown) = %v, want ErrUserNotFound", err)
+	}
+	if got := time.Local.String(); got != "America/Sao_Paulo" {
+		t.Errorf("time.Local = %q, want America/Sao_Paulo on a non-serve path", got)
+	}
+}
+
+// TestRunServeLogsTimeZone exercises the wiring an operator sees: run loads
+// FRESHGUARD_TZ, serve logs the resolved zone before accepting traffic, and the
+// source says whether the env set it. It touches time.Local and the default
+// logger, so it is deliberately not parallel.
+func TestRunServeLogsTimeZone(t *testing.T) {
+	original := time.Local
+	t.Cleanup(func() { time.Local = original })
+
+	tests := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"default":          {env: map[string]string{}, want: "tz=UTC source=default"},
+		"set from the env": {env: map[string]string{"FRESHGUARD_TZ": "America/Sao_Paulo"}, want: "tz=America/Sao_Paulo source=env"},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			values := map[string]string{
+				"FRESHGUARD_ADDR":     "127.0.0.1:0",
+				"FRESHGUARD_DATA_DIR": t.TempDir(),
+			}
+			for key, value := range tc.env {
+				values[key] = value
+			}
+
+			logs := newSyncBuffer()
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan error, 1)
+			go func() {
+				done <- run(ctx, []string{"serve"}, strings.NewReader(""), io.Discard, logs, envMap(values))
+			}()
+
+			waitForLog(t, logs, tc.want)
+			// Past the listener, so cancelling reaches the drain instead of
+			// aborting start-up mid-query.
+			waitForLog(t, logs, `msg=listening`)
+			cancel()
+
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatalf("run(serve): %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("run(serve) did not shut down")
+			}
+		})
+	}
+}
+
+// syncBuffer collects log output written from another goroutine and signals
+// each write, so a waiter never has to call time.Now while run is setting
+// time.Local.
+type syncBuffer struct {
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	changed chan struct{}
+}
+
+func newSyncBuffer() *syncBuffer {
+	return &syncBuffer{changed: make(chan struct{}, 1)}
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	n, err := b.buf.Write(p)
+	b.mu.Unlock()
+
+	select {
+	case b.changed <- struct{}{}:
+	default:
+	}
+	return n, err
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func waitForLog(t *testing.T, logs *syncBuffer, want string) {
+	t.Helper()
+
+	for {
+		if strings.Contains(logs.String(), want) {
+			return
+		}
+		select {
+		case <-logs.changed:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("start-up log = %q, want it to carry %q", logs.String(), want)
+		}
+	}
 }
 
 func TestRunRejectsTheDeletedImportSubcommand(t *testing.T) {
-	t.Parallel()
-
 	_, _, err := runCommand(t, []string{"import", "--dir", "export"}, "",
 		envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()}))
 	if err == nil || !strings.Contains(err.Error(), `unknown command "import"`) {
@@ -76,8 +191,6 @@ func TestRunRejectsTheDeletedImportSubcommand(t *testing.T) {
 }
 
 func TestRunVersionAndHelpIgnoreBrokenConfig(t *testing.T) {
-	t.Parallel()
-
 	broken := envMap(map[string]string{"FRESHGUARD_LOG_LEVEL": "verbose"})
 
 	for _, command := range []string{"version", "help"} {
@@ -88,8 +201,6 @@ func TestRunVersionAndHelpIgnoreBrokenConfig(t *testing.T) {
 }
 
 func TestRunServeValidatesConfig(t *testing.T) {
-	t.Parallel()
-
 	broken := envMap(map[string]string{"FRESHGUARD_LOG_LEVEL": "verbose"})
 
 	if _, _, err := runCommand(t, []string{"serve"}, "", broken); err == nil {
@@ -98,8 +209,6 @@ func TestRunServeValidatesConfig(t *testing.T) {
 }
 
 func TestRunUnknownCommand(t *testing.T) {
-	t.Parallel()
-
 	_, _, err := runCommand(t, []string{"migrate"}, "", envMap(nil))
 	if err == nil {
 		t.Fatal("run(migrate) = nil error, want failure")
@@ -110,8 +219,6 @@ func TestRunUnknownCommand(t *testing.T) {
 }
 
 func TestUserCreateAndResetLink(t *testing.T) {
-	t.Parallel()
-
 	dataDir := t.TempDir()
 	env := envMap(map[string]string{
 		"FRESHGUARD_DATA_DIR": dataDir,
@@ -160,8 +267,6 @@ func TestUserCreateAndResetLink(t *testing.T) {
 }
 
 func TestUserPasswordUnknownEmail(t *testing.T) {
-	t.Parallel()
-
 	env := envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()})
 
 	_, _, err := runCommand(t, []string{"user", "password", "nobody@example.com"}, "", env)
@@ -171,8 +276,6 @@ func TestUserPasswordUnknownEmail(t *testing.T) {
 }
 
 func TestUserCommandsReportAStoreFailure(t *testing.T) {
-	t.Parallel()
-
 	path := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
 		t.Fatalf("write file: %v", err)
@@ -191,8 +294,6 @@ func TestUserCommandsReportAStoreFailure(t *testing.T) {
 }
 
 func TestUserCreateRejectsBadInput(t *testing.T) {
-	t.Parallel()
-
 	env := envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()})
 
 	tests := map[string]struct {
@@ -211,8 +312,6 @@ func TestUserCreateRejectsBadInput(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
 			if _, _, err := runCommand(t, tc.args, tc.stdin, env); err == nil {
 				t.Errorf("args %v = nil error, want failure", tc.args)
 			}
@@ -221,8 +320,6 @@ func TestUserCreateRejectsBadInput(t *testing.T) {
 }
 
 func TestUserCreateRejectsDuplicateEmail(t *testing.T) {
-	t.Parallel()
-
 	env := envMap(map[string]string{"FRESHGUARD_DATA_DIR": t.TempDir()})
 	args := []string{"user", "create", "--name", "Marcelo", "--email", "m@example.com"}
 
@@ -284,9 +381,16 @@ func TestRunServerServesHealthAndShutsDown(t *testing.T) {
 func waitForHealth(t *testing.T, target string) string {
 	t.Helper()
 
+	// One connection per probe: an idle keep-alive would outlive Shutdown and
+	// race the next test's time.Local write.
+	client := &http.Client{
+		Timeout:   time.Second,
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
+
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		response, err := http.Get(target) // NOSONAR: the test listener is plain HTTP on loopback.
+		response, err := client.Get(target) // NOSONAR: the test listener is plain HTTP on loopback.
 		if err == nil {
 			body, readErr := io.ReadAll(response.Body)
 			_ = response.Body.Close()
