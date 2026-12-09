@@ -294,6 +294,27 @@ describe('ItemsListView', () => {
     expect(labels.join(' ')).toContain('Fridge');
   });
 
+  it('names the location filter when its choices fail and keeps the tags', async () => {
+    vi.mocked(listLocations).mockRejectedValueOnce(new Error('down'));
+    await mountView();
+
+    // The tags loaded; only the locations failed, and only the locations say so.
+    expect(wrapper.find('[data-test="items-locations-error"]').text()).toContain('Location:');
+    expect(wrapper.find('[data-test="items-tags-error"]').exists()).toBe(false);
+
+    vi.mocked(listLocations).mockResolvedValue(page([location()]));
+    await wrapper.find('[data-test="items-locations-retry"]').trigger('click');
+    await flushPromises();
+
+    expect(listLocations).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-test="items-locations-error"]').exists()).toBe(false);
+
+    await wrapper.find('[data-test="items-location-filter"]').trigger('click');
+    await flushPromises();
+    const labels = wrapper.findAll('[role="option"]').map((option) => option.text());
+    expect(labels.join(' ')).toContain('Fridge');
+  });
+
   it('moves an item from Today to Expired when midnight passes', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 6, 12));
