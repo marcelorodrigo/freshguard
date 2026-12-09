@@ -305,3 +305,11 @@ describe('the states', () => {
     );
   });
 });
+
+describe('the toolbar', () => {
+  it('aligns the search box and the Select button with the labelled sort control', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="locations-toolbar"]').classes()).toContain('items-end');
+  });
+});

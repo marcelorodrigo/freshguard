@@ -197,7 +197,10 @@ const isEmpty = computed(
       </RouterLink>
     </div>
 
-    <div class="mt-5 flex flex-wrap items-center gap-2">
+    <div
+      class="mt-5 flex flex-wrap items-end gap-2"
+      data-test="users-toolbar"
+    >
       <label
         for="users-search"
         class="sr-only"

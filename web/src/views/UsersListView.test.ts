@@ -244,6 +244,14 @@ describe('the collection in the URL', () => {
   });
 });
 
+describe('the toolbar', () => {
+  it('aligns the search box with the sort control under its label', async () => {
+    await mountView();
+
+    expect(wrapper.find('[data-test="users-toolbar"]').classes()).toContain('items-end');
+  });
+});
+
 describe('the states', () => {
   it('offers the first job when there are no members', async () => {
     listed = [];

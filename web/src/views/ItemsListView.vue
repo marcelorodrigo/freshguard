@@ -389,7 +389,10 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
     </div>
 
     <div class="mt-5 flex flex-col gap-3">
-      <div class="flex flex-wrap items-center gap-2">
+      <div
+        class="flex flex-wrap items-end gap-2"
+        data-test="items-toolbar"
+      >
         <label
           for="items-search"
           class="sr-only"
@@ -435,21 +438,6 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               trigger-test="items-location-filter"
               @update:model-value="onLocation"
             />
-            <p
-              v-if="locationsFailure"
-              class="text-small text-danger-strong"
-              data-test="items-locations-error"
-            >
-              {{ locationsFailure }}
-              <button
-                type="button"
-                class="ml-1 min-h-11 font-semibold underline"
-                data-test="items-locations-retry"
-                @click="loadLocationChoices"
-              >
-                {{ t('common.retry') }}
-              </button>
-            </p>
           </div>
 
           <div class="flex flex-col gap-1 text-sm font-medium text-ink-strong lg:min-w-36">
@@ -462,21 +450,6 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
               trigger-test="items-tag-filter"
               @update:model-value="onTag"
             />
-            <p
-              v-if="tagsFailure"
-              class="text-small text-danger-strong"
-              data-test="items-tags-error"
-            >
-              {{ tagsFailure }}
-              <button
-                type="button"
-                class="ml-1 min-h-11 font-semibold underline"
-                data-test="items-tags-retry"
-                @click="loadTagChoices"
-              >
-                {{ t('common.retry') }}
-              </button>
-            </p>
           </div>
         </Disclosure>
 
@@ -490,6 +463,40 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
           {{ selecting ? t('common.cancel') : t('items.select') }}
         </button>
       </div>
+
+      <p
+        v-if="locationsFailure"
+        class="text-small text-danger-strong"
+        data-test="items-locations-error"
+      >
+        <span class="font-semibold">{{ t('items.locationFilter') }}:</span>
+        {{ locationsFailure }}
+        <button
+          type="button"
+          class="ml-1 min-h-11 font-semibold underline"
+          data-test="items-locations-retry"
+          @click="loadLocationChoices"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </p>
+
+      <p
+        v-if="tagsFailure"
+        class="text-small text-danger-strong"
+        data-test="items-tags-error"
+      >
+        <span class="font-semibold">{{ t('items.tagFilter') }}:</span>
+        {{ tagsFailure }}
+        <button
+          type="button"
+          class="ml-1 min-h-11 font-semibold underline"
+          data-test="items-tags-retry"
+          @click="loadTagChoices"
+        >
+          {{ t('common.retry') }}
+        </button>
+      </p>
 
       <ul
         v-if="appliedFilters.length > 0"
