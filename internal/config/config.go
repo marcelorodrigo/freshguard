@@ -40,8 +40,12 @@ type Config struct {
 	SessionTTL time.Duration
 	// OFFBaseURL is the Open Food Facts base URL used by the barcode client.
 	OFFBaseURL string
-	// TZ is the zone used by date-only logic and log timestamps.
+	// TZ is the zone used by date-only logic and log timestamps. It is UTC
+	// unless FRESHGUARD_TZ names another IANA zone.
 	TZ *time.Location
+	// TZFromEnv reports whether FRESHGUARD_TZ set TZ, so start-up can say
+	// whether the zone was chosen or defaulted.
+	TZFromEnv bool
 }
 
 // Load resolves the configuration from getenv, applying defaults for anything
@@ -53,7 +57,11 @@ func Load(getenv func(string) string) (Config, error) {
 		BaseURL:    strings.TrimRight(getenv("FRESHGUARD_BASE_URL"), "/"),
 		SessionTTL: DefaultSessionTTL,
 		OFFBaseURL: envOr(getenv, "FRESHGUARD_OFF_BASE_URL", DefaultOFFBaseURL),
-		TZ:         time.Local,
+		// Deliberately not time.Local: a host-zone default makes "today"
+		// depend on where the binary runs, and inside the distroless image
+		// the host zone is UTC, so time.Local was a promise the shipping
+		// path never kept.
+		TZ: time.UTC,
 	}
 
 	level, err := parseLevel(envOr(getenv, "FRESHGUARD_LOG_LEVEL", DefaultLogLevel))
@@ -79,6 +87,7 @@ func Load(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("FRESHGUARD_TZ: %w", err)
 		}
 		cfg.TZ = loc
+		cfg.TZFromEnv = true
 	}
 
 	return cfg, nil
