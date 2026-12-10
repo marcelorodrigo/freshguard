@@ -1,6 +1,12 @@
+import { ref } from 'vue';
 import { describe, expect, it } from 'vitest';
 
-import { SELECT_COLUMN_WIDTH, withSelectionColumn, type TableColumn } from './dataTable';
+import {
+  SELECT_COLUMN_WIDTH,
+  useSelectionColumns,
+  withSelectionColumn,
+  type TableColumn,
+} from './dataTable';
 
 const columns: readonly TableColumn[] = [
   { key: 'name', label: 'Name' },
@@ -25,5 +31,22 @@ describe('withSelectionColumn', () => {
     withSelectionColumn(given, 'Select', true);
 
     expect(given).toHaveLength(2);
+  });
+});
+
+describe('useSelectionColumns', () => {
+  it('follows the selection mode it is given', () => {
+    const selecting = ref(false);
+    const columns = useSelectionColumns(
+      selecting,
+      () => 'Select',
+      () => [{ key: 'name', label: 'Name' }],
+    );
+
+    expect(columns.value.map((column) => column.key)).toEqual(['name']);
+
+    selecting.value = true;
+
+    expect(columns.value.map((column) => column.key)).toEqual(['select', 'name']);
   });
 });

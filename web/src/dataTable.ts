@@ -1,3 +1,5 @@
+import { computed, type ComputedRef, type Ref } from 'vue';
+
 /**
  * The column shape every list screen hands to `DataTable` (ADR 0009).
  *
@@ -36,4 +38,21 @@ export function withSelectionColumn(
   }
 
   return [{ key: 'select', label: selectLabel, width: SELECT_COLUMN_WIDTH }, ...columns];
+}
+
+/**
+ * The columns of a screen with a selection mode, as a live ref.
+ *
+ * Both callers would otherwise spell `computed(() => withSelectionColumn(…))`
+ * around their own list — the same wrapper twice, differing only in the
+ * literals the detector normalises away, which is duplication of shape rather
+ * than of meaning. The list and the label stay with the screen; the wrapper
+ * has one owner.
+ */
+export function useSelectionColumns(
+  selecting: Readonly<Ref<boolean>>,
+  selectLabel: () => string,
+  columns: () => readonly TableColumn[],
+): ComputedRef<TableColumn[]> {
+  return computed(() => withSelectionColumn(columns(), selectLabel(), selecting.value));
 }
