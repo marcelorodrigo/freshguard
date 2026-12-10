@@ -20,6 +20,7 @@ import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
+import { withSelectionColumn } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { pushToast } from '../toast';
 
@@ -94,18 +95,19 @@ const order = computed<SortOrder<LocationSort>>(() =>
 
 const selecting = ref(false);
 
-/** The table's columns (ADR 0009), as on Items: selecting adds its own. */
-const tableColumns = computed(() => {
-  const columns = [
-    { label: `${t('common.name')} / ${t('locations.pathLabel')}` },
-    { label: t('locations.stockLabel'), width: '9rem' },
-    { label: t('locations.notifyLabel'), width: '9rem' },
-    { label: t('common.actions'), width: '10rem', align: 'right' as const },
-  ];
-  return selecting.value
-    ? [{ label: t('locations.select'), width: '4.75rem' }, ...columns]
-    : columns;
-});
+/** The table's columns (ADR 0009): fixed tracks, the name absorbing the rest. */
+const tableColumns = computed(() =>
+  withSelectionColumn(
+    [
+      { label: `${t('common.name')} / ${t('locations.pathLabel')}` },
+      { label: t('locations.stockLabel'), width: '9rem' },
+      { label: t('locations.notifyLabel'), width: '9rem' },
+      { label: t('common.actions'), width: '10rem', align: 'right' as const },
+    ],
+    t('locations.select'),
+    selecting.value,
+  ),
+);
 const selectionCount = computed(() => selected.value.length);
 
 onMounted(() => {
