@@ -28,6 +28,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
 import Disclosure from '../components/Disclosure.vue';
 import ItemRow from '../components/ItemRow.vue';
+import { itemColumns } from '../columns/items';
 import { useSelectionColumns } from '../dataTable';
 import { errorMessageKey } from '../errorMessages';
 import { pushToast } from '../toast';
@@ -97,20 +98,11 @@ const tags = ref<Tag[]>([]);
 const tagsFailure = ref('');
 const selecting = ref(false);
 
-/**
- * The table's columns (ADR 0009): fixed tracks translated from the grid this
- * screen used to draw, the name column absorbing the rest.
- */
+/** The table's columns (ADR 0009), with the checkbox column while selecting. */
 const tableColumns = useSelectionColumns(
   selecting,
   () => t('items.select'),
-  () => [
-    { key: 'item', label: `${t('common.name')} / ${t('common.tags')}` },
-    { key: 'quantity', label: t('common.quantity'), width: '4.5rem' },
-    { key: 'expiry', label: t('items.firstExpiry'), width: '11rem' },
-    { key: 'batches', label: t('items.batchesLabel'), width: '5.5rem' },
-    { key: 'actions', label: t('common.actions'), width: '6rem', align: 'right' as const },
-  ],
+  () => itemColumns(t),
 );
 
 /** Below 1024 px the order and the filters are one disclosure (ADR 0004 §7). */

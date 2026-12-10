@@ -17,6 +17,7 @@ import {
 import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import { userColumns } from '../columns/users';
 import DataTable from '../components/DataTable.vue';
 import DataTableCell from '../components/DataTableCell.vue';
 import type { TableColumn } from '../dataTable';
@@ -93,13 +94,8 @@ const order = computed<SortOrder<UserSort>>(() =>
   descending.value ? `-${sort.value}` : sort.value,
 );
 
-/** The table's columns (ADR 0009): Members keeps no selection mode. */
-const tableColumns = computed<TableColumn[]>(() => [
-  { key: 'member', label: t('common.name') },
-  { key: 'email', label: t('common.email') },
-  { key: 'role', label: t('common.role'), width: '9rem' },
-  { key: 'actions', label: t('common.actions'), width: '10rem', align: 'right' },
-]);
+/** Members' columns (ADR 0009): the screen keeps no selection mode. */
+const tableColumns = computed<TableColumn[]>(() => userColumns(t));
 
 onMounted(() => {
   startURL();

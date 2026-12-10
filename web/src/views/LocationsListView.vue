@@ -22,6 +22,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
 import DataTableCell from '../components/DataTableCell.vue';
 import SelectionCell from '../components/SelectionCell.vue';
+import { locationColumns } from '../columns/locations';
 import { useSelectionColumns } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { pushToast } from '../toast';
@@ -97,16 +98,11 @@ const order = computed<SortOrder<LocationSort>>(() =>
 
 const selecting = ref(false);
 
-/** The table's columns (ADR 0009): fixed tracks, the name absorbing the rest. */
+/** The table's columns (ADR 0009), with the checkbox column while selecting. */
 const tableColumns = useSelectionColumns(
   selecting,
   () => t('locations.select'),
-  () => [
-    { key: 'name', label: `${t('common.name')} / ${t('locations.pathLabel')}` },
-    { key: 'stock', label: t('locations.stockLabel'), width: '9rem' },
-    { key: 'notify', label: t('locations.notifyLabel'), width: '9rem' },
-    { key: 'actions', label: t('common.actions'), width: '10rem', align: 'right' as const },
-  ],
+  () => locationColumns(t),
 );
 const selectionCount = computed(() => selected.value.length);
 
