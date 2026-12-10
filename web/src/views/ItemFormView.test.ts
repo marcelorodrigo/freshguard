@@ -155,6 +155,12 @@ describe('ItemFormView batches', () => {
     expect(rows[0]?.find('[data-test="batch-quantity-value"]').text()).toBe('2');
     expect(rows[1]?.find('[data-test="batch-expires-value"]').text()).toBe('10-02-2026');
 
+    const headers = wrapper.findAll('th');
+    expect(headers).toHaveLength(4);
+    for (const header of headers) {
+      expect(header.attributes('scope')).toBe('col');
+    }
+
     expect(wrapper.find('[data-test="batch-created-toggle"]').exists()).toBe(false);
     expect(wrapper.find('[data-test="batch-created"]').exists()).toBe(false);
   });
