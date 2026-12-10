@@ -23,18 +23,27 @@ import {
   type Tag,
 } from '../api';
 import { isValidBarcode, prefillFields, type Prefill } from '../barcode';
+import { batchColumns as batchColumnsOf } from '../columns/batches';
 import BarcodeScanner from '../components/BarcodeScanner.vue';
 import BatchEditor from '../components/BatchEditor.vue';
+import BatchEditorRow from '../components/BatchEditorRow.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
+import DataTableCell from '../components/DataTableCell.vue';
 import Disclosure from '../components/Disclosure.vue';
 import TagInput from '../components/TagInput.vue';
 import { addDaysISO, isISODate } from '../dates';
 import { errorMessageKey, fieldErrorKey, isProblem } from '../errorMessages';
 import { formatDate } from '../format';
+import type { TableColumn } from '../dataTable';
 import { pushToast } from '../toast';
 import { newUUIDv7 } from '../uuid';
 
 const { t } = useI18n();
+
+/** The batch table's columns (ADR 0009): fixed tracks, the location absorbing. */
+const batchColumns = computed<TableColumn[]>(() => batchColumnsOf(t));
+
 const route = useRoute();
 const router = useRouter();
 
@@ -1040,169 +1049,114 @@ async function confirmDeleteBatch(): Promise<void> {
           {{ t('items.noBatches') }}
         </p>
 
-        <div
+        <DataTable
           v-if="batches.length > 0 || batchFormOpen"
-          class="mt-4 overflow-x-auto rounded-xl border border-line"
+          :columns="batchColumns"
+          list-test="batches-list"
+          class="mt-4"
         >
-          <table class="min-w-full divide-y divide-line text-sm">
-            <thead class="bg-surface-sunken">
-              <tr>
-                <th
-                  scope="col"
-                  class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('common.location') }}
-                </th>
-                <th
-                  scope="col"
-                  class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('items.expirationDate') }}
-                </th>
-                <th
-                  scope="col"
-                  class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted"
-                >
-                  {{ t('common.quantity') }}
-                </th>
-                <th
-                  scope="col"
-                  class="min-h-11 px-3 py-3 text-right font-semibold text-ink-muted"
-                >
-                  {{ t('common.actions') }}
-                </th>
-              </tr>
-            </thead>
+          <template
+            v-for="(batch, index) in batches"
+            :key="batch.id"
+          >
+            <BatchEditorRow
+              v-if="batchFormOpen && editingBatchID === null && index === newBatchIndex"
+              v-model="batchForm"
+              :span="batchColumns.length"
+              :heading="t('items.newBatch')"
+              :errors="batchErrors"
+              :locations="locations"
+              :locations-loading="locationsLoading"
+              :locations-error="locationsError"
+              :saving="batchSaving"
+              @save="saveBatch"
+              @cancel="cancelBatchForm"
+              @clear="clearBatchError"
+              @blur="validateBatchFormField"
+              @retry-locations="loadLocations"
+            />
 
-            <tbody class="divide-y divide-line-muted">
-              <template
-                v-for="(batch, index) in batches"
-                :key="batch.id"
-              >
-                <tr
-                  v-if="batchFormOpen && editingBatchID === null && index === newBatchIndex"
-                  data-test="batch-editor-row"
-                >
-                  <td
-                    colspan="4"
-                    class="bg-surface-sunken px-3 py-4"
-                  >
-                    <BatchEditor
-                      v-model="batchForm"
-                      :heading="t('items.newBatch')"
-                      :errors="batchErrors"
-                      :locations="locations"
-                      :locations-loading="locationsLoading"
-                      :locations-error="locationsError"
-                      :saving="batchSaving"
-                      @save="saveBatch"
-                      @cancel="cancelBatchForm"
-                      @clear="clearBatchError"
-                      @blur="validateBatchFormField"
-                      @retry-locations="loadLocations"
-                    />
-                  </td>
-                </tr>
+            <BatchEditorRow
+              v-if="batchFormOpen && editingBatchID === batch.id"
+              v-model="batchForm"
+              :span="batchColumns.length"
+              :heading="t('items.editBatch')"
+              :errors="batchErrors"
+              :locations="locations"
+              :locations-loading="locationsLoading"
+              :locations-error="locationsError"
+              :saving="batchSaving"
+              @save="saveBatch"
+              @cancel="cancelBatchForm"
+              @clear="clearBatchError"
+              @blur="validateBatchFormField"
+              @retry-locations="loadLocations"
+            />
 
-                <tr
-                  v-if="batchFormOpen && editingBatchID === batch.id"
-                  data-test="batch-editor-row"
-                >
-                  <td
-                    colspan="4"
-                    class="bg-surface-sunken px-3 py-4"
+            <tr
+              class="hover:bg-surface-sunken"
+              data-test="batch-row"
+            >
+              <DataTableCell variant="primary">
+                <span
+                  class="block truncate font-medium"
+                  data-test="batch-location-value"
+                >{{ batch.location.name }}</span>
+              </DataTableCell>
+              <DataTableCell :label="t('items.expirationDate')">
+                <span
+                  class="whitespace-nowrap"
+                  data-test="batch-expires-value"
+                >{{ formatDate(batch.expires_at) }}</span>
+              </DataTableCell>
+              <DataTableCell :label="t('common.quantity')">
+                <span
+                  class="tabular-nums"
+                  data-test="batch-quantity-value"
+                >{{ batch.quantity }}</span>
+              </DataTableCell>
+              <DataTableCell variant="actions">
+                <div class="flex min-h-11 justify-end gap-2">
+                  <button
+                    type="button"
+                    class="min-h-11 rounded-control border border-line-strong px-3 text-xs font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
+                    :disabled="batchSaving"
+                    data-test="batch-edit"
+                    @click="openEditBatch(batch)"
                   >
-                    <BatchEditor
-                      v-model="batchForm"
-                      :heading="t('items.editBatch')"
-                      :errors="batchErrors"
-                      :locations="locations"
-                      :locations-loading="locationsLoading"
-                      :locations-error="locationsError"
-                      :saving="batchSaving"
-                      @save="saveBatch"
-                      @cancel="cancelBatchForm"
-                      @clear="clearBatchError"
-                      @blur="validateBatchFormField"
-                      @retry-locations="loadLocations"
-                    />
-                  </td>
-                </tr>
+                    {{ t('common.edit') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="min-h-11 rounded-control border border-danger-line px-3 text-xs font-medium text-danger-strong hover:bg-danger-surface disabled:opacity-60"
+                    :disabled="batchSaving"
+                    data-test="batch-delete"
+                    @click="askDeleteBatch(batch)"
+                  >
+                    {{ t('common.delete') }}
+                  </button>
+                </div>
+              </DataTableCell>
+            </tr>
+          </template>
 
-                <tr
-                  class="hover:bg-surface-sunken"
-                  data-test="batch-row"
-                >
-                  <td
-                    class="px-3 py-3 font-medium"
-                    data-test="batch-location-value"
-                  >
-                    {{ batch.location.name }}
-                  </td>
-                  <td
-                    class="px-3 py-3 whitespace-nowrap"
-                    data-test="batch-expires-value"
-                  >
-                    {{ formatDate(batch.expires_at) }}
-                  </td>
-                  <td
-                    class="px-3 py-3 tabular-nums"
-                    data-test="batch-quantity-value"
-                  >
-                    {{ batch.quantity }}
-                  </td>
-                  <td class="px-3 py-3">
-                    <div class="flex min-h-11 justify-end gap-2">
-                      <button
-                        type="button"
-                        class="min-h-11 rounded-control border border-line-strong px-3 text-xs font-medium text-ink-strong hover:bg-surface-sunken disabled:opacity-60"
-                        :disabled="batchSaving"
-                        data-test="batch-edit"
-                        @click="openEditBatch(batch)"
-                      >
-                        {{ t('common.edit') }}
-                      </button>
-                      <button
-                        type="button"
-                        class="min-h-11 rounded-control border border-danger-line px-3 text-xs font-medium text-danger-strong hover:bg-danger-surface disabled:opacity-60"
-                        :disabled="batchSaving"
-                        data-test="batch-delete"
-                        @click="askDeleteBatch(batch)"
-                      >
-                        {{ t('common.delete') }}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </template>
-
-              <tr
-                v-if="batchFormOpen && editingBatchID === null && newBatchIndex === batches.length"
-                data-test="batch-editor-row"
-              >
-                <td
-                  colspan="4"
-                  class="bg-surface-sunken px-3 py-4"
-                >
-                  <BatchEditor
-                    v-model="batchForm"
-                    :heading="t('items.newBatch')"
-                    :errors="batchErrors"
-                    :locations="locations"
-                    :locations-loading="locationsLoading"
-                    :locations-error="locationsError"
-                    :saving="batchSaving"
-                    @save="saveBatch"
-                    @cancel="cancelBatchForm"
-                    @clear="clearBatchError"
-                    @blur="validateBatchFormField"
-                    @retry-locations="loadLocations"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+          <BatchEditorRow
+            v-if="batchFormOpen && editingBatchID === null && newBatchIndex === batches.length"
+            v-model="batchForm"
+            :span="batchColumns.length"
+            :heading="t('items.newBatch')"
+            :errors="batchErrors"
+            :locations="locations"
+            :locations-loading="locationsLoading"
+            :locations-error="locationsError"
+            :saving="batchSaving"
+            @save="saveBatch"
+            @cancel="cancelBatchForm"
+            @clear="clearBatchError"
+            @blur="validateBatchFormField"
+            @retry-locations="loadLocations"
+          />
+        </DataTable>
 
         <p
           v-if="refreshError"
