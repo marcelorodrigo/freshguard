@@ -8,6 +8,8 @@ import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark'
 import { formatDate } from '../format';
 import { useToday } from '../clock';
 import { addDays, DIGEST_DAYS } from '../notifications';
+import DataTableCell from './DataTableCell.vue';
+import SelectionCell from './SelectionCell.vue';
 
 /**
  * One Item as a table row (ADR 0009): name and tags, quantity, first batch
@@ -76,22 +78,14 @@ const expiryDate = computed(() =>
     class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
     data-test="item-row"
   >
-    <td
+    <SelectionCell
       v-if="selecting"
-      class="px-4 py-3 max-lg:block lg:table-cell"
-    >
-      <label class="flex min-h-11 min-w-11 items-center justify-center">
-        <input
-          type="checkbox"
-          class="size-5 rounded border-line-strong"
-          :checked="selected"
-          :aria-label="t('items.selectItem', { name: item.name })"
-          @change="emit('toggle', item.id)"
-        >
-      </label>
-    </td>
+      :label="t('items.selectItem', { name: item.name })"
+      :checked="selected"
+      @toggle="emit('toggle', item.id)"
+    />
 
-    <td class="px-4 py-3 max-lg:w-full lg:table-cell">
+    <DataTableCell variant="primary">
       <div class="min-w-0">
         <RouterLink
           :to="{ name: 'item-edit', params: { id: item.id } }"
@@ -115,22 +109,16 @@ const expiryDate = computed(() =>
           </span>
         </span>
       </div>
-    </td>
+    </DataTableCell>
 
-    <td class="px-4 py-3 max-lg:block lg:table-cell">
-      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-        {{ t('common.quantity') }}
-      </span>
+    <DataTableCell :label="t('common.quantity')">
       <span
         class="text-sm text-ink-strong tabular-nums"
         data-test="item-quantity"
       >{{ item.quantity }}</span>
-    </td>
+    </DataTableCell>
 
-    <td class="px-4 py-3 max-lg:block lg:table-cell">
-      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-        {{ t('items.firstExpiry') }}
-      </span>
+    <DataTableCell :label="t('items.firstExpiry')">
       <span class="inline-flex items-center gap-1.5">
         <span
           class="size-2.5 shrink-0 rounded-full"
@@ -149,19 +137,19 @@ const expiryDate = computed(() =>
           data-test="item-expiry"
         >{{ expiryDate }}</time>
       </span>
-    </td>
+    </DataTableCell>
 
-    <td class="px-4 py-3 max-lg:block lg:table-cell">
-      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-        {{ t('items.batchesLabel') }}
-      </span>
+    <DataTableCell :label="t('items.batchesLabel')">
       <span
         class="text-sm text-ink-muted tabular-nums"
         data-test="item-batches"
       >{{ item.batch_count }}</span>
-    </td>
+    </DataTableCell>
 
-    <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell lg:text-right">
+    <DataTableCell
+      variant="actions"
+      class="lg:text-right"
+    >
       <button
         type="button"
         class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm font-medium text-danger-strong hover:bg-danger-surface"
@@ -171,6 +159,6 @@ const expiryDate = computed(() =>
       >
         {{ t('common.delete') }}
       </button>
-    </td>
+    </DataTableCell>
   </tr>
 </template>

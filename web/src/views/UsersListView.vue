@@ -18,6 +18,7 @@ import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
+import DataTableCell from '../components/DataTableCell.vue';
 import type { TableColumn } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { session } from '../session';
@@ -298,7 +299,7 @@ const isEmpty = computed(
         data-test="user-row"
         :data-user-id="user.id"
       >
-        <td class="px-4 py-3 max-lg:w-full lg:table-cell">
+        <DataTableCell variant="primary">
           <div class="min-w-0">
             <RouterLink
               :to="{ name: 'user-edit', params: { id: user.id } }"
@@ -315,26 +316,23 @@ const isEmpty = computed(
               {{ t('users.you') }}
             </p>
           </div>
-        </td>
+        </DataTableCell>
 
-        <td class="min-w-0 px-4 py-3 max-lg:block lg:table-cell">
-          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-            {{ t('common.email') }}
-          </span>
-          <!-- A long address truncates inside its cell instead of running over
-               the role column: `truncate` needs a block box, and an inline span
-               ignores it. In the mobile card the label sits above it, so
-               nothing shares the line. -->
+        <!-- A long address truncates inside its cell instead of running over
+             the role column: `truncate` needs a block box, and an inline span
+             ignores it. In the mobile card the label sits above it, so
+             nothing shares the line. -->
+        <DataTableCell
+          :label="t('common.email')"
+          class="min-w-0"
+        >
           <span
             class="block max-w-full truncate text-sm text-ink-muted"
             data-test="user-email"
           >{{ user.email }}</span>
-        </td>
+        </DataTableCell>
 
-        <td class="px-4 py-3 max-lg:block lg:table-cell">
-          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-            {{ t('common.role') }}
-          </span>
+        <DataTableCell :label="t('common.role')">
           <span
             class="inline-flex items-center rounded-full px-2 py-0.5 text-micro font-medium"
             :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
@@ -342,9 +340,9 @@ const isEmpty = computed(
           >
             {{ user.is_admin ? t('users.administrator') : t('users.member') }}
           </span>
-        </td>
+        </DataTableCell>
 
-        <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell">
+        <DataTableCell variant="actions">
           <div class="flex items-center gap-2 lg:justify-end">
             <RouterLink
               :to="{ name: 'user-edit', params: { id: user.id } }"
@@ -363,7 +361,7 @@ const isEmpty = computed(
               {{ t('common.delete') }}
             </button>
           </div>
-        </td>
+        </DataTableCell>
       </tr>
     </DataTable>
 

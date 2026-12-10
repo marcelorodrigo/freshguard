@@ -20,6 +20,8 @@ import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
+import DataTableCell from '../components/DataTableCell.vue';
+import SelectionCell from '../components/SelectionCell.vue';
 import { withSelectionColumn } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { pushToast } from '../toast';
@@ -414,23 +416,15 @@ const isEmpty = computed(
         data-test="location-row"
         :data-location-id="location.id"
       >
-        <td
+        <SelectionCell
           v-if="selecting"
-          class="px-4 py-3 max-lg:block lg:table-cell"
-        >
-          <label class="flex min-h-11 min-w-11 items-center justify-center">
-            <input
-              type="checkbox"
-              class="size-5 rounded border-line-strong"
-              :checked="selected.includes(location.id)"
-              :aria-label="t('locations.selectLocation', { name: location.name })"
-              data-test="location-select"
-              @change="toggleOne(location.id)"
-            >
-          </label>
-        </td>
+          :label="t('locations.selectLocation', { name: location.name })"
+          :checked="selected.includes(location.id)"
+          test="location-select"
+          @toggle="toggleOne(location.id)"
+        />
 
-        <td class="px-4 py-3 max-lg:w-full lg:table-cell">
+        <DataTableCell variant="primary">
           <div class="min-w-0">
             <RouterLink
               :to="{ name: 'location-edit', params: { id: location.id } }"
@@ -448,29 +442,23 @@ const isEmpty = computed(
               {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
             </p>
           </div>
-        </td>
+        </DataTableCell>
 
-        <td class="px-4 py-3 max-lg:block lg:table-cell">
-          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-            {{ t('locations.stockLabel') }}
-          </span>
+        <DataTableCell :label="t('locations.stockLabel')">
           <span
             class="text-sm text-ink-muted tabular-nums"
             data-test="location-stock"
           >{{ stockWord(location) }}</span>
-        </td>
+        </DataTableCell>
 
-        <td class="px-4 py-3 max-lg:block lg:table-cell">
-          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
-            {{ t('locations.notifyLabel') }}
-          </span>
+        <DataTableCell :label="t('locations.notifyLabel')">
           <span
             class="text-sm text-ink-muted"
             data-test="location-notify"
           >{{ notifyWord(location) }}</span>
-        </td>
+        </DataTableCell>
 
-        <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell">
+        <DataTableCell variant="actions">
           <div class="flex items-center gap-2 lg:justify-end">
             <RouterLink
               :to="{ name: 'location-edit', params: { id: location.id } }"
@@ -489,7 +477,7 @@ const isEmpty = computed(
               {{ t('common.delete') }}
             </button>
           </div>
-        </td>
+        </DataTableCell>
       </tr>
     </DataTable>
 
