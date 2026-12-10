@@ -49,6 +49,14 @@ One static Go binary serves a JSON API and an embedded Vue SPA. State is one SQL
 
 Rules of thumb: `inventory` and `auth` never import `net/http`; handlers never write SQL; the store never formats JSON. `internal/web/dist/.gitkeep` is committed so `go build` works before the first `make web`.
 
+The SPA has no packages, only directories, and three of them carry a rule:
+
+| Directory | Holds | The rule |
+| --- | --- | --- |
+| `web/src/views/` | One SFC per route: the toolbar, the collection state and the row markup a screen owns. | A view calls one function per API read and never `fetch`. |
+| `web/src/components/` | Shared controls and shells, including `DataTable` with `DataTableCell` and `SelectionCell` ([ADR 0009](adr/0009-semantic-tables.md)). | A shell owns structure and nothing else; the controls inside its cells keep their own wrappers. |
+| `web/src/columns/` | Each screen's column table — keys, labels, fixed widths — as a plain declaration. | Columns are data, not logic: one file per screen, excluded from copy-paste detection because they are parallel by nature rather than shared. |
+
 ## Request flow
 
 `GET /api/items/0190…` → `httpapi` mux (`"GET /api/items/{id}"`) → `auth` middleware resolves the session cookie into a `User` in the request context → handler validates and calls `inventory` → `inventory` reads through the reader pool and writes through the writer → handler writes JSON or a problem object.
