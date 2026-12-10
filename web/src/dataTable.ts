@@ -4,9 +4,9 @@ import { computed, type ComputedRef, type Ref } from 'vue';
  * The column shape every list screen hands to `DataTable` (ADR 0009).
  *
  * `key` identifies the column for `v-for` and for one screen's own reasoning
- * about its tracks; `label` is the header text, which the card rows reuse as
- * their visible cell label below `lg`, so the two can never name a column
- * differently. `width` becomes a `<col>` width under `table-layout: fixed`, so
+ * about its tracks; `label` is the header text, which labelled card cells reuse
+ * as their visible label below `lg` — keeping the two in step is the screens'
+ * convention, not something this type enforces. `width` becomes a `<col>` width under `table-layout: fixed`, so
  * a column without one absorbs the remaining space — exactly one per table
  * should omit it. `align` only moves the header, since a cell's content aligns
  * itself.
