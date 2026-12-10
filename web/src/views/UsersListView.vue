@@ -321,12 +321,12 @@ const isEmpty = computed(
           <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
             {{ t('common.email') }}
           </span>
-          <!-- A long address truncates inside the cell instead of pushing its
-               text over the role column. `truncate` needs a block box; an
-               inline span ignores it, and in the mobile card the label sits
-               above the address so nothing has to share the line. -->
+          <!-- A long address truncates inside its cell instead of running over
+               the role column: `truncate` needs a block box, and an inline span
+               ignores it. In the mobile card the label sits above it, so
+               nothing shares the line. -->
           <span
-            class="block max-w-full truncate text-sm text-ink-muted lg:inline-block lg:align-bottom"
+            class="block max-w-full truncate text-sm text-ink-muted"
             data-test="user-email"
           >{{ user.email }}</span>
         </td>
