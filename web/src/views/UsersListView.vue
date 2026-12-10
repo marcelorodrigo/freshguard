@@ -18,6 +18,7 @@ import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
+import type { TableColumn } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { session } from '../session';
 import { pushToast } from '../toast';
@@ -90,6 +91,14 @@ function currentState(): CollectionState<UserSort> {
 const order = computed<SortOrder<UserSort>>(() =>
   descending.value ? `-${sort.value}` : sort.value,
 );
+
+/** The table's columns (ADR 0009): Members keeps no selection mode. */
+const tableColumns = computed<TableColumn[]>(() => [
+  { label: t('common.name') },
+  { label: t('common.email') },
+  { label: t('common.role'), width: '9rem' },
+  { label: t('common.actions'), width: '10rem', align: 'right' },
+]);
 
 onMounted(() => {
   startURL();
@@ -278,12 +287,7 @@ const isEmpty = computed(
 
     <DataTable
       v-if="!loading && rows.length > 0"
-      :columns="[
-        { label: t('common.name') },
-        { label: t('common.email') },
-        { label: t('common.role'), width: '9rem' },
-        { label: t('common.actions'), width: '10rem', align: 'right' },
-      ]"
+      :columns="tableColumns"
       list-test="users-list"
       class="mt-4"
     >
@@ -317,8 +321,12 @@ const isEmpty = computed(
           <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
             {{ t('common.email') }}
           </span>
+          <!-- A long address truncates inside the cell instead of pushing its
+               text over the role column. `truncate` needs a block box; an
+               inline span ignores it, and in the mobile card the label sits
+               above the address so nothing has to share the line. -->
           <span
-            class="truncate text-sm text-ink-muted"
+            class="block max-w-full truncate text-sm text-ink-muted lg:inline-block lg:align-bottom"
             data-test="user-email"
           >{{ user.email }}</span>
         </td>
