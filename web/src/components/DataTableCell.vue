@@ -5,8 +5,8 @@
  * The same `<td>` renders two ways: a table cell from `lg`, where the column's
  * `<th scope="col">` carries its name, and a block inside the card row below
  * it, where nothing does — so an optional `label` is drawn there and hidden
- * from `lg`. The label and the header share one i18n key, so the card and the
- * table cannot name a column differently.
+ * from `lg`. The prop is caller-supplied: only convention keeps it on the same
+ * i18n key as the header's `column.label`, so the two can drift.
  *
  * `variant` carries the layout differences a row needs: `primary` leads the
  * card at full width, `actions` sits at the card's right edge.

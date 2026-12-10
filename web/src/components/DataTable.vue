@@ -6,8 +6,8 @@ import type { TableColumn } from '../dataTable';
  * `table-layout: fixed` owns the column widths the drawn two-grid pattern used
  * to share by convention, and `<th scope="col">` owns the header association.
  * Below `lg` the header leaves the layout and the table, rows and cells become
- * block cards; each row's cells carry their own visible label there, so nothing
- * is announced twice or lost. Plain HTML owning no interaction (ADR 0006 §6) —
+ * block cards; each labelled row cell carries its own visible label there, so
+ * nothing is announced twice or lost. Plain HTML owning no interaction (ADR 0006 §6) —
  * the controls inside its cells keep their own wrappers.
  */
 defineProps<{
