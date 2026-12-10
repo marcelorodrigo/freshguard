@@ -19,8 +19,12 @@ import {
 import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
+import DataTableCell from '../components/DataTableCell.vue';
+import SelectionCell from '../components/SelectionCell.vue';
+import { locationColumns } from '../columns/locations';
+import { useSelectionColumns } from '../dataTable';
 import { errorMessageKey, isProblem } from '../errorMessages';
-import { LOCATION_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -93,6 +97,13 @@ const order = computed<SortOrder<LocationSort>>(() =>
 );
 
 const selecting = ref(false);
+
+/** The table's columns (ADR 0009), with the checkbox column while selecting. */
+const tableColumns = useSelectionColumns(
+  selecting,
+  () => t('locations.select'),
+  () => locationColumns(t),
+);
 const selectionCount = computed(() => selected.value.length);
 
 onMounted(() => {
@@ -386,85 +397,63 @@ const isEmpty = computed(
       />
     </ul>
 
-    <div
+    <DataTable
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
+      :columns="tableColumns"
+      list-test="locations-list"
+      class="mt-4"
     >
-      <!-- The wide header is decorative: every value keeps its own hidden label. -->
-      <div
-        :class="LOCATION_COLUMNS"
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
-        aria-hidden="true"
+      <tr
+        v-for="location in rows"
+        :key="location.id"
+        class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
+        data-test="location-row"
+        :data-location-id="location.id"
       >
-        <span>{{ t('common.name') }} / {{ t('locations.pathLabel') }}</span>
-        <span>{{ t('locations.stockLabel') }}</span>
-        <span>{{ t('locations.notifyLabel') }}</span>
-        <span class="text-right">{{ t('common.actions') }}</span>
-      </div>
+        <SelectionCell
+          v-if="selecting"
+          :label="t('locations.selectLocation', { name: location.name })"
+          :checked="selected.includes(location.id)"
+          test="location-select"
+          @toggle="toggleOne(location.id)"
+        />
 
-      <ul
-        class="divide-y divide-line"
-        data-test="locations-list"
-      >
-        <li
-          v-for="location in rows"
-          :key="location.id"
-          :class="LOCATION_COLUMNS"
-          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
-          data-test="location-row"
-          :data-location-id="location.id"
-        >
-          <div class="flex min-w-0 basis-full items-start gap-3 lg:basis-auto">
-            <label
-              v-if="selecting"
-              class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+        <DataTableCell variant="primary">
+          <div class="min-w-0">
+            <RouterLink
+              :to="{ name: 'location-edit', params: { id: location.id } }"
+              class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
+              data-test="location-open"
             >
-              <input
-                type="checkbox"
-                class="size-5 rounded border-line-strong"
-                :checked="selected.includes(location.id)"
-                :aria-label="t('locations.selectLocation', { name: location.name })"
-                data-test="location-select"
-                @change="toggleOne(location.id)"
-              >
-            </label>
+              {{ location.name }}
+            </RouterLink>
 
-            <div class="min-w-0">
-              <RouterLink
-                :to="{ name: 'location-edit', params: { id: location.id } }"
-                class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
-                data-test="location-open"
-              >
-                {{ location.name }}
-              </RouterLink>
-
-              <p
-                v-if="location.parent !== null"
-                class="pb-1 text-sm break-words text-ink-muted"
-                data-test="location-path"
-              >
-                {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
-              </p>
-            </div>
+            <p
+              v-if="location.parent !== null"
+              class="pb-1 text-sm break-words text-ink-muted"
+              data-test="location-path"
+            >
+              {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
+            </p>
           </div>
+        </DataTableCell>
 
-          <div class="flex items-center gap-1.5">
-            <span class="sr-only">{{ t('locations.stockLabel') }}</span>
-            <span
-              class="text-sm text-ink-muted tabular-nums"
-              data-test="location-stock"
-            >{{ stockWord(location) }}</span>
-          </div>
+        <DataTableCell :label="t('locations.stockLabel')">
+          <span
+            class="text-sm text-ink-muted tabular-nums"
+            data-test="location-stock"
+          >{{ stockWord(location) }}</span>
+        </DataTableCell>
 
-          <div class="flex items-center gap-1.5">
-            <span class="sr-only">{{ t('locations.notifyLabel') }}</span>
-            <span
-              class="text-sm text-ink-muted"
-              data-test="location-notify"
-            >{{ notifyWord(location) }}</span>
-          </div>
+        <DataTableCell :label="t('locations.notifyLabel')">
+          <span
+            class="text-sm text-ink-muted"
+            data-test="location-notify"
+          >{{ notifyWord(location) }}</span>
+        </DataTableCell>
 
-          <div class="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-end">
+        <DataTableCell variant="actions">
+          <div class="flex items-center gap-2 lg:justify-end">
             <RouterLink
               :to="{ name: 'location-edit', params: { id: location.id } }"
               class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-muted"
@@ -482,9 +471,9 @@ const isEmpty = computed(
               {{ t('common.delete') }}
             </button>
           </div>
-        </li>
-      </ul>
-    </div>
+        </DataTableCell>
+      </tr>
+    </DataTable>
 
     <div
       v-if="isEmpty"

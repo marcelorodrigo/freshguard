@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { TableColumn } from '../dataTable';
+
 /**
  * One semantic table behind the list screens (ADR 0009): a `<colgroup>` under
  * `table-layout: fixed` owns the column widths the drawn two-grid pattern used
@@ -9,11 +11,7 @@
  * the controls inside its cells keep their own wrappers.
  */
 defineProps<{
-  columns: readonly {
-    label: string;
-    width?: string;
-    align?: 'left' | 'right';
-  }[];
+  columns: readonly TableColumn[];
   listTest?: string;
 }>();
 </script>
@@ -27,7 +25,7 @@ defineProps<{
       <colgroup>
         <col
           v-for="column in columns"
-          :key="column.label"
+          :key="column.key"
           :style="column.width ? { width: column.width } : undefined"
         >
       </colgroup>
@@ -35,7 +33,7 @@ defineProps<{
         <tr>
           <th
             v-for="column in columns"
-            :key="column.label"
+            :key="column.key"
             scope="col"
             class="px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase"
             :class="column.align === 'right' ? 'text-right' : 'text-left'"

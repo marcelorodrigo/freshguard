@@ -121,6 +121,20 @@ describe('Locations as rows', () => {
 
     expect(row(kitchen.id).find('[data-test="location-path"]').exists()).toBe(false);
     expect(row(kitchen.id).find('[data-test="location-stock"]').text()).toBe('No stock');
+
+    // One semantic table (ADR 0009): scoped headers, no per-row hidden labels.
+    const headers = wrapper.findAll('th');
+    expect(headers.map((h) => h.text())).toEqual([
+      `${en.common.name} / ${en.locations.pathLabel}`,
+      en.locations.stockLabel,
+      en.locations.notifyLabel,
+      en.common.actions,
+    ]);
+    for (const header of headers) {
+      expect(header.attributes('scope')).toBe('col');
+    }
+    expect(child.findAll('td')).toHaveLength(4);
+    expect(child.find('.sr-only').exists()).toBe(false);
   });
 
   it('draws two controls per row and no checkbox outside selection mode', async () => {

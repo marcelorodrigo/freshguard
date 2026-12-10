@@ -28,6 +28,8 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
 import Disclosure from '../components/Disclosure.vue';
 import ItemRow from '../components/ItemRow.vue';
+import { itemColumns } from '../columns/items';
+import { useSelectionColumns } from '../dataTable';
 import { errorMessageKey } from '../errorMessages';
 import { pushToast } from '../toast';
 
@@ -96,23 +98,12 @@ const tags = ref<Tag[]>([]);
 const tagsFailure = ref('');
 const selecting = ref(false);
 
-/**
- * The table's columns (ADR 0009): fixed tracks translated from the grid this
- * screen used to draw, the name column absorbing the rest. Selecting adds its
- * own column; in normal mode there is none and no dead width.
- */
-const tableColumns = computed(() => {
-  const columns = [
-    { label: `${t('common.name')} / ${t('common.tags')}` },
-    { label: t('common.quantity'), width: '4.5rem' },
-    { label: t('items.firstExpiry'), width: '11rem' },
-    { label: t('items.batchesLabel'), width: '5.5rem' },
-    { label: t('common.actions'), width: '6rem', align: 'right' as const },
-  ];
-  return selecting.value
-    ? [{ label: t('items.select'), width: '4.75rem' }, ...columns]
-    : columns;
-});
+/** The table's columns (ADR 0009), with the checkbox column while selecting. */
+const tableColumns = useSelectionColumns(
+  selecting,
+  () => t('items.select'),
+  () => itemColumns(t),
+);
 
 /** Below 1024 px the order and the filters are one disclosure (ADR 0004 §7). */
 const filtersOpen = ref(false);
