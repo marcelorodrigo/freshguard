@@ -20,6 +20,7 @@ import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
+import { LOCATION_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -391,7 +392,8 @@ const isEmpty = computed(
     >
       <!-- The wide header is decorative: every value keeps its own hidden label. -->
       <div
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] lg:gap-4"
+        :class="LOCATION_COLUMNS"
+        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
         aria-hidden="true"
       >
         <span>{{ t('common.name') }} / {{ t('locations.pathLabel') }}</span>
@@ -407,7 +409,8 @@ const isEmpty = computed(
         <li
           v-for="location in rows"
           :key="location.id"
-          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:grid-cols-[minmax(0,1fr)_9rem_9rem_auto] lg:items-center"
+          :class="LOCATION_COLUMNS"
+          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
           data-test="location-row"
           :data-location-id="location.id"
         >

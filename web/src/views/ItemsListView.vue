@@ -28,6 +28,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import Disclosure from '../components/Disclosure.vue';
 import ItemRow from '../components/ItemRow.vue';
 import { errorMessageKey } from '../errorMessages';
+import { ITEM_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -602,7 +603,8 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
     >
       <!-- The wide header is decorative: every value keeps its own hidden label. -->
       <div
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_4.5rem_11rem_5.5rem_auto] lg:gap-4"
+        :class="ITEM_COLUMNS"
+        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
         aria-hidden="true"
       >
         <span>{{ t('common.name') }} / {{ t('common.tags') }}</span>

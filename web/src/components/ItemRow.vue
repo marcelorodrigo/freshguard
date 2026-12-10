@@ -8,6 +8,7 @@ import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark'
 import { formatDate } from '../format';
 import { useToday } from '../clock';
 import { addDays, DIGEST_DAYS } from '../notifications';
+import { ITEM_COLUMNS } from '../tableColumns';
 
 /**
  * One Item as ADR 0004's row: name and tags, quantity, first batch expiry with
@@ -73,7 +74,8 @@ const expiryDate = computed(() =>
 
 <template>
   <li
-    class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:grid-cols-[minmax(0,1fr)_4.5rem_11rem_5.5rem_auto] lg:items-center"
+    :class="ITEM_COLUMNS"
+    class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
     data-test="item-row"
   >
     <div class="flex min-w-0 basis-full items-start gap-3 lg:basis-auto">
