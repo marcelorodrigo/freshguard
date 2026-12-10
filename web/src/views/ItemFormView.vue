@@ -1047,16 +1047,16 @@ async function confirmDeleteBatch(): Promise<void> {
           <table class="min-w-full divide-y divide-line text-sm">
             <thead class="bg-surface-sunken">
               <tr>
-                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                <th scope="col" class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
                   {{ t('common.location') }}
                 </th>
-                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                <th scope="col" class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
                   {{ t('items.expirationDate') }}
                 </th>
-                <th class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
+                <th scope="col" class="min-h-11 px-3 py-3 text-left font-semibold text-ink-muted">
                   {{ t('common.quantity') }}
                 </th>
-                <th class="min-h-11 px-3 py-3 text-right font-semibold text-ink-muted">
+                <th scope="col" class="min-h-11 px-3 py-3 text-right font-semibold text-ink-muted">
                   {{ t('common.actions') }}
                 </th>
               </tr>
