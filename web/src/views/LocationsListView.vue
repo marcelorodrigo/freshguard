@@ -19,8 +19,8 @@ import {
 import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
-import { LOCATION_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -93,6 +93,19 @@ const order = computed<SortOrder<LocationSort>>(() =>
 );
 
 const selecting = ref(false);
+
+/** The table's columns (ADR 0009), as on Items: selecting adds its own. */
+const tableColumns = computed(() => {
+  const columns = [
+    { label: `${t('common.name')} / ${t('locations.pathLabel')}` },
+    { label: t('locations.stockLabel'), width: '9rem' },
+    { label: t('locations.notifyLabel'), width: '9rem' },
+    { label: t('common.actions'), width: '10rem', align: 'right' as const },
+  ];
+  return selecting.value
+    ? [{ label: t('locations.select'), width: '4.75rem' }, ...columns]
+    : columns;
+});
 const selectionCount = computed(() => selected.value.length);
 
 onMounted(() => {
@@ -386,85 +399,77 @@ const isEmpty = computed(
       />
     </ul>
 
-    <div
+    <DataTable
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
+      :columns="tableColumns"
+      list-test="locations-list"
+      class="mt-4"
     >
-      <!-- The wide header is decorative: every value keeps its own hidden label. -->
-      <div
-        :class="LOCATION_COLUMNS"
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
-        aria-hidden="true"
+      <tr
+        v-for="location in rows"
+        :key="location.id"
+        class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
+        data-test="location-row"
+        :data-location-id="location.id"
       >
-        <span>{{ t('common.name') }} / {{ t('locations.pathLabel') }}</span>
-        <span>{{ t('locations.stockLabel') }}</span>
-        <span>{{ t('locations.notifyLabel') }}</span>
-        <span class="text-right">{{ t('common.actions') }}</span>
-      </div>
-
-      <ul
-        class="divide-y divide-line"
-        data-test="locations-list"
-      >
-        <li
-          v-for="location in rows"
-          :key="location.id"
-          :class="LOCATION_COLUMNS"
-          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
-          data-test="location-row"
-          :data-location-id="location.id"
+        <td
+          v-if="selecting"
+          class="px-4 py-3 max-lg:block lg:table-cell"
         >
-          <div class="flex min-w-0 basis-full items-start gap-3 lg:basis-auto">
-            <label
-              v-if="selecting"
-              class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+          <label class="flex min-h-11 min-w-11 items-center justify-center">
+            <input
+              type="checkbox"
+              class="size-5 rounded border-line-strong"
+              :checked="selected.includes(location.id)"
+              :aria-label="t('locations.selectLocation', { name: location.name })"
+              data-test="location-select"
+              @change="toggleOne(location.id)"
             >
-              <input
-                type="checkbox"
-                class="size-5 rounded border-line-strong"
-                :checked="selected.includes(location.id)"
-                :aria-label="t('locations.selectLocation', { name: location.name })"
-                data-test="location-select"
-                @change="toggleOne(location.id)"
-              >
-            </label>
+          </label>
+        </td>
 
-            <div class="min-w-0">
-              <RouterLink
-                :to="{ name: 'location-edit', params: { id: location.id } }"
-                class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
-                data-test="location-open"
-              >
-                {{ location.name }}
-              </RouterLink>
+        <td class="px-4 py-3 max-lg:w-full lg:table-cell">
+          <div class="min-w-0">
+            <RouterLink
+              :to="{ name: 'location-edit', params: { id: location.id } }"
+              class="inline-flex min-h-11 items-center break-words font-medium text-accent hover:underline"
+              data-test="location-open"
+            >
+              {{ location.name }}
+            </RouterLink>
 
-              <p
-                v-if="location.parent !== null"
-                class="pb-1 text-sm break-words text-ink-muted"
-                data-test="location-path"
-              >
-                {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
-              </p>
-            </div>
+            <p
+              v-if="location.parent !== null"
+              class="pb-1 text-sm break-words text-ink-muted"
+              data-test="location-path"
+            >
+              {{ t('locations.path', { parent: location.parent.name, name: location.name }) }}
+            </p>
           </div>
+        </td>
 
-          <div class="flex items-center gap-1.5">
-            <span class="sr-only">{{ t('locations.stockLabel') }}</span>
-            <span
-              class="text-sm text-ink-muted tabular-nums"
-              data-test="location-stock"
-            >{{ stockWord(location) }}</span>
-          </div>
+        <td class="px-4 py-3 max-lg:block lg:table-cell">
+          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+            {{ t('locations.stockLabel') }}
+          </span>
+          <span
+            class="text-sm text-ink-muted tabular-nums"
+            data-test="location-stock"
+          >{{ stockWord(location) }}</span>
+        </td>
 
-          <div class="flex items-center gap-1.5">
-            <span class="sr-only">{{ t('locations.notifyLabel') }}</span>
-            <span
-              class="text-sm text-ink-muted"
-              data-test="location-notify"
-            >{{ notifyWord(location) }}</span>
-          </div>
+        <td class="px-4 py-3 max-lg:block lg:table-cell">
+          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+            {{ t('locations.notifyLabel') }}
+          </span>
+          <span
+            class="text-sm text-ink-muted"
+            data-test="location-notify"
+          >{{ notifyWord(location) }}</span>
+        </td>
 
-          <div class="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-end">
+        <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell">
+          <div class="flex items-center gap-2 lg:justify-end">
             <RouterLink
               :to="{ name: 'location-edit', params: { id: location.id } }"
               class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-muted"
@@ -482,9 +487,9 @@ const isEmpty = computed(
               {{ t('common.delete') }}
             </button>
           </div>
-        </li>
-      </ul>
-    </div>
+        </td>
+      </tr>
+    </DataTable>
 
     <div
       v-if="isEmpty"
