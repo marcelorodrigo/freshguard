@@ -19,6 +19,7 @@ import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { session } from '../session';
+import { USER_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -281,7 +282,8 @@ const isEmpty = computed(
     >
       <!-- The wide header is decorative: every value keeps its own hidden label. -->
       <div
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] lg:gap-4"
+        :class="USER_COLUMNS"
+        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
         aria-hidden="true"
       >
         <span>{{ t('common.name') }}</span>
@@ -297,7 +299,8 @@ const isEmpty = computed(
         <li
           v-for="user in rows"
           :key="user.id"
-          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem_auto] lg:items-center"
+          :class="USER_COLUMNS"
+          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
           data-test="user-row"
           :data-user-id="user.id"
         >
