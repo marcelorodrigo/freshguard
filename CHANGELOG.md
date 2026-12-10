@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/marcelorodrigo/freshguard/compare/v0.2.2...v0.2.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **web:** size table columns from the grid, not from a cell ([#655](https://github.com/marcelorodrigo/freshguard/issues/655)) ([c27cc30](https://github.com/marcelorodrigo/freshguard/commit/c27cc308b721ecfb44bb1ab7d9bbcbf799583d18))
+
 ## [0.2.2](https://github.com/marcelorodrigo/freshguard/compare/v0.2.1...v0.2.2) (2026-12-09)
 
 
