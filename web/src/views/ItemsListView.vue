@@ -25,10 +25,10 @@ import {
 import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
 import Disclosure from '../components/Disclosure.vue';
 import ItemRow from '../components/ItemRow.vue';
 import { errorMessageKey } from '../errorMessages';
-import { ITEM_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -95,6 +95,24 @@ const locationsFailure = ref('');
 const tags = ref<Tag[]>([]);
 const tagsFailure = ref('');
 const selecting = ref(false);
+
+/**
+ * The table's columns (ADR 0009): fixed tracks translated from the grid this
+ * screen used to draw, the name column absorbing the rest. Selecting adds its
+ * own column; in normal mode there is none and no dead width.
+ */
+const tableColumns = computed(() => {
+  const columns = [
+    { label: `${t('common.name')} / ${t('common.tags')}` },
+    { label: t('common.quantity'), width: '4.5rem' },
+    { label: t('items.firstExpiry'), width: '11rem' },
+    { label: t('items.batchesLabel'), width: '5.5rem' },
+    { label: t('common.actions'), width: '6rem', align: 'right' as const },
+  ];
+  return selecting.value
+    ? [{ label: t('items.select'), width: '4.75rem' }, ...columns]
+    : columns;
+});
 
 /** Below 1024 px the order and the filters are one disclosure (ADR 0004 §7). */
 const filtersOpen = ref(false);
@@ -597,38 +615,22 @@ const isEmpty = computed(() => !loading.value && failure.value === '' && rows.va
       />
     </ul>
 
-    <div
+    <DataTable
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
+      :columns="tableColumns"
+      list-test="items-list"
+      class="mt-4"
     >
-      <!-- The wide header is decorative: every value keeps its own hidden label. -->
-      <div
-        :class="ITEM_COLUMNS"
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
-        aria-hidden="true"
-      >
-        <span>{{ t('common.name') }} / {{ t('common.tags') }}</span>
-        <span>{{ t('common.quantity') }}</span>
-        <span>{{ t('items.firstExpiry') }}</span>
-        <span>{{ t('items.batchesLabel') }}</span>
-        <span class="text-right">{{ t('common.actions') }}</span>
-      </div>
-
-      <ul
-        class="divide-y divide-line"
-        data-test="items-list"
-      >
-        <ItemRow
-          v-for="item in rows"
-          :key="item.id"
-          :item="item"
-          :selecting="selecting"
-          :selected="selected.includes(item.id)"
-          @toggle="toggleOne"
-          @delete="askDelete"
-        />
-      </ul>
-    </div>
+      <ItemRow
+        v-for="item in rows"
+        :key="item.id"
+        :item="item"
+        :selecting="selecting"
+        :selected="selected.includes(item.id)"
+        @toggle="toggleOne"
+        @delete="askDelete"
+      />
+    </DataTable>
 
     <div
       v-if="isEmpty"

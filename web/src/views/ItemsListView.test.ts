@@ -157,6 +157,22 @@ describe('ItemsListView', () => {
     expect(row.find('[data-test="item-state"]').text()).toBe(en.items.stateExpired);
     expect(row.find('[data-test="item-batches"]').text()).toBe('2');
 
+    // One semantic table (ADR 0009): scoped headers carry the column names,
+    // so the row repeats no visually-hidden label of its own.
+    const headers = wrapper.findAll('th');
+    expect(headers.map((h) => h.text())).toEqual([
+      `${en.common.name} / ${en.common.tags}`,
+      en.common.quantity,
+      en.items.firstExpiry,
+      en.items.batchesLabel,
+      en.common.actions,
+    ]);
+    for (const header of headers) {
+      expect(header.attributes('scope')).toBe('col');
+    }
+    expect(row.findAll('td')).toHaveLength(5);
+    expect(row.find('.sr-only').exists()).toBe(false);
+
     // The name link and Delete are the row's only controls; there is no Edit
     // button and no always-armed checkbox (ADR 0004 §3–4).
     expect(row.findAll('a, button')).toHaveLength(2);

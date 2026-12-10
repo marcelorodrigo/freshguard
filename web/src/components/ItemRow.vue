@@ -8,13 +8,12 @@ import { expiryMarkClass, expiryMarkTone, type ExpiryMark } from '../expiryMark'
 import { formatDate } from '../format';
 import { useToday } from '../clock';
 import { addDays, DIGEST_DAYS } from '../notifications';
-import { ITEM_COLUMNS } from '../tableColumns';
 
 /**
- * One Item as ADR 0004's row: name and tags, quantity, first batch expiry with
- * its state mark, batch count and its own Delete, at every width. The wide
- * alignment is drawn, not tabular; every value keeps a visually-hidden label so
- * nothing depends on a column position.
+ * One Item as a table row (ADR 0009): name and tags, quantity, first batch
+ * expiry with its state mark, batch count and its own Delete, at every width.
+ * The `<th scope="col">` headers carry the column names on wide screens; below
+ * `lg` the row is a block card and each value cell shows its label inline.
  */
 const props = defineProps<{
   item: Item;
@@ -73,16 +72,15 @@ const expiryDate = computed(() =>
 </script>
 
 <template>
-  <li
-    :class="ITEM_COLUMNS"
-    class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
+  <tr
+    class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
     data-test="item-row"
   >
-    <div class="flex min-w-0 basis-full items-start gap-3 lg:basis-auto">
-      <label
-        v-if="selecting"
-        class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
-      >
+    <td
+      v-if="selecting"
+      class="px-4 py-3 max-lg:block lg:table-cell"
+    >
+      <label class="flex min-h-11 min-w-11 items-center justify-center">
         <input
           type="checkbox"
           class="size-5 rounded border-line-strong"
@@ -91,7 +89,9 @@ const expiryDate = computed(() =>
           @change="emit('toggle', item.id)"
         >
       </label>
+    </td>
 
+    <td class="px-4 py-3 max-lg:w-full lg:table-cell">
       <div class="min-w-0">
         <RouterLink
           :to="{ name: 'item-edit', params: { id: item.id } }"
@@ -115,45 +115,53 @@ const expiryDate = computed(() =>
           </span>
         </span>
       </div>
-    </div>
+    </td>
 
-    <div class="flex items-center gap-1.5 tabular-nums">
-      <span class="sr-only">{{ t('common.quantity') }}</span>
+    <td class="px-4 py-3 max-lg:block lg:table-cell">
+      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+        {{ t('common.quantity') }}
+      </span>
       <span
-        class="text-sm text-ink-strong"
+        class="text-sm text-ink-strong tabular-nums"
         data-test="item-quantity"
       >{{ item.quantity }}</span>
-    </div>
+    </td>
 
-    <div class="flex items-center gap-1.5">
-      <span class="sr-only">{{ t('items.firstExpiry') }}</span>
-      <span
-        class="size-2.5 shrink-0 rounded-full"
-        :class="markClass"
-        aria-hidden="true"
-      />
-      <span
-        class="text-micro font-semibold tracking-[var(--tracking-label)] uppercase"
-        :class="stateTone"
-        data-test="item-state"
-      >{{ stateWord }}</span>
-      <time
-        v-if="expiryDate !== ''"
-        :datetime="item.earliest_expiration"
-        class="text-sm text-ink-muted"
-        data-test="item-expiry"
-      >{{ expiryDate }}</time>
-    </div>
+    <td class="px-4 py-3 max-lg:block lg:table-cell">
+      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+        {{ t('items.firstExpiry') }}
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span
+          class="size-2.5 shrink-0 rounded-full"
+          :class="markClass"
+          aria-hidden="true"
+        />
+        <span
+          class="text-micro font-semibold tracking-[var(--tracking-label)] uppercase"
+          :class="stateTone"
+          data-test="item-state"
+        >{{ stateWord }}</span>
+        <time
+          v-if="expiryDate !== ''"
+          :datetime="item.earliest_expiration"
+          class="text-sm text-ink-muted"
+          data-test="item-expiry"
+        >{{ expiryDate }}</time>
+      </span>
+    </td>
 
-    <div class="flex items-center gap-1.5">
-      <span class="sr-only">{{ t('items.batchesLabel') }}</span>
+    <td class="px-4 py-3 max-lg:block lg:table-cell">
+      <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+        {{ t('items.batchesLabel') }}
+      </span>
       <span
         class="text-sm text-ink-muted tabular-nums"
         data-test="item-batches"
       >{{ item.batch_count }}</span>
-    </div>
+    </td>
 
-    <div class="ml-auto lg:ml-0">
+    <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell lg:text-right">
       <button
         type="button"
         class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm font-medium text-danger-strong hover:bg-danger-surface"
@@ -163,6 +171,6 @@ const expiryDate = computed(() =>
       >
         {{ t('common.delete') }}
       </button>
-    </div>
-  </li>
+    </td>
+  </tr>
 </template>
