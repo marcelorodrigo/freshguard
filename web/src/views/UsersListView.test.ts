@@ -126,6 +126,20 @@ describe('Members as rows', () => {
     expect(member.find('[data-test="user-open"]').text()).toBe('Ana');
     expect(member.find('[data-test="user-email"]').text()).toBe('ana@example.com');
     expect(member.find('[data-test="user-role"]').text()).toBe('Member');
+
+    // One semantic table (ADR 0009): scoped headers, no per-row hidden labels.
+    const headers = wrapper.findAll('th');
+    expect(headers.map((h) => h.text())).toEqual([
+      en.common.name,
+      en.common.email,
+      en.common.role,
+      en.common.actions,
+    ]);
+    for (const header of headers) {
+      expect(header.attributes('scope')).toBe('col');
+    }
+    expect(member.findAll('td')).toHaveLength(4);
+    expect(member.find('.sr-only').exists()).toBe(false);
     expect(member.find('[data-test="user-edit"]').attributes('href')).toBe('/users/user-ana');
     expect(member.find('[data-test="user-delete"]').exists()).toBe(true);
 

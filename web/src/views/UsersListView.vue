@@ -17,9 +17,9 @@ import {
 import { useCollectionURL } from '../collectionURL';
 import AppSelect from '../components/AppSelect.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
 import { errorMessageKey, isProblem } from '../errorMessages';
 import { session } from '../session';
-import { USER_COLUMNS } from '../tableColumns';
 import { pushToast } from '../toast';
 
 const { t } = useI18n();
@@ -276,35 +276,26 @@ const isEmpty = computed(
       />
     </ul>
 
-    <div
+    <DataTable
       v-if="!loading && rows.length > 0"
-      class="mt-4 overflow-hidden rounded-container border border-line bg-surface-raised"
+      :columns="[
+        { label: t('common.name') },
+        { label: t('common.email') },
+        { label: t('common.role'), width: '9rem' },
+        { label: t('common.actions'), width: '10rem', align: 'right' },
+      ]"
+      list-test="users-list"
+      class="mt-4"
     >
-      <!-- The wide header is decorative: every value keeps its own hidden label. -->
-      <div
-        :class="USER_COLUMNS"
-        class="hidden bg-surface-sunken px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:grid lg:gap-4"
-        aria-hidden="true"
+      <tr
+        v-for="user in rows"
+        :key="user.id"
+        class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
+        data-test="user-row"
+        :data-user-id="user.id"
       >
-        <span>{{ t('common.name') }}</span>
-        <span>{{ t('common.email') }}</span>
-        <span>{{ t('common.role') }}</span>
-        <span class="text-right">{{ t('common.actions') }}</span>
-      </div>
-
-      <ul
-        class="divide-y divide-line"
-        data-test="users-list"
-      >
-        <li
-          v-for="user in rows"
-          :key="user.id"
-          :class="USER_COLUMNS"
-          class="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 lg:grid lg:min-h-[58px] lg:items-center"
-          data-test="user-row"
-          :data-user-id="user.id"
-        >
-          <div class="min-w-0 basis-full lg:basis-auto">
+        <td class="px-4 py-3 max-lg:w-full lg:table-cell">
+          <div class="min-w-0">
             <RouterLink
               :to="{ name: 'user-edit', params: { id: user.id } }"
               class="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
@@ -320,27 +311,33 @@ const isEmpty = computed(
               {{ t('users.you') }}
             </p>
           </div>
+        </td>
 
-          <div class="flex min-w-0 items-center gap-1.5">
-            <span class="sr-only">{{ t('common.email') }}</span>
-            <span
-              class="truncate text-sm text-ink-muted"
-              data-test="user-email"
-            >{{ user.email }}</span>
-          </div>
+        <td class="min-w-0 px-4 py-3 max-lg:block lg:table-cell">
+          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+            {{ t('common.email') }}
+          </span>
+          <span
+            class="truncate text-sm text-ink-muted"
+            data-test="user-email"
+          >{{ user.email }}</span>
+        </td>
 
-          <div class="flex items-center gap-1.5">
-            <span class="sr-only">{{ t('common.role') }}</span>
-            <span
-              class="inline-flex items-center rounded-full px-2 py-0.5 text-micro font-medium"
-              :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
-              data-test="user-role"
-            >
-              {{ user.is_admin ? t('users.administrator') : t('users.member') }}
-            </span>
-          </div>
+        <td class="px-4 py-3 max-lg:block lg:table-cell">
+          <span class="mr-1.5 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase lg:hidden">
+            {{ t('common.role') }}
+          </span>
+          <span
+            class="inline-flex items-center rounded-full px-2 py-0.5 text-micro font-medium"
+            :class="user.is_admin ? 'bg-accent-surface-strong text-accent-strong' : 'bg-surface-muted text-ink-muted'"
+            data-test="user-role"
+          >
+            {{ user.is_admin ? t('users.administrator') : t('users.member') }}
+          </span>
+        </td>
 
-          <div class="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-end">
+        <td class="px-4 py-3 max-lg:ml-auto max-lg:block lg:table-cell">
+          <div class="flex items-center gap-2 lg:justify-end">
             <RouterLink
               :to="{ name: 'user-edit', params: { id: user.id } }"
               class="inline-flex min-h-11 items-center rounded-control border border-line-strong px-3 text-sm font-medium text-ink-strong hover:bg-surface-muted"
@@ -358,9 +355,9 @@ const isEmpty = computed(
               {{ t('common.delete') }}
             </button>
           </div>
-        </li>
-      </ul>
-    </div>
+        </td>
+      </tr>
+    </DataTable>
 
     <div
       v-if="isEmpty"
