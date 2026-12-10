@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0](https://github.com/marcelorodrigo/freshguard/compare/v0.2.3...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **web:** draw the batch list as a table row like every other list ([#657](https://github.com/marcelorodrigo/freshguard/issues/657)) ([#668](https://github.com/marcelorodrigo/freshguard/issues/668)) ([792cd66](https://github.com/marcelorodrigo/freshguard/commit/792cd66e78dc8b4c5be2818016c9d4b132951fef))
+* **web:** render Items as a semantic table ([#657](https://github.com/marcelorodrigo/freshguard/issues/657)) ([#659](https://github.com/marcelorodrigo/freshguard/issues/659)) ([cadcad5](https://github.com/marcelorodrigo/freshguard/commit/cadcad5481a21f514cf6c58d8e807b35dd3c8c66))
+* **web:** render Locations as a semantic table ([#657](https://github.com/marcelorodrigo/freshguard/issues/657)) ([#660](https://github.com/marcelorodrigo/freshguard/issues/660)) ([d33f788](https://github.com/marcelorodrigo/freshguard/commit/d33f7886f1e32d091c3bf6251f03b9c8871dbb7b))
+* **web:** render Members as a semantic table; drop tableColumns ([#657](https://github.com/marcelorodrigo/freshguard/issues/657)) ([d33f788](https://github.com/marcelorodrigo/freshguard/commit/d33f7886f1e32d091c3bf6251f03b9c8871dbb7b))
+
+
+### Dependencies
+
+* bump actions/setup-node from 7.1.0 to 7.2.0 ([#664](https://github.com/marcelorodrigo/freshguard/issues/664)) ([227b44a](https://github.com/marcelorodrigo/freshguard/commit/227b44a26021904b7aa88bb64d3a3ea3101a4357))
+* bump org.jetbrains.kotlin.android from 2.4.21 to 2.5.0 in /mobile/android in the android-dependencies group ([#667](https://github.com/marcelorodrigo/freshguard/issues/667)) ([a42ef7d](https://github.com/marcelorodrigo/freshguard/commit/a42ef7d51ecda1facb390db3518cf5c78f96072b))
+* bump the go-dependencies group with 2 updates ([#665](https://github.com/marcelorodrigo/freshguard/issues/665)) ([6ebdb4a](https://github.com/marcelorodrigo/freshguard/commit/6ebdb4aac4fc68fb28a3bc7e2d315365b6eeedf2))
+* bump the web-dependencies group in /web with 7 updates ([#666](https://github.com/marcelorodrigo/freshguard/issues/666)) ([78e5a0a](https://github.com/marcelorodrigo/freshguard/commit/78e5a0aef6f9c41e69d0b01a3abff12fdb1e88c7))
+
 ## [0.2.3](https://github.com/marcelorodrigo/freshguard/compare/v0.2.2...v0.2.3) (2026-12-10)
 
 
