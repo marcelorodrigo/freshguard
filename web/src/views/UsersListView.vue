@@ -95,10 +95,10 @@ const order = computed<SortOrder<UserSort>>(() =>
 
 /** The table's columns (ADR 0009): Members keeps no selection mode. */
 const tableColumns = computed<TableColumn[]>(() => [
-  { label: t('common.name') },
-  { label: t('common.email') },
-  { label: t('common.role'), width: '9rem' },
-  { label: t('common.actions'), width: '10rem', align: 'right' },
+  { key: 'member', label: t('common.name') },
+  { key: 'email', label: t('common.email') },
+  { key: 'role', label: t('common.role'), width: '9rem' },
+  { key: 'actions', label: t('common.actions'), width: '10rem', align: 'right' },
 ]);
 
 onMounted(() => {

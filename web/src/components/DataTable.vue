@@ -25,7 +25,7 @@ defineProps<{
       <colgroup>
         <col
           v-for="column in columns"
-          :key="column.label"
+          :key="column.key"
           :style="column.width ? { width: column.width } : undefined"
         >
       </colgroup>
@@ -33,7 +33,7 @@ defineProps<{
         <tr>
           <th
             v-for="column in columns"
-            :key="column.label"
+            :key="column.key"
             scope="col"
             class="px-4 py-2 text-micro font-semibold tracking-[var(--tracking-label)] text-ink-muted uppercase"
             :class="column.align === 'right' ? 'text-right' : 'text-left'"

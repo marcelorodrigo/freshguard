@@ -104,11 +104,11 @@ const selecting = ref(false);
 const tableColumns = computed(() =>
   withSelectionColumn(
     [
-      { label: `${t('common.name')} / ${t('common.tags')}` },
-      { label: t('common.quantity'), width: '4.5rem' },
-      { label: t('items.firstExpiry'), width: '11rem' },
-      { label: t('items.batchesLabel'), width: '5.5rem' },
-      { label: t('common.actions'), width: '6rem', align: 'right' as const },
+      { key: 'item', label: `${t('common.name')} / ${t('common.tags')}` },
+      { key: 'quantity', label: t('common.quantity'), width: '4.5rem' },
+      { key: 'expiry', label: t('items.firstExpiry'), width: '11rem' },
+      { key: 'batches', label: t('items.batchesLabel'), width: '5.5rem' },
+      { key: 'actions', label: t('common.actions'), width: '6rem', align: 'right' as const },
     ],
     t('items.select'),
     selecting.value,

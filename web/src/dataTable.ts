@@ -1,12 +1,16 @@
 /**
  * The column shape every list screen hands to `DataTable` (ADR 0009).
  *
- * A column is a header label and, optionally, a fixed track width and a right
- * alignment. Widths are `CSS` lengths because they become `<col>` widths under
- * `table-layout: fixed`; a column without one absorbs the remaining space, so
- * exactly one column per table should omit it.
+ * `key` identifies the column for `v-for` and for one screen's own reasoning
+ * about its tracks; `label` is the header text, which the card rows reuse as
+ * their visible cell label below `lg`, so the two can never name a column
+ * differently. `width` becomes a `<col>` width under `table-layout: fixed`, so
+ * a column without one absorbs the remaining space — exactly one per table
+ * should omit it. `align` only moves the header, since a cell's content aligns
+ * itself.
  */
 export interface TableColumn {
+  key: string;
   label: string;
   width?: string;
   align?: 'left' | 'right';
@@ -31,5 +35,5 @@ export function withSelectionColumn(
     return [...columns];
   }
 
-  return [{ label: selectLabel, width: SELECT_COLUMN_WIDTH }, ...columns];
+  return [{ key: 'select', label: selectLabel, width: SELECT_COLUMN_WIDTH }, ...columns];
 }

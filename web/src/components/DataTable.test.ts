@@ -8,9 +8,9 @@ describe('DataTable', () => {
     const wrapper = mount(DataTable, {
       props: {
         columns: [
-          { label: 'Name' },
-          { label: 'Quantity', width: '4.5rem' },
-          { label: 'Actions', width: '6rem', align: 'right' },
+          { key: 'name', label: 'Name' },
+          { key: 'quantity', label: 'Quantity', width: '4.5rem' },
+          { key: 'actions', label: 'Actions', width: '6rem', align: 'right' },
         ],
         listTest: 'things-list',
       },

@@ -101,10 +101,10 @@ const selecting = ref(false);
 const tableColumns = computed(() =>
   withSelectionColumn(
     [
-      { label: `${t('common.name')} / ${t('locations.pathLabel')}` },
-      { label: t('locations.stockLabel'), width: '9rem' },
-      { label: t('locations.notifyLabel'), width: '9rem' },
-      { label: t('common.actions'), width: '10rem', align: 'right' as const },
+      { key: 'name', label: `${t('common.name')} / ${t('locations.pathLabel')}` },
+      { key: 'stock', label: t('locations.stockLabel'), width: '9rem' },
+      { key: 'notify', label: t('locations.notifyLabel'), width: '9rem' },
+      { key: 'actions', label: t('common.actions'), width: '10rem', align: 'right' as const },
     ],
     t('locations.select'),
     selecting.value,

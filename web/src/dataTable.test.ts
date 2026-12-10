@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { SELECT_COLUMN_WIDTH, withSelectionColumn, type TableColumn } from './dataTable';
 
 const columns: readonly TableColumn[] = [
-  { label: 'Name' },
-  { label: 'Actions', width: '6rem', align: 'right' },
+  { key: 'name', label: 'Name' },
+  { key: 'actions', label: 'Actions', width: '6rem', align: 'right' },
 ];
 
 describe('withSelectionColumn', () => {
@@ -16,7 +16,7 @@ describe('withSelectionColumn', () => {
     const widened = withSelectionColumn(columns, 'Select', true);
 
     expect(widened).toHaveLength(3);
-    expect(widened[0]).toEqual({ label: 'Select', width: SELECT_COLUMN_WIDTH });
+    expect(widened[0]).toEqual({ key: 'select', label: 'Select', width: SELECT_COLUMN_WIDTH });
     expect(widened.slice(1)).toEqual([...columns]);
   });
 
