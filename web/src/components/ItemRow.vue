@@ -96,7 +96,7 @@ const expiryDate = computed(() =>
       <div class="flex min-w-0 items-center gap-x-2 lg:block">
         <RouterLink
           :to="{ name: 'item-edit', params: { id: item.id } }"
-          class="inline-flex min-h-11 min-w-0 items-center break-words font-medium text-accent hover:underline"
+          class="inline-flex min-h-11 min-w-0 items-center wrap-anywhere font-medium text-accent hover:underline lg:break-words"
           data-test="item-open"
         >
           {{ item.name }}
