@@ -1,6 +1,6 @@
 module github.com/marcelorodrigo/freshguard
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	github.com/uudashr/gocognit/cmd/gocognit
