@@ -75,21 +75,25 @@ const expiryDate = computed(() =>
 
 <template>
   <tr
-    class="max-lg:flex max-lg:flex-wrap max-lg:items-start max-lg:gap-x-4 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3 lg:min-h-[58px]"
+    class="max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-0 max-lg:px-3 max-lg:py-2 max-lg:after:order-3 max-lg:after:h-0 max-lg:after:basis-full max-lg:after:content-[''] lg:min-h-[58px]"
     data-test="item-row"
   >
     <SelectionCell
       v-if="selecting"
+      layout="inline"
       :label="t('items.selectItem', { name: item.name })"
       :checked="selected"
       @toggle="emit('toggle', item.id)"
     />
 
-    <DataTableCell variant="primary">
-      <div class="min-w-0">
+    <DataTableCell
+      variant="primary"
+      layout="inline"
+    >
+      <div class="flex min-w-0 items-center gap-x-2 lg:block">
         <RouterLink
           :to="{ name: 'item-edit', params: { id: item.id } }"
-          class="inline-flex min-h-11 items-center font-medium text-accent hover:underline"
+          class="inline-flex min-h-11 min-w-0 items-center break-words font-medium text-accent hover:underline"
           data-test="item-open"
         >
           {{ item.name }}
@@ -97,28 +101,28 @@ const expiryDate = computed(() =>
 
         <span
           v-if="item.tags.length > 0"
-          class="flex flex-wrap gap-1 pb-1"
+          class="shrink-0 text-small text-ink-muted lg:mt-0.5 lg:block"
           data-test="item-tags"
-        >
-          <span
-            v-for="tag in item.tags"
-            :key="tag"
-            class="rounded-full bg-accent-surface px-2 py-0.5 text-micro font-medium text-accent-ink-strong"
-          >
-            {{ tag }}
-          </span>
-        </span>
+        >{{ t('items.tagCount', item.tags.length) }}</span>
       </div>
     </DataTableCell>
 
-    <DataTableCell :label="t('common.quantity')">
+    <DataTableCell
+      :label="t('common.quantity')"
+      layout="inline"
+      class="max-lg:order-4 max-lg:mt-1"
+    >
       <span
-        class="text-sm text-ink-strong tabular-nums"
+        class="text-small text-ink-strong tabular-nums"
         data-test="item-quantity"
       >{{ item.quantity }}</span>
     </DataTableCell>
 
-    <DataTableCell :label="t('items.firstExpiry')">
+    <DataTableCell
+      :label="t('items.firstExpiry')"
+      layout="inline"
+      class="max-lg:order-5 max-lg:mt-1"
+    >
       <span class="inline-flex items-center gap-1.5">
         <span
           class="size-2.5 shrink-0 rounded-full"
@@ -133,21 +137,26 @@ const expiryDate = computed(() =>
         <time
           v-if="expiryDate !== ''"
           :datetime="item.earliest_expiration"
-          class="text-sm text-ink-muted"
+          class="text-small text-ink-muted"
           data-test="item-expiry"
         >{{ expiryDate }}</time>
       </span>
     </DataTableCell>
 
-    <DataTableCell :label="t('items.batchesLabel')">
+    <DataTableCell
+      :label="t('items.batchesLabel')"
+      layout="inline"
+      class="max-lg:order-6 max-lg:mt-1"
+    >
       <span
-        class="text-sm text-ink-muted tabular-nums"
+        class="text-small text-ink-muted tabular-nums"
         data-test="item-batches"
       >{{ item.batch_count }}</span>
     </DataTableCell>
 
     <DataTableCell
       variant="actions"
+      layout="inline"
       class="lg:text-right"
     >
       <button

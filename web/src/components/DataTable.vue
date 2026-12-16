@@ -5,9 +5,9 @@ import type { TableColumn } from '../dataTable';
  * One semantic table behind the list screens (ADR 0009): a `<colgroup>` under
  * `table-layout: fixed` owns the column widths the drawn two-grid pattern used
  * to share by convention, and `<th scope="col">` owns the header association.
- * Below `lg` the header leaves the layout and the table, rows and cells become
- * block cards; each labelled row cell carries its own visible label there, so
- * nothing is announced twice or lost. Plain HTML owning no interaction (ADR 0006 §6) —
+ * Below `lg` the table, its row group, rows and cells become block cards; each
+ * labelled row cell carries its own visible label there, so nothing is
+ * announced twice or lost. Plain HTML owning no interaction (ADR 0006 §6) —
  * the controls inside its cells keep their own wrappers.
  */
 defineProps<{
@@ -21,7 +21,7 @@ defineProps<{
     class="overflow-hidden rounded-container border border-line bg-surface-raised"
     data-slot="data-table"
   >
-    <table class="w-full table-fixed border-collapse text-sm">
+    <table class="w-full table-fixed border-collapse text-sm max-lg:block">
       <colgroup>
         <col
           v-for="column in columns"
@@ -43,7 +43,7 @@ defineProps<{
         </tr>
       </thead>
       <tbody
-        class="divide-y divide-line"
+        class="divide-y divide-line max-lg:block"
         :data-test="listTest"
       >
         <slot />
