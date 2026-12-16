@@ -151,7 +151,7 @@ describe('ItemsListView', () => {
 
     const row = wrapper.find('[data-test="item-row"]');
     expect(row.text()).toContain('Milk');
-    expect(row.find('[data-test="item-tags"]').text()).toContain('Dairy');
+    expect(row.find('[data-test="item-tags"]').text()).toBe('2 tags');
     expect(row.find('[data-test="item-quantity"]').text()).toBe('3');
     expect(row.find('[data-test="item-expiry"]').text()).toBe('01-01-2020');
     expect(row.find('[data-test="item-state"]').text()).toBe(en.items.stateExpired);
@@ -177,6 +177,29 @@ describe('ItemsListView', () => {
     // button and no always-armed checkbox (ADR 0004 §3–4).
     expect(row.findAll('a, button')).toHaveLength(2);
     expect(row.find('input[type="checkbox"]').exists()).toBe(false);
+  });
+
+  it('summarizes a long tag list as a count, not one pill per tag', async () => {
+    const tags = Array.from({ length: 12 }, (_, index) => `Tag ${index + 1}`);
+    vi.mocked(listItems).mockResolvedValue(
+      page([makeItem({ name: 'Canned tomatoes', tags })]),
+    );
+
+    await mountView();
+
+    const row = wrapper.find('[data-test="item-row"]');
+    const summary = row.find('[data-test="item-tags"]');
+    expect(summary.text()).toBe('12 tags');
+    expect(summary.text()).not.toContain('Tag 1');
+    expect(row.findAll('[data-test="item-tags"]')).toHaveLength(1);
+  });
+
+  it('uses the singular for an item with one tag', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([makeItem({ tags: ['Dairy'] })]));
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="item-tags"]').text()).toBe('1 tag');
   });
 
   it('draws an item with no batches rather than omitting it', async () => {

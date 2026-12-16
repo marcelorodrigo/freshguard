@@ -10,13 +10,17 @@ defineProps<{
   label: string;
   checked: boolean;
   test?: string;
+  layout?: 'stacked' | 'inline';
 }>();
 
 const emit = defineEmits<{ toggle: [] }>();
 </script>
 
 <template>
-  <DataTableCell variant="select">
+  <DataTableCell
+    variant="select"
+    :layout="layout"
+  >
     <label class="flex min-h-11 min-w-11 items-center justify-center">
       <input
         type="checkbox"

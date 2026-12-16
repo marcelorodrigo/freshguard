@@ -125,6 +125,7 @@ export const ptBR: MessageSchema = {
     selectionCount: '{count} selecionados',
     firstExpiry: 'Primeira validade',
     batchesLabel: 'Lotes',
+    tagCount: '{count} etiqueta | {count} etiquetas',
     stateExpired: 'Vencido',
     stateToday: 'Hoje',
     stateSoon: 'Em breve',
