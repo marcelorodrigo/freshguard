@@ -8,10 +8,9 @@
  * from `lg`. The prop is caller-supplied: only convention keeps it on the same
  * i18n key as the header's `column.label`, so the two can drift.
  *
- * `variant` carries the layout differences a row needs: `primary` leads the
- * card at full width, `actions` sits at the card's right edge. `layout`
- * chooses the card treatment: `stacked` (the default labelled block) or
- * `inline` for dense rows whose cells share lines below `lg`.
+ * `variant` carries the layout differences a row needs; `layout` chooses the
+ * stacked card (default) or the inline dense card whose cells share lines
+ * below `lg`.
  */
 type CellLayout = 'stacked' | 'inline';
 type CellVariant = 'default' | 'primary' | 'actions' | 'select';

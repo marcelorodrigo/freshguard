@@ -132,7 +132,7 @@ export const en = {
     selectionCount: '{count} selected',
     firstExpiry: 'First expiry',
     batchesLabel: 'Batches',
-    tagCount: 'No tags | {count} tag | {count} tags',
+    tagCount: '{count} tag | {count} tags',
     stateExpired: 'Expired',
     stateToday: 'Today',
     stateSoon: 'Soon',

@@ -12,10 +12,11 @@ import DataTableCell from './DataTableCell.vue';
 import SelectionCell from './SelectionCell.vue';
 
 /**
- * One Item as a table row (ADR 0009): name and tags, quantity, first batch
- * expiry with its state mark, batch count and its own Delete, at every width.
- * The `<th scope="col">` headers carry the column names on wide screens; below
- * `lg` the row is a block card and each value cell shows its label inline.
+ * One Item as a table row (ADR 0009): name and its tag count, quantity, first
+ * batch expiry with its state mark, batch count and its own Delete, at every
+ * width. From `lg` the `<th scope="col">` headers carry the column names;
+ * below it the row is a compact card and each labelled value carries its name
+ * inline.
  */
 const props = defineProps<{
   item: Item;
@@ -23,6 +24,8 @@ const props = defineProps<{
   selected: boolean;
 }>();
 
+/** The empty `::after` token in the template is the mobile flex line break
+ * between the name/actions line and the metadata line. */
 const emit = defineEmits<{
   toggle: [id: string];
   delete: [item: Item];
@@ -113,7 +116,7 @@ const expiryDate = computed(() =>
       class="max-lg:order-4 max-lg:mt-1"
     >
       <span
-        class="text-small text-ink-strong tabular-nums"
+        class="text-sm text-ink-strong tabular-nums max-lg:text-small"
         data-test="item-quantity"
       >{{ item.quantity }}</span>
     </DataTableCell>
@@ -137,7 +140,7 @@ const expiryDate = computed(() =>
         <time
           v-if="expiryDate !== ''"
           :datetime="item.earliest_expiration"
-          class="text-small text-ink-muted"
+          class="text-sm text-ink-muted max-lg:text-small"
           data-test="item-expiry"
         >{{ expiryDate }}</time>
       </span>
@@ -149,7 +152,7 @@ const expiryDate = computed(() =>
       class="max-lg:order-6 max-lg:mt-1"
     >
       <span
-        class="text-small text-ink-muted tabular-nums"
+        class="text-sm text-ink-muted tabular-nums max-lg:text-small"
         data-test="item-batches"
       >{{ item.batch_count }}</span>
     </DataTableCell>

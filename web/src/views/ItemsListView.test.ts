@@ -194,6 +194,14 @@ describe('ItemsListView', () => {
     expect(row.findAll('[data-test="item-tags"]')).toHaveLength(1);
   });
 
+  it('uses the singular for an item with one tag', async () => {
+    vi.mocked(listItems).mockResolvedValue(page([makeItem({ tags: ['Dairy'] })]));
+
+    await mountView();
+
+    expect(wrapper.find('[data-test="item-tags"]').text()).toBe('1 tag');
+  });
+
   it('draws an item with no batches rather than omitting it', async () => {
     vi.mocked(listItems).mockResolvedValue(page([makeItem({ name: 'Olive oil' })]));
 
