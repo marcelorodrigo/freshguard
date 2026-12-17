@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/marcelorodrigo/freshguard/compare/v0.3.0...v0.3.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **items:** summarize tags as a count on compact rows ([#669](https://github.com/marcelorodrigo/freshguard/issues/669)) ([2d85895](https://github.com/marcelorodrigo/freshguard/commit/2d858956d3eb838af26bda7c1370ea423cb9bd4a))
+
 ## [0.3.0](https://github.com/marcelorodrigo/freshguard/compare/v0.2.3...v0.3.0) (2026-12-10)
 
 
