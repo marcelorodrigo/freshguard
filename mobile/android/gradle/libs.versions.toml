@@ -6,7 +6,7 @@ appcompat = "1.8.0"
 coreKtx = "1.19.1"
 webkit = "1.18.0"
 junit = "4.13.2"
-json = "20260814"
+json = "20261213"
 
 [libraries]
 androidx-activity = { module = "androidx.activity:activity-ktx", version.ref = "activity" }
