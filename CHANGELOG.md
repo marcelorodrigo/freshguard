@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.2](https://github.com/marcelorodrigo/freshguard/compare/v0.3.1...v0.3.2) (2026-12-19)
+
+
+### Dependencies
+
+* bump googleapis/release-please-action from 5.0.0 to 5.0.2 ([#672](https://github.com/marcelorodrigo/freshguard/issues/672)) ([63143d1](https://github.com/marcelorodrigo/freshguard/commit/63143d17833cef60dc80b71a908751a9bf6c06e7))
+* bump gradle/actions/setup-gradle from 6.4.1 to 6.5.0 ([#671](https://github.com/marcelorodrigo/freshguard/issues/671)) ([2812fc2](https://github.com/marcelorodrigo/freshguard/commit/2812fc205e21b53251a5e91e0a4464bf9a1818af))
+* bump the android-dependencies group in /mobile/android with 2 updates ([#674](https://github.com/marcelorodrigo/freshguard/issues/674)) ([31e2fc4](https://github.com/marcelorodrigo/freshguard/commit/31e2fc4877c177155421206b7c6bb97f2d6f2853))
+* bump the go-dependencies group with 3 updates ([#673](https://github.com/marcelorodrigo/freshguard/issues/673)) ([37341a3](https://github.com/marcelorodrigo/freshguard/commit/37341a37db197fc2bdf3750cf31f80f5a79673d9))
+* bump the web-dependencies group in /web with 10 updates ([#675](https://github.com/marcelorodrigo/freshguard/issues/675)) ([219f9b2](https://github.com/marcelorodrigo/freshguard/commit/219f9b212ab32f32d2bf3af5d176dd1ab7b333b4))
+
 ## [0.3.1](https://github.com/marcelorodrigo/freshguard/compare/v0.3.0...v0.3.1) (2026-12-16)
 
 
