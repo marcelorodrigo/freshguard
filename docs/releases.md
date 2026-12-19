@@ -96,13 +96,13 @@ The token has no expiration: minting it is a one-time step, not a rotation, so t
 | --- | --- | --- |
 | `RELEASE_PLEASE_TOKEN` | `marcelorodrigo/freshguard`: Contents, Pull requests, Issues — read/write | none — minted 2026-11-30 |
 
-## Android is a separate train
+## Android is a train of its own
 
-The APK ships on its own axis and its own tag prefix, because the app and the server are two artefacts with two lifetimes: the shell loads a server over the network rather than carrying one, so the APK version and the server version describe different things and have no reason to agree. A household may run app `0.2.0` against server `v0.0.1` and that is a normal, supported combination.
+The APK ships on its own tag prefix and its own GitHub release, because the shell loads a server over the network rather than carrying one: a household may run app `0.2.0` against server `v0.0.1` and that is a normal, supported combination. Its tag is cut for it, from the server release that changed it.
 
 `.github/workflows/android-release.yml` owns the whole train.
 
-**Trigger.** An `android-vX.Y.Z` tag, or `workflow_dispatch` with a `tag` input for a rehearsal. The job builds the tagged tree, not the default branch. A rehearsal tag cut before `.github/scripts/android-version.sh` existed still resolves: the version step falls back to the helper in the dispatched commit, because that tag's own tree does not carry it. The mapping is the same in every commit, so the rehearsal stamps what a release would.
+**Trigger.** Three ways in, all ending on the same workflow. An `android-vX.Y.Z` tag pushed by hand; the hook at the end of `.github/workflows/release-please.yml`, which tags the released commit `android-<server tag>` when `mobile/android` differs from the previous `android-v*` tag — the highest one by version, not by ancestry, because a release tag can point at a squashed-away branch commit; or `workflow_dispatch` with a `tag` input for a rehearsal. The diff gate is what keeps a server release that touched nothing in the shell from republishing identical bytes under a new version number — and it is why the two versions agree on a release that does ship an APK. No previous `android-v*` tag means the gate has nothing to compare against and the tag is cut. The hook pushes with `RELEASE_PLEASE_TOKEN`: a tag pushed with `GITHUB_TOKEN` triggers no workflow. The job builds the tagged tree, not the default branch. A rehearsal tag cut before `.github/scripts/android-version.sh` existed still resolves: the version step falls back to the helper in the dispatched commit, because that tag's own tree does not carry it. The mapping is the same in every commit, so the rehearsal stamps what a release would.
 
 **Version.** `versionName` is the tag without `v` and `versionCode` is `major*10000 + minor*100 + patch`, so `android-v0.2.1` is `0.2.1` / `201`. **Minor and patch are bounded to 0–99**, which is what keeps the mapping one-to-one: unbounded, `1.2.100` and `1.3.0` would both be `10300` and the newer tag would never be offered as an update. A tag that does not parse — including one with a three-digit minor or patch — fails the job instead of shipping a guess. No version file lives in the tree; a local build stays `0.0.0-dev` / `versionCode 1`.
 
@@ -123,7 +123,7 @@ gh secret set ANDROID_KEY_PASSWORD
 
 The keystore is PKCS12, where the key and store passwords are the same value, and `android-release.jks` stays out of the tree — it is never committed and `.gitignore` covers `*.jks`. Prove the material before cutting a tag: `make android-release` with `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD`, `FRESHGUARD_VERSION_NAME` and `FRESHGUARD_VERSION_CODE` set, then `apksigner verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk`. An unsigned build there means `app-release-unsigned.apk` and a job that will refuse to publish.
 
-**The first tag.** The train has never run on its own: the first release is `git tag android-v0.1.0 && git push origin android-v0.1.0` once the four secrets exist. `workflow_dispatch` cannot stand in for it — the job checks out `ref: inputs.tag`, so the tag has to exist first.
+**The first tag.** `workflow_dispatch` cannot create a tag — the job checks out `ref: inputs.tag` — so the train's first release was a pushed `android-v0.1.0` (2026-12-19) once the four secrets existed. Every tag after that comes from the hook, a manual push, or both.
 
 **Publish order.** This order is the feature, not an implementation detail:
 

@@ -38,7 +38,44 @@ jobs:
       # the proposal with `RELEASE_PLEASE_VERSION`, the CLI version this action
       # bundles (v5.0.0 → 17.6.0): bump the two together.
       - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+      # The APK rides the server release when the shell it ships actually
+      # changed, so the two versions agree on that release without republishing
+      # identical bytes every time. The tag is cut on the released commit and
+      # `android-release.yml` takes over from there; the token is the one that
+      # authored the release, because a tag pushed with GITHUB_TOKEN would
+      # trigger no workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.release.outputs.release_created == 'true'
+        with:
+          show-progress: false
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ steps.release.outputs.tag_name }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+
+      - name: Tag the Android train when the shell changed
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          set -eu
+          [ -n "$TAG" ] || { echo "::error::release-please created no tag"; exit 1; }
+          android_tag="android-$TAG"
+          if git rev-parse -q --verify "refs/tags/$android_tag" >/dev/null; then
+            echo "$android_tag already exists, nothing to do"
+            exit 0
+          fi
+          base=$(git tag --list 'android-v*' --sort=-v:refname | head -n1 || true)
+          if [ -n "$base" ] && git diff --quiet "$base" "$TAG" -- mobile/android; then
+            echo "the shell did not change since $base, no APK to publish"
+            exit 0
+          fi
+          git tag "$android_tag" "$TAG"
+          git push origin "$android_tag"
+          echo "pushed $android_tag at $TAG"
