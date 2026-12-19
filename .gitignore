@@ -15,6 +15,11 @@
 !/internal/web/dist/.gitkeep
 /coverage.out
 
+# Signing material: the release keystore lives in CI secrets and a backup, never
+# in the tree (docs/releases.md, "Android is a separate train")
+*.jks
+*.keystore
+
 # Local databases (make dev, make clean-data)
 /data/
 /data-dev/
