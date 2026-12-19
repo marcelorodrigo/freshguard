@@ -108,6 +108,23 @@ The APK ships on its own axis and its own tag prefix, because the app and the se
 
 **Signing.** Four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. The job decodes the keystore to a temporary path, builds, and deletes it. **There is no debug fallback.** Missing material fails the job, and no path publishes an unsigned or debug-signed APK — a release build without the keystore produces `app-release-unsigned.apk`, which the job refuses. `apksigner verify --print-certs` prints the signing certificate into the job summary so the key behind each release is visible, and `actions/attest-build-provenance` attests the APK.
 
+**Minting the key.** One keystore, made once, never rotated. The updater compares the downloaded APK's certificate against the installed app's (`UpdateVerifier`), so a new key is not an upgrade to any installed copy — Android refuses to replace an app with a different signer. There is no store and no escrow: a lost or overwritten keystore means every installed copy stops updating, and the only fix is a new application id. Keep the keystore file and its password in the same backup a house key would go in, and mint before the first tag, never in a hurry at one.
+
+```sh
+JH=$(sh mobile/android/find-java-home.sh)
+"$JH/bin/keytool" -genkeypair -keystore android-release.jks -alias freshguard \
+  -keyalg RSA -keysize 4096 -validity 10000 \
+  -storepass '<password>' -keypass '<password>' -dname 'CN=FreshGuard'
+base64 -i android-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+gh secret set ANDROID_KEYSTORE_PASSWORD
+gh secret set ANDROID_KEY_ALIAS        # freshguard
+gh secret set ANDROID_KEY_PASSWORD
+```
+
+The keystore is PKCS12, where the key and store passwords are the same value, and `android-release.jks` stays out of the tree — it is never committed and `.gitignore` covers `*.jks`. Prove the material before cutting a tag: `make android-release` with `FRESHGUARD_KEYSTORE`, `FRESHGUARD_KEYSTORE_PASSWORD`, `FRESHGUARD_KEY_ALIAS`, `FRESHGUARD_KEY_PASSWORD`, `FRESHGUARD_VERSION_NAME` and `FRESHGUARD_VERSION_CODE` set, then `apksigner verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk`. An unsigned build there means `app-release-unsigned.apk` and a job that will refuse to publish.
+
+**The first tag.** The train has never run on its own: the first release is `git tag android-v0.1.0 && git push origin android-v0.1.0` once the four secrets exist. `workflow_dispatch` cannot stand in for it — the job checks out `ref: inputs.tag`, so the tag has to exist first.
+
 **Publish order.** This order is the feature, not an implementation detail:
 
 1. build and sign;
