@@ -76,8 +76,7 @@ function toggleUrgency(filter: TodayRow['kind']): void {
   urgencyFilter.value = urgencyFilter.value === filter ? null : filter;
 }
 
-/** API read caps: a count at the cap is a lower bound, so the tile says `5+`. */
-const RECENTLY_EXPIRED_CAP = 5;
+/** Reminders are capped at 50, so a count at the cap is a lower bound and says `+`. */
 const REMINDERS_CAP = 50;
 
 const counts = computed<UrgencyCounts>(() => {
@@ -85,7 +84,7 @@ const counts = computed<UrgencyCounts>(() => {
   return {
     expired: {
       count: expiredRows.value.length,
-      capped: expired.value.length >= RECENTLY_EXPIRED_CAP,
+      capped: false,
     },
     today: {
       count: soonRows.value.filter((row) => row.kind === 'today').length,
