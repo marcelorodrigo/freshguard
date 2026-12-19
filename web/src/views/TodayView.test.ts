@@ -177,9 +177,9 @@ describe('TodayView', () => {
     expect(wrapper.text()).not.toContain(en.today.nothing);
   });
 
-  it('shows the capped mark when a read hits its API limit', async () => {
+  it('shows the exact expired count and every expired row past five', async () => {
     vi.mocked(getRecentlyExpired).mockResolvedValue(
-      Array.from({ length: 5 }, (_, index) =>
+      Array.from({ length: 6 }, (_, index) =>
         expiredBatch({
           id: `expired-${index}`,
           item: { id: `item-${index}`, name: `Milk ${index}` },
@@ -188,7 +188,22 @@ describe('TodayView', () => {
     );
     await mountView();
 
-    expect(wrapper.findAll('[data-test="today-filter-count"]')[0]?.text()).toBe('5+');
+    expect(wrapper.findAll('[data-test="today-filter-count"]')[0]?.text()).toBe('6');
+    expect(
+      rows().filter((row) => row.find('[data-test="today-status"]').text() === en.today.statusExpired),
+    ).toHaveLength(6);
+  });
+
+  it('shows the capped mark when the reminders read hits its API limit', async () => {
+    vi.mocked(getReminders).mockResolvedValue(
+      Array.from({ length: 50 }, (_, index) =>
+        reminder({ id: `reminder-${index}`, expires_at: TODAY }),
+      ),
+    );
+    await mountView();
+
+    const counts = wrapper.findAll('[data-test="today-filter-count"]');
+    expect(counts[1]?.text()).toBe('50+');
   });
 
   it('paints a zero count neutrally, not in danger red', async () => {

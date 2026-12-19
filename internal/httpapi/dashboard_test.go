@@ -67,12 +67,12 @@ func TestRecentlyExpiredHTTP(t *testing.T) {
 	}
 
 	body := decodeBody[expiredBatchesBody](t, rec)
-	if len(body.Data) != 5 {
-		t.Fatalf("rows = %d, want the five most recently expired", len(body.Data))
+	if len(body.Data) != 6 {
+		t.Fatalf("rows = %d, want all six expired batches", len(body.Data))
 	}
-	if body.Data[0].ExpiresAt != "2026-01-23" || body.Data[4].ExpiresAt != "2026-01-19" {
-		t.Errorf("dates = %s..%s, want 2026-01-23..2026-01-19",
-			body.Data[0].ExpiresAt, body.Data[4].ExpiresAt)
+	if body.Data[0].ExpiresAt != "2026-01-23" || body.Data[5].ExpiresAt != "2026-01-18" {
+		t.Errorf("dates = %s..%s, want 2026-01-23..2026-01-18",
+			body.Data[0].ExpiresAt, body.Data[5].ExpiresAt)
 	}
 	if body.Data[0].Item.Name != "Item 2026-01-23" || body.Data[0].Item.ID == "" {
 		t.Errorf("item = %+v, want the joined item", body.Data[0].Item)
