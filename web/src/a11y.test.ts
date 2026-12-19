@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
+import { addDays, localDate } from './notifications';
 import { routes } from './router';
 import ChangePasswordView from './views/ChangePasswordView.vue';
 import ItemsListView from './views/ItemsListView.vue';
@@ -26,8 +27,30 @@ vi.mock('./api', async () => {
 
   return {
     ...actual,
-    getRecentlyExpired: vi.fn(async () => []),
-    getReminders: vi.fn(async () => []),
+    getRecentlyExpired: vi.fn(async () => [
+      {
+        id: 'batch-1',
+        item_id: 'item-1',
+        item: {
+          id: 'item-1',
+          name: 'Organic cold-pressed apple and ginger breakfast juice, 1 L glass bottle',
+        },
+        location: { id: 'loc-1', name: 'Fridge' },
+        expires_at: addDays(localDate(), -1),
+        quantity: 2,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]),
+    getReminders: vi.fn(async () => [
+      {
+        id: 'batch-2',
+        item: { id: 'item-2', name: 'Bananas' },
+        location: { id: 'loc-1', name: 'Fridge' },
+        expires_at: localDate(),
+        quantity: 1,
+      },
+    ]),
     listItems: vi.fn(async () => ({
       items: [
         {
@@ -168,7 +191,10 @@ function uncoveredRoutes(
 async function mountToday(): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', name: 'today', component: TodayView }],
+    routes: [
+      { path: '/', name: 'today', component: TodayView },
+      { path: '/items/:id', name: 'item-edit', component: { template: '<div />' } },
+    ],
   });
   await router.push('/');
   await router.isReady();

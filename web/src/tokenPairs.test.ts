@@ -8,7 +8,7 @@ import { contrastRatio, parseTokens } from './contrast';
 import { customProperties } from './tokenParity';
 
 /*
-  ADR 0002 §4: the declared pair list is the contract. Twenty-five pairs, 17 at
+  ADR 0002 §4: the declared pair list is the contract. Thirty pairs, 22 at
   4.5:1 and 8 at 3:1, measured in both schemes. A new colour relationship enters
   the palette by adding a row here — not by looking right.
 
@@ -110,6 +110,11 @@ const PAIRS: readonly DeclaredPair[] = [
   { foreground: '--mark-fresh', background: '--surface', where: 'state dot: nothing to do', min: 3, recorded: { light: 3.5, dark: 4.39 } },
   { foreground: '--mark-today', background: '--surface', where: 'state dot: expires today', min: 3, recorded: { light: 4.95, dark: 10.48 } },
   { foreground: '--mark-expired', background: '--surface', where: 'state dot: expired', min: 3, recorded: { light: 8.82, dark: 7.21 } },
+  { foreground: '--ink-muted', background: '--surface-raised', where: 'tile label and zero count', min: 4.5, recorded: { light: 8.42, dark: 8.61 } },
+  { foreground: '--ink-strong', background: '--surface-raised', where: 'next-7-days count on a tile', min: 4.5, recorded: { light: 13.09, dark: 11.19 } },
+  { foreground: '--danger', background: '--surface-raised', where: 'expired count on a tile', min: 4.5, recorded: { light: 6.54, dark: 4.63 } },
+  { foreground: '--warn-muted', background: '--surface-raised', where: 'today count on a tile', min: 4.5, recorded: { light: 7.21, dark: 8.23 } },
+  { foreground: '--accent', background: '--surface-raised', where: 'active tile border', min: 3, recorded: { light: 6.68, dark: 7.59 } },
 ];
 
 const OKLCH = /^oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+\s*(?:\/\s*[\d.]+%?\s*)?\)$/;
