@@ -14,43 +14,46 @@ const emit = defineEmits<{ toggle: [filter: Urgency] }>();
 
 const { t } = useI18n();
 
-const tiles = computed(() =>
-  (['expired', 'today', 'soon'] as const).map((key) => {
+const tones: Record<Urgency, string> = {
+  expired: 'text-danger',
+  today: 'text-warn-muted',
+  soon: 'text-ink-strong',
+};
+
+const tiles = computed(() => {
+  const labels: Record<Urgency, string> = {
+    expired: t('today.expired'),
+    today: t('today.today'),
+    soon: t('today.nextSevenDays'),
+  };
+
+  return (['expired', 'today', 'soon'] as const).map((key) => {
     const { count, capped } = props.counts[key];
-    const active = props.active === key;
-    let tone = 'text-ink-muted';
-    if (active) {
+    let tone = tones[key];
+    if (props.active === key) {
       tone = 'text-accent-ink-strong';
-    } else if (count > 0) {
-      tone =
-        key === 'expired'
-          ? 'text-danger'
-          : key === 'today'
-            ? 'text-warn-muted'
-            : 'text-ink-strong';
+    } else if (count === 0) {
+      tone = 'text-ink-muted';
     }
     return {
       key,
-      label:
-        key === 'expired'
-          ? t('today.expired')
-          : key === 'today'
-            ? t('today.today')
-            : t('today.nextSevenDays'),
+      label: labels[key],
       value: `${count}${capped ? '+' : ''}`,
       tone,
     };
-  }),
-);
+  });
+});
 </script>
 
 <template>
-  <div
-    class="mt-4 grid grid-cols-3 gap-3"
-    role="group"
-    :aria-label="t('today.filterLabel')"
+  <fieldset
+    class="mt-4 grid min-w-0 grid-cols-3 gap-3 border-0 p-0"
     data-test="today-filter"
   >
+    <legend class="sr-only">
+      {{ t('today.filterLabel') }}
+    </legend>
+
     <button
       v-for="tile in tiles"
       :key="tile.key"
@@ -79,5 +82,5 @@ const tiles = computed(() =>
         {{ tile.value }}
       </span>
     </button>
-  </div>
+  </fieldset>
 </template>
