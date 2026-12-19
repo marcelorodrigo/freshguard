@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/marcelorodrigo/freshguard/compare/v0.3.2...v0.4.0) (2026-12-19)
+
+
+### Features
+
+* **web:** rebuild Today as a location dashboard with urgency filters ([#679](https://github.com/marcelorodrigo/freshguard/issues/679)) ([b54c4af](https://github.com/marcelorodrigo/freshguard/commit/b54c4af60c2bd8fb074f521341a0d218c58ef750))
+
 ## [0.3.2](https://github.com/marcelorodrigo/freshguard/compare/v0.3.1...v0.3.2) (2026-12-19)
 
 
