@@ -153,7 +153,7 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --title "FreshGuard Android $VERSION_NAME" \
-              --notes "Android app $VERSION_NAME. The server and the app have separate versions; update one without the other." \
+              --notes "Android app $VERSION_NAME. The server and the app ship separately; update one without the other." \
               --latest=false \
               "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk" \
               "$RUNNER_TEMP/freshguard-$VERSION_NAME.apk.sha256"
