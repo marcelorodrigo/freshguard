@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import AppShell from './components/AppShell.vue';
 import { en } from './locales/en';
+import { addDays, localDate } from './notifications';
 import { routes } from './router';
 import ChangePasswordView from './views/ChangePasswordView.vue';
 import ItemsListView from './views/ItemsListView.vue';
@@ -24,12 +25,6 @@ import TodayView from './views/TodayView.vue';
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
 
-  const dayOffset = (days: number): string => {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  };
-
   return {
     ...actual,
     getRecentlyExpired: vi.fn(async () => [
@@ -41,7 +36,7 @@ vi.mock('./api', async () => {
           name: 'Organic cold-pressed apple and ginger breakfast juice, 1 L glass bottle',
         },
         location: { id: 'loc-1', name: 'Fridge' },
-        expires_at: dayOffset(-1),
+        expires_at: addDays(localDate(), -1),
         quantity: 2,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
@@ -52,7 +47,7 @@ vi.mock('./api', async () => {
         id: 'batch-2',
         item: { id: 'item-2', name: 'Bananas' },
         location: { id: 'loc-1', name: 'Fridge' },
-        expires_at: dayOffset(0),
+        expires_at: localDate(),
         quantity: 1,
       },
     ]),

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
-import { expiryMarkClass, expiryMarkTone } from '../expiryMark';
 import { formatDate } from '../format';
 import type { TodayRow } from '../today';
+import { useConsumeRow } from './consumeRow';
 
 /**
  * One Batch as Today and Quick Consume both draw it: item, location, expiry
@@ -21,59 +20,23 @@ const emit = defineEmits<{ consume: [row: TodayRow] }>();
 
 const { t } = useI18n();
 
-const confirming = ref(false);
-const confirmButton = ref<{ focus: () => void } | null>(null);
-
-const markClass = computed(() => expiryMarkClass(props.row.kind));
-const statusTone = computed(() => expiryMarkTone(props.row.kind));
-
-const statusWord = computed(() => {
-  if (props.row.kind === 'expired') {
-    return t('today.statusExpired');
-  }
-  return props.row.kind === 'today' ? t('today.statusToday') : t('today.statusSoon');
-});
-
-/** The target identity is complete before activation: item, location, quantity, date. */
-const consumeLabel = computed(() =>
-  t('today.consumeLabel', {
-    item: props.row.item.name,
-    location: props.row.location.name,
-    quantity: props.row.quantity,
-    date: formatDate(props.row.expiresAt),
-  }),
+const {
+  confirming,
+  confirmButton,
+  consumeButton,
+  markClass,
+  statusTone,
+  statusWord,
+  consumeLabel,
+  confirmation,
+  start,
+  cancel,
+  confirm,
+  onKeydown,
+} = useConsumeRow(
+  () => props.row,
+  (row) => emit('consume', row),
 );
-
-const confirmation = computed(() =>
-  t('today.confirmConsume', {
-    item: props.row.item.name,
-    location: props.row.location.name,
-    date: formatDate(props.row.expiresAt),
-    quantity: props.row.quantity,
-  }),
-);
-
-async function start(): Promise<void> {
-  confirming.value = true;
-  await nextTick();
-  confirmButton.value?.focus();
-}
-
-function cancel(): void {
-  confirming.value = false;
-}
-
-function confirm(): void {
-  confirming.value = false;
-  emit('consume', props.row);
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && confirming.value) {
-    event.preventDefault();
-    cancel();
-  }
-}
 </script>
 
 <template>
@@ -137,6 +100,7 @@ function onKeydown(event: KeyboardEvent): void {
         class="text-sm text-ink-muted"
       >{{ formatDate(row.expiresAt) }}</time>
       <button
+        ref="consumeButton"
         type="button"
         class="ml-auto min-h-11 rounded-control border border-line-strong px-3 py-1 text-sm font-medium text-ink-strong hover:bg-surface-muted disabled:opacity-60"
         :disabled="consuming"

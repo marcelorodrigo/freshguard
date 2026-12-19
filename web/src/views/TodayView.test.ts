@@ -73,7 +73,7 @@ async function mountView(): Promise<void> {
   await router.isReady();
 
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
-  wrapper = mount(TodayView, { global: { plugins: [router, i18n] } });
+  wrapper = mount(TodayView, { attachTo: document.body, global: { plugins: [router, i18n] } });
   await flushPromises();
 }
 
@@ -94,6 +94,7 @@ beforeEach(() => {
 
 afterEach(() => {
   wrapper?.unmount();
+  document.body.innerHTML = '';
 });
 
 function rows() {
@@ -165,14 +166,64 @@ describe('TodayView', () => {
     expect(rows()).toHaveLength(3);
   });
 
-  it('shows the fresh message when the active filter has no rows', async () => {
+  it('shows the neutral empty-filter message when the active filter has no rows', async () => {
     vi.mocked(getReminders).mockResolvedValue([]);
     await mountView();
 
     await wrapper.findAll('[data-test="today-filter-tile"]')[1]?.trigger('click');
 
     expect(rows()).toHaveLength(0);
-    expect(wrapper.find('[data-test="today-filter-empty"]').text()).toBe(en.today.emptyFilter);
+    expect(wrapper.find('[data-test="today-filter-empty"]').text()).toBe(en.today.filterEmpty);
+    expect(wrapper.text()).not.toContain(en.today.nothing);
+  });
+
+  it('shows the capped mark when a read hits its API limit', async () => {
+    vi.mocked(getRecentlyExpired).mockResolvedValue(
+      Array.from({ length: 5 }, (_, index) =>
+        expiredBatch({
+          id: `expired-${index}`,
+          item: { id: `item-${index}`, name: `Milk ${index}` },
+        }),
+      ),
+    );
+    await mountView();
+
+    expect(wrapper.findAll('[data-test="today-filter-count"]')[0]?.text()).toBe('5+');
+  });
+
+  it('paints a zero count neutrally, not in danger red', async () => {
+    vi.mocked(getReminders).mockResolvedValue([]);
+    await mountView();
+
+    const count = wrapper.findAll('[data-test="today-filter-count"]')[1];
+    expect(count?.text()).toBe('0');
+    expect(count?.classes()).not.toContain('text-danger');
+    expect(count?.classes()).toContain('text-ink-muted');
+  });
+
+  it('cancels the in-row confirm with Cancel or Escape and returns focus to Consume 1', async () => {
+    await mountView();
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await flushPromises();
+    expect(rows()[0]?.find('[data-test="consume-confirm"]').exists()).toBe(true);
+    expect(rows()[0]?.find('[data-test="consume-confirm-text"]').text()).toContain('Whole milk');
+    expect(document.activeElement).toBe(
+      rows()[0]?.find('[data-test="consume-confirm"]').element,
+    );
+
+    await rows()[0]?.find('[data-test="consume-cancel"]').trigger('click');
+    await flushPromises();
+    expect(rows()[0]?.find('[data-test="consume-confirm"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(rows()[0]?.find('[data-test="today-consume"]').element);
+
+    await rows()[0]?.find('[data-test="today-consume"]').trigger('click');
+    await flushPromises();
+    await rows()[0]?.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(rows()[0]?.find('[data-test="consume-confirm"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(rows()[0]?.find('[data-test="today-consume"]').element);
+    expect(consumeBatch).not.toHaveBeenCalled();
   });
 
   it('keeps both actions available while loading and after a failure', async () => {

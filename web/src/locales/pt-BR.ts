@@ -222,7 +222,7 @@ export const ptBR: MessageSchema = {
     expired: 'Vencidos',
     caption: 'Dentro da janela de lembrete de cada local, próximos sete dias.',
     today: 'Hoje',
-    nothing: 'Nada precisa de atenção',
+    nothing: 'Nada precisa de atenção, está tudo fresco!',
     horizon: 'Dentro da janela de lembrete de cada local, os próximos sete dias estão livres.',
     loading: 'Carregando o que precisa de atenção…',
     error: 'Não foi possível carregar o que precisa de atenção.',
@@ -237,8 +237,8 @@ export const ptBR: MessageSchema = {
     statusSoon: 'Vence em breve',
     nextSevenDays: 'Próximos 7 dias',
     filterLabel: 'Filtrar por urgência',
-    emptyFilter: 'Nada precisa de atenção, está tudo fresco!',
     batchCount: '{count} lote | {count} lotes',
+    filterEmpty: 'Nenhum lote nesta visão.',
   },
   quickConsume: {
     title: 'Consumo Rápido',

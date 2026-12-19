@@ -16,7 +16,7 @@ import {
 import { errorMessageKey } from '../errorMessages';
 import { addDays, DIGEST_DAYS, localDate } from '../notifications';
 import { pushToast } from '../toast';
-import { groupByLocation, type TodayRow } from '../today';
+import { groupByLocation, type TodayRow, type UrgencyCounts } from '../today';
 
 const { t } = useI18n();
 
@@ -76,11 +76,27 @@ function toggleUrgency(filter: TodayRow['kind']): void {
   urgencyFilter.value = urgencyFilter.value === filter ? null : filter;
 }
 
-const stats = computed(() => ({
-  expired: expiredRows.value.length,
-  today: soonRows.value.filter((row) => row.kind === 'today').length,
-  soon: soonRows.value.filter((row) => row.kind === 'soon').length,
-}));
+/** API read caps: a count at the cap is a lower bound, so the tile says `5+`. */
+const RECENTLY_EXPIRED_CAP = 5;
+const REMINDERS_CAP = 50;
+
+const counts = computed<UrgencyCounts>(() => {
+  const remindersCapped = reminders.value.length >= REMINDERS_CAP;
+  return {
+    expired: {
+      count: expiredRows.value.length,
+      capped: expired.value.length >= RECENTLY_EXPIRED_CAP,
+    },
+    today: {
+      count: soonRows.value.filter((row) => row.kind === 'today').length,
+      capped: remindersCapped,
+    },
+    soon: {
+      count: soonRows.value.filter((row) => row.kind === 'soon').length,
+      capped: remindersCapped,
+    },
+  };
+});
 
 /** Filtering is screen state only: the home keeps no query parameters. */
 const visibleLocations = computed(() => {
@@ -238,9 +254,7 @@ async function consume(row: TodayRow): Promise<void> {
 
       <template v-else>
         <TodayUrgencyFilter
-          :expired="stats.expired"
-          :today="stats.today"
-          :soon="stats.soon"
+          :counts="counts"
           :active="urgencyFilter"
           @toggle="toggleUrgency"
         />
@@ -250,7 +264,7 @@ async function consume(row: TodayRow): Promise<void> {
           class="mt-4 rounded-container border border-line bg-surface px-6 py-10 text-center text-small text-ink-subtle"
           data-test="today-filter-empty"
         >
-          {{ t('today.emptyFilter') }}
+          {{ t('today.filterEmpty') }}
         </p>
 
         <div

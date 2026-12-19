@@ -2,40 +2,46 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { TodayRow } from '../today';
+import type { Urgency, UrgencyCounts } from '../today';
 
 /** The three urgency counts on Today; each tile filters the panels below. */
 const props = defineProps<{
-  expired: number;
-  today: number;
-  soon: number;
-  active: TodayRow['kind'] | null;
+  counts: UrgencyCounts;
+  active: Urgency | null;
 }>();
 
-const emit = defineEmits<{ toggle: [filter: TodayRow['kind']] }>();
+const emit = defineEmits<{ toggle: [filter: Urgency] }>();
 
 const { t } = useI18n();
 
-const tiles = computed(() => [
-  {
-    key: 'expired' as const,
-    label: t('today.expired'),
-    value: props.expired,
-    tone: 'text-danger',
-  },
-  {
-    key: 'today' as const,
-    label: t('today.today'),
-    value: props.today,
-    tone: 'text-warn-muted',
-  },
-  {
-    key: 'soon' as const,
-    label: t('today.nextSevenDays'),
-    value: props.soon,
-    tone: 'text-ink-strong',
-  },
-]);
+const tiles = computed(() =>
+  (['expired', 'today', 'soon'] as const).map((key) => {
+    const { count, capped } = props.counts[key];
+    const active = props.active === key;
+    let tone = 'text-ink-muted';
+    if (active) {
+      tone = 'text-accent-ink-strong';
+    } else if (count > 0) {
+      tone =
+        key === 'expired'
+          ? 'text-danger'
+          : key === 'today'
+            ? 'text-warn-muted'
+            : 'text-ink-strong';
+    }
+    return {
+      key,
+      label:
+        key === 'expired'
+          ? t('today.expired')
+          : key === 'today'
+            ? t('today.today')
+            : t('today.nextSevenDays'),
+      value: `${count}${capped ? '+' : ''}`,
+      tone,
+    };
+  }),
+);
 </script>
 
 <template>
@@ -54,15 +60,21 @@ const tiles = computed(() => [
       :class="
         active === tile.key
           ? 'border-accent bg-accent-surface-strong'
-          : 'border-line bg-surface-raised hover:border-accent-line'
+          : 'border-line bg-surface-raised hover:border-line-strong'
       "
       data-test="today-filter-tile"
       @click="emit('toggle', tile.key)"
     >
-      <span class="block text-small text-ink-muted">{{ tile.label }}</span>
+      <span
+        class="block text-small"
+        :class="active === tile.key ? 'text-accent-ink-strong' : 'text-ink-muted'"
+      >
+        {{ tile.label }}
+      </span>
       <span
         class="block text-stat font-[var(--weight-display)]"
         :class="tile.tone"
+        data-test="today-filter-count"
       >
         {{ tile.value }}
       </span>
