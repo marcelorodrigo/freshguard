@@ -227,11 +227,8 @@ export const en = {
   today: {
     title: 'Today',
     expired: 'Expired',
-    expiringSoon: 'Expiring soon',
     caption: "Inside each location's reminder window, next seven days.",
     today: 'Today',
-    tomorrow: 'Tomorrow',
-    dayLabel: '{day} · {date}',
     nothing: 'Nothing needs attention',
     horizon: 'Inside each location’s reminder window, the next seven days are clear.',
     loading: 'Loading what needs attention…',
@@ -245,6 +242,10 @@ export const en = {
     statusExpired: 'Expired',
     statusToday: 'Expires today',
     statusSoon: 'Expires soon',
+    nextSevenDays: 'Next 7 days',
+    filterLabel: 'Filter by urgency',
+    emptyFilter: 'Nothing needs attention, everything is fresh!',
+    batchCount: '{count} batch | {count} batches',
   },
   quickConsume: {
     title: 'Quick Consume',

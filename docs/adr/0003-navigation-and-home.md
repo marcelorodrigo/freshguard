@@ -131,3 +131,7 @@ The prototypes changed four things before the decision was written:
 The three models were built as static pages on one shared stylesheet, generated from one script, and rendered through Chrome's DevTools Protocol, so layout, tab order and screenshots came from the same engine. The comparison and its numbers went into the ticket; the screenshots are working-tree artefacts beside the prototypes, which are decision aids and are not committed, and the tables above are what survives them.
 
 The measurement is reproducible from the rules rather than from the artefacts: the chosen shell carries exactly seven focusable stops before `main` (skip link, brand, theme radiogroup, account menu, three destinations), the first action in `main` is therefore the 8th, and the skip link is what makes it the 3rd keypress. The 8-tab budget is a rule today, not yet a test — §11's pull-request gates are the axe sweep, the token pairs and the motion sweep — so the shell's own pull request is where a tab-order check joins that list, and from then a tenth stop fails the build rather than a review.
+
+## Amendment — Today dashboard (D39)
+
+The presentation half of decision 5 is amended by [D39](../REWRITE.md): Today draws the same expired-then-soon rows grouped in one panel per location, adds three urgency filter tiles (Expired, Today, Next 7 days) as screen state, and lets long names wrap freely; the two reads, the seven-day horizon, the required status word, the in-row confirm and the three states stand unchanged. The prototype variants live on `prototype/today-dashboard`.

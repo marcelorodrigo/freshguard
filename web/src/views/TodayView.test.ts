@@ -101,11 +101,13 @@ function rows() {
 }
 
 describe('TodayView', () => {
-  it('renders expired batches first, then the soon groups', async () => {
+  it('renders expired batches first, then the soon rows, grouped into location panels', async () => {
     await mountView();
 
-    expect(wrapper.find('[data-test="today-expired"]').exists()).toBe(true);
-    expect(wrapper.find('[data-test="today-soon"]').exists()).toBe(true);
+    const panels = wrapper.findAll('[data-test="today-location"]');
+    expect(panels).toHaveLength(1);
+    expect(panels[0]?.text()).toContain('Fridge');
+    expect(panels[0]?.text()).toContain('3 batches');
     expect(rows()).toHaveLength(3);
 
     const first = rows()[0];
@@ -115,19 +117,62 @@ describe('TodayView', () => {
     expect(first?.find('time').text()).toBeTruthy();
   });
 
-  it('groups expiring soon as Today and Tomorrow, and drops outside the horizon', async () => {
+  it('keeps every status word and drops reminders outside the seven-day horizon', async () => {
     await mountView();
 
-    const text = wrapper.find('[data-test="today-soon"]').text();
+    const text = wrapper.text();
 
-    expect(text).toContain(en.today.today);
-    expect(text).toContain(en.today.tomorrow);
     expect(text).not.toContain('Flour');
     expect(wrapper.findAll('[data-test="today-status"]').map((status) => status.text())).toEqual([
       en.today.statusExpired,
       en.today.statusToday,
       en.today.statusSoon,
     ]);
+  });
+
+  it('groups rows into one panel per location', async () => {
+    vi.mocked(getReminders).mockResolvedValue([
+      reminder({
+        id: 'pantry-1',
+        item: { id: 'item-5', name: 'Rice' },
+        location: { id: 'loc-2', name: 'Pantry' },
+        expires_at: addDays(TODAY, 2),
+      }),
+    ]);
+    await mountView();
+
+    const panels = wrapper.findAll('[data-test="today-location"]');
+    expect(panels.map((panel) => panel.find('h2').text())).toEqual(['Fridge', 'Pantry']);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('filters from the urgency tiles and clears the filter on a second press', async () => {
+    await mountView();
+
+    expect(wrapper.findAll('[data-test="today-filter-tile"]')).toHaveLength(3);
+    expect(wrapper.findAll('[data-test="today-filter-tile"]')[0]?.attributes('aria-pressed')).toBe(
+      'false',
+    );
+
+    await wrapper.findAll('[data-test="today-filter-tile"]')[0]?.trigger('click');
+    expect(wrapper.findAll('[data-test="today-filter-tile"]')[0]?.attributes('aria-pressed')).toBe(
+      'true',
+    );
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]?.find('[data-test="today-item"]').text()).toBe('Whole milk');
+
+    await wrapper.findAll('[data-test="today-filter-tile"]')[0]?.trigger('click');
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('shows the fresh message when the active filter has no rows', async () => {
+    vi.mocked(getReminders).mockResolvedValue([]);
+    await mountView();
+
+    await wrapper.findAll('[data-test="today-filter-tile"]')[1]?.trigger('click');
+
+    expect(rows()).toHaveLength(0);
+    expect(wrapper.find('[data-test="today-filter-empty"]').text()).toBe(en.today.emptyFilter);
   });
 
   it('keeps both actions available while loading and after a failure', async () => {
@@ -207,6 +252,7 @@ describe('TodayView', () => {
     await mountView();
 
     expect(wrapper.find('[data-test="today-empty"]').text()).toContain(en.today.nothing);
+    expect(wrapper.find('[data-test="today-filter"]').exists()).toBe(false);
     expect(rows()).toHaveLength(0);
   });
 

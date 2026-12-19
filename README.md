@@ -34,7 +34,7 @@ Nothing needs to be installed on the host: the image contains the binary and not
 
 | Screen | What you do there |
 | --- | --- |
-| Today | The signed-in home: what already expired, then what expires inside the seven-day horizon, each batch with its Consume action. |
+| Today | The signed-in home dashboard: urgency tiles count and filter Expired, Today and Next 7 days, and each location's batches sit in one panel with long names wrapping freely, each batch confirming Consume 1 in its row. |
 | Items | Search, filter by location and tags, create, edit, delete. |
 | Item form | Identity and the first batch on one page with one Save; batch list on edit; barcode prefill from Open Food Facts. |
 | Locations | One row per location with its path, stock and reminder window; a location that still holds stock explains why it cannot go, and links to its batches. |

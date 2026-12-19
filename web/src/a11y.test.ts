@@ -24,10 +24,38 @@ import TodayView from './views/TodayView.vue';
 vi.mock('./api', async () => {
   const actual = await vi.importActual<typeof import('./api')>('./api');
 
+  const dayOffset = (days: number): string => {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
+
   return {
     ...actual,
-    getRecentlyExpired: vi.fn(async () => []),
-    getReminders: vi.fn(async () => []),
+    getRecentlyExpired: vi.fn(async () => [
+      {
+        id: 'batch-1',
+        item_id: 'item-1',
+        item: {
+          id: 'item-1',
+          name: 'Organic cold-pressed apple and ginger breakfast juice, 1 L glass bottle',
+        },
+        location: { id: 'loc-1', name: 'Fridge' },
+        expires_at: dayOffset(-1),
+        quantity: 2,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]),
+    getReminders: vi.fn(async () => [
+      {
+        id: 'batch-2',
+        item: { id: 'item-2', name: 'Bananas' },
+        location: { id: 'loc-1', name: 'Fridge' },
+        expires_at: dayOffset(0),
+        quantity: 1,
+      },
+    ]),
     listItems: vi.fn(async () => ({
       items: [
         {
@@ -168,7 +196,10 @@ function uncoveredRoutes(
 async function mountToday(): Promise<VueWrapper> {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/', name: 'today', component: TodayView }],
+    routes: [
+      { path: '/', name: 'today', component: TodayView },
+      { path: '/items/:id', name: 'item-edit', component: { template: '<div />' } },
+    ],
   });
   await router.push('/');
   await router.isReady();

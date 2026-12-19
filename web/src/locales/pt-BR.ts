@@ -220,11 +220,8 @@ export const ptBR: MessageSchema = {
   today: {
     title: 'Hoje',
     expired: 'Vencidos',
-    expiringSoon: 'Vencendo em breve',
     caption: 'Dentro da janela de lembrete de cada local, próximos sete dias.',
     today: 'Hoje',
-    tomorrow: 'Amanhã',
-    dayLabel: '{day} · {date}',
     nothing: 'Nada precisa de atenção',
     horizon: 'Dentro da janela de lembrete de cada local, os próximos sete dias estão livres.',
     loading: 'Carregando o que precisa de atenção…',
@@ -238,6 +235,10 @@ export const ptBR: MessageSchema = {
     statusExpired: 'Vencido',
     statusToday: 'Vence hoje',
     statusSoon: 'Vence em breve',
+    nextSevenDays: 'Próximos 7 dias',
+    filterLabel: 'Filtrar por urgência',
+    emptyFilter: 'Nada precisa de atenção, está tudo fresco!',
+    batchCount: '{count} lote | {count} lotes',
   },
   quickConsume: {
     title: 'Consumo Rápido',
