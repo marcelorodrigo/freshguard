@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/marcelorodrigo/freshguard/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **today:** show exact expired count and all expired batches ([#681](https://github.com/marcelorodrigo/freshguard/issues/681)) ([b408171](https://github.com/marcelorodrigo/freshguard/commit/b40817156479dfe63ea404d55e5a9fd5fae6c728))
+
 ## [0.4.0](https://github.com/marcelorodrigo/freshguard/compare/v0.3.2...v0.4.0) (2026-12-19)
 
 
