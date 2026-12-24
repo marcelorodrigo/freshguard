@@ -37,7 +37,7 @@ jobs:
       # file is a visible change here. The Makefile's `release-dry-run` rehearses
       # the proposal with `RELEASE_PLEASE_VERSION`, the CLI version this action
       # bundles (v5.0.0 → 17.6.0): bump the two together.
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
