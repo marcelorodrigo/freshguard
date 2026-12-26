@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.1](https://github.com/marcelorodrigo/freshguard/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Dependencies
+
+* bump androidx.core:core-ktx from 1.19.1 to 1.20.0 in /mobile/android in the android-dependencies group ([#686](https://github.com/marcelorodrigo/freshguard/issues/686)) ([a802433](https://github.com/marcelorodrigo/freshguard/commit/a8024334831ba43ce643d820fd184909baee02ec))
+* bump golang.org/x/crypto from 0.61.0 to 0.62.0 in the go-dependencies group ([#685](https://github.com/marcelorodrigo/freshguard/issues/685)) ([10cd998](https://github.com/marcelorodrigo/freshguard/commit/10cd998c85589b66aa3287362bd20bd8038e0197))
+* bump googleapis/release-please-action from 5.0.2 to 5.0.4 ([#684](https://github.com/marcelorodrigo/freshguard/issues/684)) ([582e430](https://github.com/marcelorodrigo/freshguard/commit/582e430ec869de24725b4457e5934f5814d95517))
+* bump SonarSource/sonarqube-scan-action from 8.5.1 to 9.0.0 ([#683](https://github.com/marcelorodrigo/freshguard/issues/683)) ([79226e8](https://github.com/marcelorodrigo/freshguard/commit/79226e89372a93bd13d1d132d68e8f1a625c4788))
+* bump the web-dependencies group in /web with 10 updates ([#687](https://github.com/marcelorodrigo/freshguard/issues/687)) ([9e5fc10](https://github.com/marcelorodrigo/freshguard/commit/9e5fc10ce58c1af913fcfc3d5f4b3614bba2c744))
+
 ## [0.5.0](https://github.com/marcelorodrigo/freshguard/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
