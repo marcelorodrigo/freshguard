@@ -82,7 +82,7 @@ A release build checks out the tagged tree rather than the default branch, so th
 make release-dry-run BRANCH=<pushed-branch>
 ```
 
-release-please reads `release-please-config.json` and `.release-please-manifest.json` **from that branch**, counts the commits since the last release on it, and prints the pull request it would open — title, branch and full body — without creating anything. The branch has to be pushed because a local tree is invisible to it, and the token comes from `RELEASE_PLEASE_TOKEN` or `gh auth token`. The CLI is pinned in the `Makefile` at the version `release-please-action@v5.0.0` bundles, so the rehearsal runs the code the real run runs. Rehearse a `Release-As` footer the same way, on a branch whose commit or pull-request body carries it.
+release-please reads `release-please-config.json` and `.release-please-manifest.json` **from that branch**, counts the commits since the last release on it, and prints the pull request it would open — title, branch and full body — without creating anything. The branch has to be pushed because a local tree is invisible to it, and the token comes from `RELEASE_PLEASE_TOKEN` or `gh auth token`. The CLI is pinned in the `Makefile` at the version `release-please-action@v5.0.4` bundles, so the rehearsal runs the code the real run runs. Rehearse a `Release-As` footer the same way, on a branch whose commit or pull-request body carries it.
 
 What that proves is the proposal for the commits on one branch. The real run adds nothing but the API call that opens the pull request. `make check` and this rehearsal cover different halves of a release change; the workflow files themselves are linted by `make workflows`, which `AGENTS.md` describes.
 
