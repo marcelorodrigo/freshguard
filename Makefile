@@ -226,11 +226,11 @@ audit:
 # reads `release-please-config.json` and `.release-please-manifest.json` from the
 # branch it is pointed at and prints the pull request it would open — title,
 # branch, full body — which is why the input has to be pushed: a local tree is
-# invisible to it. The version is the one `release-please-action@v5.0.0` bundles,
+# invisible to it. The version is the one `release-please-action@v5.0.4` bundles,
 # so the rehearsal runs the code the real run runs; when the action pin in
 # `.github/workflows/release-please.yml` moves, move this one with it.
 # `docs/releases.md` says when to reach for it.
-RELEASE_PLEASE_VERSION := 17.6.0
+RELEASE_PLEASE_VERSION := 17.13.1
 REPO_URL               := https://github.com/marcelorodrigo/freshguard
 
 release-dry-run:
